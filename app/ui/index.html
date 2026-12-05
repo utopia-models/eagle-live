@@ -833,20 +833,13 @@ async function loadHdr() {
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
 }
-const takeLine = t => [t.job ? `#${t.job}` : "", t.state, t.verdict].filter(Boolean).join(" \u00b7 ");
 function drawHdr(d) {
-  // Which VSL this is (the reader 2026-11-22: "I want to be clear which VSL this is for"): a labelled title on every tab, and the MVP
-  // the VSL shows (the reader: "Where is the IVP?", the speech-to-text of MVP) as its own line under it.
-  const h = $("jobhdr"), mvp = (d.mvp || []).join(" ");
-  const lb = d.label && d.label.label;   // "<Type> · <company> · <job>" (eagle#19887): the header reads it, as asked
-  if (d.title && lb) h.innerHTML = `<span class="vslk" style="background:#6fbf7a">VSL</span> ${esc(lb)}` + (mvp ? `<div class="mvp"><span class="vslk">MVP</span> ${esc(mvp)}</div>` : "");
-  else h.innerHTML = d.title ? (d.job ? `<span class="vslk">JOB</span> ${esc(d.job)}<div class="mvp" style="color:#cfeccf;font-weight:700"><span class="vslk" style="background:#6fbf7a">VSL</span> ${esc(d.title)}</div>` : `<span class="vslk">VSL</span> ${esc(d.title)}`) + (mvp ? `<div class="mvp"><span class="vslk">MVP</span> ${esc(mvp)}</div>` : "") : "";
-  // what the take record says about this script's newest take (POST /queue/mark {take}): shown as sent
-  const tk = d.take;
-  if (tk && h.innerHTML) h.innerHTML += `<div class="mvp take"><span class="vslk">TAKE</span> ${esc(takeLine(tk))}</div>`;
-  // why this script is back in the queue, one line (POST /queue/mark {state:"redo", reason})
-  if (d.redo && h.innerHTML) h.innerHTML += `<div class="mvp redo" style="color:#ffd9a0;font-weight:700"><span class="vslk" style="background:#e0a458">REDO</span> ${esc(String(d.redo).replace(/^Redo:\s*/i, ""))}</div>`;
-  h.title = (d.source ? d.source + " · " : "") + "the VSL being recorded" + (mvp ? "; MVP: " + mvp : "");
+  // ONE line, one layout, fixed height (Tyler 12-05): VSL chip + the server's label "<Type> · <job title> · #<last4>".
+  // Never a section heading ("# 1 Hook"): no label means the job name, else nothing but the chip.
+  const h = $("jobhdr"), lb = (d.label && d.label.label) || d.job || "";
+  const redo = d.redo ? ` \u00b7 REDO: ${String(d.redo).replace(/^Redo:\s*/i, "")}` : "";
+  h.innerHTML = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo)}` : "";
+  h.title = (d.source ? d.source + " \u00b7 " : "") + "the VSL being recorded";
 }
 function drawTscript() {   // the CURRENT line (the one he is reading) is lit; no next-line marker; nothing scrolls by itself
   const d = panel.tscript.data, el = $("p-tscript"), top = el.scrollTop;
