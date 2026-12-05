@@ -1453,10 +1453,13 @@ def speaker_view() -> dict:
     mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
     h = queue_head()
     item = h["showing"]   # a queued script names its own job; its place in the queue is "pos" of "count"
+    # the first script after load is a file that is not a queue item yet: its header comes from the queue's current script
+    lab_item = item or next((r for r in h["items"] if r["id"] == h["current"]), (h["items"] or [None])[0])
     return {"configured": True, "source": p.name, "title": m.group(1)[:160] if m else "", "sha": sha_of(text),
             "job": item["title"] if item else job_post_title(p, m.group(1) if m else ""), "mvp": mvp, "sections": secs,
             "queue": {"id": item["id"], "pos": h["pos"], "count": h["count"]} if item else None, "now": time.time(),
-            "label": script_label(item.get("meta") if item else None, m.group(1) if m else ""),
+            "label": script_label(lab_item.get("meta") if lab_item else None, m.group(1) if m else "",
+                                  lab_item["title"] if lab_item else "", lab_item["id"] if lab_item else ""),
             "redo": item.get("redo", "") if item else "", "take": item.get("take") if item else None}
 
 
@@ -1801,11 +1804,14 @@ def queue_step(q: dict, step: int) -> dict | None:
 SCRIPT_TYPES = ("Upwork Full VSL", "Upwork Intro VSL re-usable", "Upwork Intro VSL", "Founder Full VSL")
 
 
-def script_label(meta: dict | None, title: str = "") -> dict:
+def script_label(meta: dict | None, title: str = "", job_title: str = "", ident: str = "") -> dict:
     """The green header line `<Type> · <company> · <job>` and its three parts: from the producer's meta.label (or its
     type/company/job), else the script's own title when that already reads that way. Never invented: a missing part is ''."""
     meta = meta or {}
     label = str(meta.get("label") or "").strip() or (title if any(title.startswith(t) for t in SCRIPT_TYPES) else "")
+    if not label and meta.get("type"):   # no producer label: "{Type} · {job title} · #{last4}", built here and nowhere else
+        last4 = re.sub(r"\W", "", str(meta.get("job_id") or meta.get("job") or ident))[-4:]
+        label = " · ".join(x for x in (str(meta["type"]).strip(), str(meta.get("job_title") or job_title).strip(), f"#{last4}" if last4 else "") if x)
     parts = [x.strip() for x in label.split("·")] if label else []
     typ = str(meta.get("type") or (parts[0] if parts else "")).strip()
     company = str(meta.get("company") or (parts[1] if len(parts) > 1 else "")).strip()
