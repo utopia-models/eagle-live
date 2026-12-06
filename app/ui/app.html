@@ -933,7 +933,7 @@ function drawQueue(q) {   // the server's own queue head (a server that does not
 function showScript(d) {
   if (d && d.sections && !LQ.ready) keep("script", d);   // the local-first copy lives in IndexedDB (written by the worker), never in localStorage on a press
   scriptGen++; queueShown = d; panel.tscript.data = d; panel.tscript.stale = ""; tsCur = 0; tsSent = ""; handoffAt = 0;
-  drawHdr(d); drawTscript(true); requestAnimationFrame(() => { $("p-tscript").scrollTop = 0; }); reportTs();
+  drawHdr(d); performance.mark("vz:hdr"); drawTscript(true); performance.mark("vz:rows"); requestAnimationFrame(() => { $("p-tscript").scrollTop = 0; }); reportTs(); performance.mark("vz:reported");
 }
 // ---------- local-first queue: an arrow press never crosses the network, touches storage or measures layout ----------
 // The queue (every script with its drawn view) lives in IndexedDB and in memory (LQ.rows). qsync.js, a Web Worker, owns everything slow: it pulls
@@ -979,7 +979,7 @@ function showLocal(row) {   // the cursor lands on a row: its drawn script goes 
   if (!row || !row.view) return false;
   performance.mark("vz:show " + row.id);
   LQ.cur = row.id; LQ.shownRow = row; LQ.newer = false; LQ.ready = true; LQ.shown.add(row.id);
-  showScript(row.view); drawLocal(); return true;
+  showScript(row.view); performance.mark("vz:script drawn"); drawLocal(); performance.mark("vz:strip drawn"); return true;
 }
 function nextHead() {   // the head of the order at THIS moment, skipping what is already on screen / passed; one he has already been to waits behind every new one
   let first = null;
@@ -1000,7 +1000,7 @@ function queueGo(step) {
   const t0 = performance.now();
   if (step > 0 && LQ.cur) LQ.hist.push(LQ.cur);
   const e = { cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN };
-  outbox.push(e); qw.postMessage({ t: "go", e });
+  outbox.push(e); qw.postMessage({ t: "go", e }); performance.mark("vz:posted");
   showLocal(hit); gotoSeq = -1; saveUiSoon();
   requestAnimationFrame(() => { window.vizierQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
 }
@@ -1279,7 +1279,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
   if (kq && kq.count) { setMode(); drawQueue(kq); }
   // The page itself is cached by a service worker (served from Ra over https): a reload while Ra is slow or down opens the last good page instead of a blank one.
-  if (FROM_SERVER && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+  if (FROM_SERVER && Q.get("sw") !== "0" && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
