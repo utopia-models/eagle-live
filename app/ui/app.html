@@ -307,6 +307,7 @@ async function pollHealth() {
   try {
     const h = await api("health").then(r => r.json());
     health = h; recording = !!h.recording;
+    if (LOCAL && !(h.caps && h.caps.includes("queue-since"))) { LOCAL = false; LQ.ready = false; if (qw) { qw.terminate(); qw = null; } }   // an older server (UI deployed first): the file-reading path, never a blank screen
     if (h.recording) {   // no recording mark here: OBS's red border is the signal (issue 14552, "less is more")
       const part = String(h.recording).split("-")[0], i = takes.findIndex(k => letterOf(k) === part);
       if (i >= 0 && i !== t) goTake(i);
