@@ -35,7 +35,11 @@ async function pull() {
     if (q.partial) { headSent = true; await store({ ...d, partial: true }); self.postMessage({ t: "delta", ...d, partial: true }); setTimeout(pull, 0); return; }
     await store(d);
     rev = d.rev; have = true; etag = r.headers.get("ETag") || "";
-    self.postMessage({ t: "delta", ...d });
+    // the page applies a delta in its own tasks: 8 scripts per message, so a key press never waits behind 40 scripts being cloned in
+    const CH = 8;
+    for (let k = 0; k + CH < d.items.length; k += CH) { self.postMessage({ t: "delta", ...d, full: false, items: d.items.slice(k, k + CH), partial: true }); await new Promise(res => setTimeout(res, 0)); }
+    const k = Math.max(0, Math.floor((d.items.length - 1) / CH) * CH);
+    self.postMessage({ t: "delta", ...d, full: d.full && d.items.length <= CH, items: d.items.slice(k) });   // a whole queue is pruned by its order list, never cleared after its first chunks landed
   } catch (e) { fails++; } finally { pulling = false; }
 }
 async function loop() { try { await pull(); } finally { setTimeout(loop, 1000 * Math.min(6, 1 + Math.floor(fails / 3))); } }
