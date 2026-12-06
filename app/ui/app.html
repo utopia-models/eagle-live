@@ -243,19 +243,22 @@ const CAM_PATH = () => CFG.camPath || "cam", CALL_PATH = () => CFG.callPath || "
 // read keeps the last good one on screen with a dim "server unreachable · last read Ns ago · retrying" line (staleLine),
 // every poller simply tries again on its next tick, and #dot says green (answered in the last 3 s), amber (in the last
 // 15 s) or red, with the age in its tooltip.
-const link = { ok: 0, err: "" };
-const api = (p, o) => fetch(SERVER + "/" + p, o).then(r => { link.ok = Date.now(); link.err = ""; return r; },
-                                                       e => { link.err = e.message || String(e); throw e; });
+// 2026-12-06 (lossy Wi-Fi, 430 ms / 40% loss): a call that gets no answer in 25 s is aborted. THAT CALL ONLY: the abort never blanks the screen (the last good
+// script and queue stay, a reconnecting line shows), and every poller backs off while calls fail (link.fails) instead of piling more on.
+const link = { ok: 0, err: "", fails: 0 };
+const api = (p, o) => fetch(SERVER + "/" + p, { signal: AbortSignal.timeout(25000), ...o }).then(r => { link.ok = Date.now(); link.err = ""; link.fails = 0; return r; },
+                                                       e => { link.err = e.name === "TimeoutError" || e.name === "AbortError" ? "no answer" : (e.message || String(e)); link.fails++; throw e; });
+const netErr = e => !!e && (e.name === "TimeoutError" || e.name === "AbortError" || e.name === "TypeError");
 function staleLine(P) {
   if (!P.stale) return "";
   const s = link.ok ? Math.round((Date.now() - link.ok) / 1000) + " s ago" : "not yet";
-  return `<div class="msg" style="color:var(--dim)">server unreachable (${esc(P.stale)}) · last read ${s} · retrying</div>`;
+  return `<div class="msg" style="color:var(--dim)">reconnecting · last read ${s} · retrying</div>`;
 }
 // A panel read that fails keeps the panel's last good data (marked stale); only a panel that never read shows the error.
 async function readPanel(name, path, failed) {
   const P = panel[name];
   try { P.data = await getJSON(path); P.stale = ""; }
-  catch (e) { if (P.data && !P.data.error && P.data.reachable !== false) P.stale = e.message; else P.data = failed(e.message); }
+  catch (e) { if (netErr(e) || (P.data && !P.data.error && P.data.reachable !== false)) P.stale = e.message || "no answer"; else P.data = failed(e.message); }
 }
 setInterval(() => {
   const age = Date.now() - link.ok, d = $("dot");
@@ -265,7 +268,7 @@ setInterval(() => {
 // every(ms, fn): fn again ms after the last run FINISHED, never while it is still waiting on the server. setInterval
 // stacked requests whenever the server answered slower than the interval, and those piled-up polls held the page's
 // connections the keys' own POSTs then queued behind.
-const every = (ms, fn) => { let busy = false; setInterval(async () => { if (busy) return; busy = true; try { await fn(); } catch {} finally { busy = false; } }, ms); };
+const every = (ms, fn) => { const tick = async () => { try { await fn(); } catch {} setTimeout(tick, ms * Math.min(6, 1 + Math.floor(link.fails / 3))); }; setTimeout(tick, ms); };   // backs off up to 6x while calls fail
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 // ---------- mode: derived from /health every second, never stored ----------
@@ -517,8 +520,11 @@ let lastPos = "", gotoSeq = -1;
 // The reader's own keys (arrows, Home, the wheel, a clicker) are the ONLY thing that moves the prompter (the reader 2026-11-22: "I will talk
 // and I will press Down"). Nothing here listens: no speech-follow, no auto-advance, no cue follower.
 const sayText = l => unlabel(String(l).replace(/^\s*\(scout\)\s*/i, ""));
+let gotoAt = 0;
 every(120, async () => {   // POST /prompter/goto: the take flow's reset to part 1 line 1 when it loads a script (never driven by speech). 120 ms (was 400): the reader 2026-11-22 "resetting the prompter to line one should be a lot faster"
   if (!(mode === "tscript" || (mode === "rec" && takes.length))) return;
+  if (mode === "tscript" && Date.now() - gotoAt < 1500) return;   // the speaker script resets on queue/go's own answer; this only catches another window's move
+  gotoAt = Date.now();
   const g = await api("prompter/goto").then(r => r.json()).catch(() => null);
   if (!g) return;
   if (gotoSeq < 0) { gotoSeq = g.seq; return; }   // the first read only learns the counter
@@ -711,7 +717,14 @@ async function context() {
 const panel = { settings: { sel: 0, data: null, err: "", stale: "" }, desks: { sel: 0, data: null, err: "", stale: "" }, agents: { sel: 0, data: null, err: "", stale: "" }, tscript: { sel: 0, data: null, err: "", stale: "" }, qc: { sel: 0, data: null, err: "", stale: "" }, approval: { sel: 0, data: null, err: "", stale: "" } };
 const talkState = () => (window.vizierTalk && window.vizierTalk.state) || null;
 const onoff = v => v == null ? "<span>unknown</span>" : `<span class="${v ? "on" : "off"}">${v ? "ON" : "OFF"}</span>`;
-async function getJSON(path) { const r = await api(path); return r.json(); }
+// An endpoint this server does not have (404: /player/banner, /calls/state on 2026-12-06) is asked again in 60 s, not every second.
+const GONE_OK = new Set(["player/banner", "calls/state"]), gone = {};
+async function getJSON(path) {
+  if (gone[path] > Date.now()) throw new Error("404 (not on this server)");
+  const r = await api(path);
+  if (r.status === 404 && GONE_OK.has(path)) { gone[path] = Date.now() + 60000; throw new Error("404"); }
+  return r.json();
+}
 async function postJSON(path, b) {
   const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j;
@@ -838,6 +851,7 @@ function roleOf(title) {
 }
 // The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
 async function loadHdr() {
+  if (mode === "tscript") return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
@@ -867,21 +881,26 @@ async function loadTscript() {
   const P = panel.tscript, g = scriptGen;
   await readPanel("tscript", "speaker-script", m => ({ sections: [], error: m }));
   if (g !== scriptGen) { P.data = queueShown; return; }
-  if (mode === "tscript") { drawTscript(); reportTs(); }
+  if (mode === "tscript") { if (P.data && P.data.title) { drawHdr(P.data); keep("script", P.data); } drawTscript(); reportTs(); }
 }
 // ---------- the script queue: every script is loaded on the server ahead of time; Next shows the next one at once ----------
 // Right / Left (global while Vizier is visible) or the buttons. The answer to POST /queue/go carries the whole script, so
 // one round trip draws it. GET /queue is polled so a load or another window's move shows here too.
 let queueShown = null, queueSeq = -1, queueN = 0, queueBusy = false;
+const lite = () => !!(health.caps && health.caps.includes("queue-lite"));   // only a server that says so gets ?lite=1 (either may deploy first)
+// the last good script and queue head survive a reload, so a reload on a bad link never lands on an empty screen
+const keep = (k, v) => { try { localStorage.setItem("vizier.last." + k, JSON.stringify(v)); } catch {} };
+const kept = k => { try { return JSON.parse(localStorage.getItem("vizier.last." + k)); } catch { return null; } };
 function drawQueue(q) {
-  queueN = q.count; queueSeq = q.seq; $("qnav").hidden = !q.count;
+  queueN = q.count; queueSeq = q.seq; $("qnav").hidden = !q.count; keep("queue", { count: q.count, seq: q.seq, pos: q.pos, ready: q.ready, showing: q.showing });
   const m = (q.showing && q.showing.meta) || {}, t = m.table;
   // "<Type> · <company> · <job> · <true length>" from the producer's metadata, then its script-to-screen table (or why the script is held)
   $("qlabel").textContent = [m.label, q.showing && q.showing.state === "held" ? `HELD: ${m.held || "incomplete"}`
     : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" \u00b7 ");
-  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " \u2713" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
+  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " \u2713 recorded \u00b7 waiting to send" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
 }
 function showScript(d) {
+  if (d && d.sections) keep("script", d);
   scriptGen++; queueShown = d; panel.tscript.data = d; panel.tscript.stale = ""; tsCur = 0; tsSent = ""; handoffAt = 0;
   drawHdr(d); drawTscript(); $("p-tscript").scrollTop = 0; reportTs();
 }
@@ -889,16 +908,16 @@ async function queueGo(step) {
   if (queueBusy || !queueN) return;
   queueBusy = true; const t0 = performance.now();
   try {
-    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step }) });
+    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lite() ? { step, lite: true } : { step }) });
     const j = await r.json();
     if (!r.ok) { $("qpos").textContent = j.error || "no script"; return; }
-    drawQueue(j); showScript(j.speaker);
+    drawQueue(j); showScript(j.speaker); gotoSeq = -1;   // our own reset is on screen: the next goto read only learns the counter
     requestAnimationFrame(() => { window.vizierQueueLoad = { id: j.current, ms: Math.round(performance.now() - t0) }; });
-  } catch (e) { $("qpos").textContent = "server unreachable"; }
+  } catch (e) { $("qpos").textContent = "reconnecting · press again"; }   // the script on screen stays
   finally { queueBusy = false; }
 }
 async function pollQueue() {
-  const q = await getJSON("queue");
+  const q = await getJSON(lite() ? "queue?lite=1" : "queue");
   if (q.seq === queueSeq || queueBusy) return;
   const moved = queueSeq >= 0; drawQueue(q);
   if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script"));
@@ -970,7 +989,7 @@ function panelChange(d, enter) {
 }
 every(1000, async () => { const b = (await getJSON("player/banner")).banner, el = $("clipbanner"); el.hidden = !b; if (b) el.textContent = "CLIP PLAYER: " + b.text; });
 every(2000, loadHdr);
-every(500, pollQueue);
+every(1000, pollQueue);
 every(2000, () => mode === "settings" ? loadSettings() : mode === "tscript" ? loadTscript() : mode === "approval" ? loadApproval() : mode === "qc" ? loadQc() : null);
 every(15000, () => mode === "desks" ? loadDesks() : null);
 window.vizierPanels = { panel, settingRows, goTab };   // headless checks
@@ -1107,8 +1126,13 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (FROM_SERVER) CFG.server = location.origin;
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
-  connect(); pollHealth(); buildlog(); context(); scripts(); coach();
-  every(1000, pollHealth); every(500, pollTalk); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, coach); every(2000, scripts); every(5000, buildlog); every(5000, context);
+  const k = kept("script"), kq = kept("queue");   // paint the last good script now; the first good read replaces it
+  if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
+  if (kq && kq.count) drawQueue(kq);
+  connect(); pollHealth();
+  // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
+  const inRec = f => () => mode === "rec" ? f() : null;
+  every(1000, pollHealth); every(500, pollTalk); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, inRec(coach)); every(2000, inRec(scripts)); every(5000, inRec(buildlog)); every(5000, inRec(context));
 })();
 
 // Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).

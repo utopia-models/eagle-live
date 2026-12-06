@@ -264,3 +264,20 @@ def test_pin_is_single_script_mode_and_clear_keeps_the_one_on_screen(vz):
         assert [i["id"] for i in (await r.json())["items"]] == ["job-2"]
         assert (await c.post("/queue/pin", json={"id": "job-2"})).status == 403
     run(v, f)
+
+
+def test_lite_queue_drops_rows_gzips_and_health_advertises_it(vz):
+    """Lossy-link fix: ?lite=1 and {"lite": true} drop `items`; gzip when accepted; /health caps lists queue-lite (the app asks for lite only then)."""
+    v, _ = vz
+
+    async def go(c):
+        await c.post("/queue", json={"items": items(1, 2, 3)}, headers=W)
+        full = await (await c.get("/queue")).json()
+        lite = await c.get("/queue?lite=1", headers={"Accept-Encoding": "gzip"})
+        gj = await (await c.post("/queue/go", json={"step": 1, "lite": True}, headers=W)).json()
+        hj = await (await c.get("/health")).json()
+        return full, lite.headers.get("Content-Encoding"), await lite.json(), gj, hj
+
+    full, enc, lj, gj, hj = run(v, go)
+    assert len(full["items"]) == 3 and "items" not in lj and enc == "gzip"
+    assert "items" not in gj and gj["speaker"] and gj["count"] == 3 and "queue-lite" in hj["caps"]
