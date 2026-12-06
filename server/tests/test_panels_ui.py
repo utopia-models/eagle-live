@@ -159,7 +159,7 @@ def test_current_line_indented_and_highlighted_next_dimmed_finished_faded():
     fn = HTML[HTML.index("function drawTscript"):]; fn = fn[: fn.index("\n}\n")]
     for cls in ("cur", "done", "next", "later"):
         assert f'" {cls}"' in fn or f'" sel {cls}"' in fn, cls
-    assert 'cur ? "\u25b6" : ""' in fn and "s.lines.map(" in fn
+    assert 'cur ? "\u25b6" : ""' in fn and "for (const l of s.lines)" in fn
     css = lambda sel: re.search(re.escape(sel) + r"\s*\{([^}]*)\}", HTML).group(1)
     assert "margin-left" in css(".panel .row.cur") and "background" in css(".panel .row.cur") and "opacity:1" in css(".panel .row.cur")
     assert "color:var(--hi)" in css(".panel .row.cur .v")

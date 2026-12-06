@@ -871,17 +871,28 @@ function drawHdr(d) {
   h.innerHTML = html;
   h.title = (d.source ? d.source + " \u00b7 " : "") + "the VSL being recorded";
 }
-let tsRows = [], tsRole = [];
+let tsRows = [], tsRole = [], tsRest = null;
+const FIRST_ROWS = 14;   // a new script draws its first screenful in the key handler, the rest in the next frame (a long script is not parsed under the key press)
 function drawTscript(fresh) {   // the CURRENT line (the one he is reading) is lit; no next-line marker; nothing scrolls by itself
   // fresh = a new script: no scrollTop read or write here (that forces a layout inside the key handler); showScript scrolls to the top in the next frame
   const d = panel.tscript.data, el = $("p-tscript"), top = fresh ? 0 : el.scrollTop;
-  let i = -1; tsRole = [];
-  el.innerHTML = staleLine(panel.tscript) + (!d ? `<div class="msg">reading the script…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
-    : !(d.sections || []).length ? `<div class="msg">No script${d.configured ? "" : " (VIZIER_SPEAKER_SCRIPT is not set)"}.</div>`
-    : d.sections.map(s => { const r = roleOf(s.title); return `<div class="msg ${r.msg}" style="${r.msg ? "" : "color:var(--hi);"}margin-top:12px">${esc(s.title.replace(/^\d+\s*·\s*/, ""))}</div>`
-      + s.lines.map(l => { i++; const cur = i === tsCur; tsRole[i] = r.row;
-        return `<div class="row${cur ? " sel cur" : i < tsCur ? " done" : i === tsCur + 1 ? " next" : " later"} ${r.row}" data-i="${i}" style="${r.row ? "" : "font-size:22px"}"><span class="h lm">${cur ? "▶" : ""}</span><span class="v">${esc(l.text)}</span></div>`; }).join(""); }).join(""));
-  tsRows = Array.from(el.querySelectorAll(".row[data-i]"));
+  tsRole = []; tsRest = null;
+  const rowHtml = (r, i, text) => { const cur = i === tsCur;
+    return `<div class="row${cur ? " sel cur" : i < tsCur ? " done" : i === tsCur + 1 ? " next" : " later"} ${r.row}" data-i="${i}" style="${r.row ? "" : "font-size:22px"}"><span class="h lm">${cur ? "▶" : ""}</span><span class="v">${esc(text)}</span></div>`; };
+  if (!d || d.error || !(d.sections || []).length) {
+    el.innerHTML = staleLine(panel.tscript) + (!d ? `<div class="msg">reading the script…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
+      : `<div class="msg">No script${d.configured ? "" : " (VIZIER_SPEAKER_SCRIPT is not set)"}.</div>`); tsRows = [];
+  } else {
+    const parts = []; let i = -1;   // [html, row index or -1]: the headings and the rows, in order
+    for (const s of d.sections) { const r = roleOf(s.title);
+      parts.push([`<div class="msg ${r.msg}" style="${r.msg ? "" : "color:var(--hi);"}margin-top:12px">${esc(s.title.replace(/^\d+\s*·\s*/, ""))}</div>`, -1]);
+      for (const l of s.lines) { i++; tsRole[i] = r.row; parts.push([r, i, l.text]); } }
+    const build = (a, b) => parts.slice(a, b).map(x => x.length === 2 ? x[0] : rowHtml(x[0], x[1], x[2])).join("");
+    const cut = fresh && i + 1 > FIRST_ROWS ? parts.findIndex(x => x.length === 3 && x[1] === FIRST_ROWS) : parts.length;
+    el.innerHTML = staleLine(panel.tscript) + build(0, cut);
+    if (cut < parts.length) { const gen = scriptGen; tsRest = () => { if (gen !== scriptGen || tsRest === null) return; tsRest = null; el.insertAdjacentHTML("beforeend", build(cut, parts.length)); tsRows = Array.from(el.querySelectorAll(".row[data-i]")); }; requestAnimationFrame(() => tsRest && tsRest()); }
+    tsRows = Array.from(el.querySelectorAll(".row[data-i]"));
+  }
   if (!fresh) el.scrollTop = top;
 }
 // A key or a click moves the line: class toggles on the few rows it touches (no rebuild, nothing measured), then ONE scroll in the next frame.
@@ -1091,7 +1102,7 @@ function panelOpen(n) { ({ settings: () => { drawSettings(); loadSettings(); }, 
 // bottom and the next one was out of view). pinDelta is the whole rule: how far to scroll so the row's top lands PIN_MARGIN under the panel's top.
 const PIN_MARGIN = 12;
 function pinDelta(rowTop, panelTop, margin) { return rowTop - panelTop - margin; }
-function tsPin() { const el = $("p-tscript"), r = tsRows[tsCur] || el.querySelector(".row.sel"); if (!r) return; el.scrollTop += pinDelta(r.getBoundingClientRect().top, el.getBoundingClientRect().top, PIN_MARGIN); }
+function tsPin() { if (tsRest) tsRest(); const el = $("p-tscript"), r = tsRows[tsCur] || el.querySelector(".row.sel"); if (!r) return; el.scrollTop += pinDelta(r.getBoundingClientRect().top, el.getBoundingClientRect().top, PIN_MARGIN); }
 function selIntoView(id) { const r = $(id).querySelector(".row.sel"); if (r) r.scrollIntoView({ block: "nearest" }); }
 // The hand-off (the user 2026-11-22): his Down key onto the first line of an [AI voice] section starts the voice agent and
 // swaps his face card for the gold orb. Only Down, only when crossing from a line that is not [AI voice]; once per take
