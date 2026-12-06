@@ -40,7 +40,7 @@ def test_mvp_lines_and_ui_wiring(tmp_path, monkeypatch):
             return await (await c.get("/speaker-script")).json()
     assert asyncio.run(go())["mvp"] == ["The app does X.", "It does Y."]
     html = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
-    assert 'class="vslk">VSL</span>' in html and 'id="tstalk"' not in html and "every(120" in html
+    assert 'class="vslk">VSL</span>' in html and 'id="tstalk"' not in html and "goto-ws" in html   # the goto reset comes on /feed (no 120 ms poll)
 
 
 def test_job_post_title(tmp_path, monkeypatch):

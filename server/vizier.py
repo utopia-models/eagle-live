@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -1077,6 +1078,7 @@ async def prompter_goto(req):
     if req.method == "POST":
         b = await body(req)
         GOTO.update(part=int(b.get("part", 1) or 1), line=int(b.get("line", 1) or 1), seq=GOTO["seq"] + 1)
+        await S(req.app).feed.send({"type": "goto", **GOTO})   # the app follows from /feed (no 120 ms poll); a server without this cap is polled
         return web.json_response({"ok": True, **GOTO})
     return web.json_response(GOTO)
 
@@ -1644,14 +1646,27 @@ def queue_load() -> dict:
     try:
         q = json.loads(queue_path().read_text())
         if isinstance(q.get("items"), list):
-            return {"items": q["items"], "current": q.get("current"), "seq": int(q.get("seq", 0)), "pin": q["pin"] if isinstance(q.get("pin"), str) else None}
+            return {"items": q["items"], "current": q.get("current"), "seq": int(q.get("seq", 0)), "rev": int(q.get("rev", q.get("seq", 0))),
+                    "pin": q["pin"] if isinstance(q.get("pin"), str) else None}
     except (OSError, ValueError, AttributeError, TypeError):
         pass
-    return {"items": [], "current": None, "seq": 0, "pin": None}
+    return {"items": [], "current": None, "seq": 0, "rev": 0, "pin": None}
 
 
-def queue_save(q: dict) -> None:
+def queue_save(q: dict, content: bool = True) -> None:
+    """`seq` counts every save (kept for old readers). `rev` counts CONTENT saves only: the cursor (`current`, moved by every press) never bumps it,
+    so the laptop's pull answers 304 after a press. Each item carries `rv`, the rev it last changed at: GET /queue?since=<rev> sends only those."""
     q["seq"] += 1
+    if content:
+        q["rev"] = q.get("rev", 0) + 1
+        try:
+            prev = {i["id"]: i for i in json.loads(queue_path().read_text()).get("items", [])}
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):
+            prev = {}
+        for it in q["items"]:
+            was = prev.get(it["id"])
+            same = was and {k: v for k, v in was.items() if k != "rv"} == {k: v for k, v in it.items() if k != "rv"}
+            it["rv"] = was.get("rv", q["rev"]) if same else q["rev"]
     atomic_write(queue_path(), json.dumps(q))
 
 
@@ -1660,27 +1675,80 @@ def spoken_complete(text: str) -> bool:
     return any(sec["lines"] for sec in spoken_sections(text))
 
 
-def queue_head(q: dict | None = None, texts: bool = False) -> dict:
+def item_view(it: dict, pos: int, count: int) -> dict | None:
+    """What GET /speaker-script would answer if this item were on screen: the local-first app draws a press from this, never waiting on the server."""
+    text = it["text"]
+    secs = spoken_sections(text)
+    if not any(sec["lines"] for sec in secs):
+        return None
+    for sec in secs:
+        sec["lines"] = [{"text": l, "changed": None} for l in sec["lines"]]
+    m = re.match(r"#\s*(.*)", text)
+    mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
+    return {"configured": True, "source": "speaker-script.md", "title": m.group(1)[:160] if m else "", "sha": sha_of(text), "job": it.get("title", ""), "mvp": mvp,
+            "sections": secs, "queue": {"id": it["id"]}, "now": 0,   # no pos/count/now: a view changes only when the script does, so a delta carries only changed scripts
+           
+            "label": script_label(it.get("meta"), m.group(1) if m else "", it.get("title", ""), it["id"]),
+            "redo": it.get("redo", ""), "take": it.get("take")}
+
+
+def queue_head(q: dict | None = None, texts: bool = False, views: bool = False) -> dict:
     """The queue, without the script texts unless asked."""
     q = q or queue_load()
     sp = file_view(script_target("speaker-script"))
     rows = [{**{k: it.get(k) for k in ("id", "title", "source", "state", "meta")}, "sha": sha_of(it["text"]),
              "label": script_label(it.get("meta"), "", it.get("title", ""), it["id"])["label"],
              **({"redo": it["redo"]} if it.get("redo") else {}), **({"take": it["take"]} if it.get("take") else {}),
-             **({"text": it["text"]} if texts else {})} for it in q["items"]]
+             **({"text": it["text"]} if texts else {}), **({"view": item_view(it, i, len(q["items"]))} if views else {})} for i, it in enumerate(q["items"])]
     pos = next((i for i, r in enumerate(rows) if r["id"] == q["current"]), None)
     cur = rows[pos] if pos is not None else None
     # the current item when its text is on screen; else any item whose text a producer posted straight to the speaker script
     showing = cur if cur and sp["sha"] == cur["sha"] else next((r for r in rows if r["sha"] == sp["sha"]), None)
     if showing:
         pos = rows.index(showing)
-    return {"ok": True, "seq": q["seq"], "current": q["current"], "pin": q.get("pin"), "pos": pos, "count": len(rows),
+    return {"ok": True, "seq": q["seq"], "rev": q.get("rev", 0), "current": q["current"], "pin": q.get("pin"), "pos": pos, "count": len(rows),
             "ready": sum(it["state"] not in ("recorded", "held") and spoken_complete(it["text"]) for it in q["items"]), "showing": showing,
             "screen": {"sha": sp["sha"], "title": ((sp["text"] or "").split("\n", 1)[0].lstrip("# ").strip())[:160]}, "items": rows}
 
 
+def queue_json(head: dict, lite: bool) -> web.Response:
+    """The queue answer for a lossy link: `lite` drops the rows (the app draws only count/pos/seq/showing); the body is gzipped either way.
+    A client asks for lite only when GET /health lists "queue-lite" in `caps`, so app and server deploy in either order."""
+    if lite:
+        head = {k: v for k, v in head.items() if k != "items"}
+    r = web.json_response(head)
+    r.enable_compression()
+    return r
+
+
 async def queue_get(req):
-    return web.json_response(queue_head(texts=req.query.get("texts") == "1"))
+    """GET /queue[?lite=1][&texts=1][&views=1][&since=<rev>]. Local-first app: `views=1` adds each item's drawn script (`view`). The ETag is the
+    queue's content `rev` (the cursor is not in it: a press never invalidates the laptop's copy) and If-None-Match answers 304.
+    `since=<rev>` (with views=1) sends only the items that changed after that rev, plus `order` (every id, in queue order) so the laptop drops
+    what is gone: a pull on a bad link costs a header, or a few KB, never the whole queue."""
+    q = queue_load()
+    views = req.query.get("views") == "1"
+    since = req.query.get("since", "")
+    tag = f'W/"r{q.get("rev", 0)}-{req.query.get("views", "")}{req.query.get("texts", "")}{since and "d"}{req.query.get("limit", "")}"' if views and not req.query.get("texts") else \
+        f'W/"{q["seq"]}-{file_view(script_target("speaker-script"))["sha"]}-{req.query.get("views", "")}{req.query.get("texts", "")}"'
+    if req.headers.get("If-None-Match") == tag:
+        return web.Response(status=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
+    head = queue_head(q, texts=req.query.get("texts") == "1", views=False)
+    if views:
+        full = since == "" or not since.isdigit()
+        sv = 0 if full else int(since)
+        if sv > q.get("rev", 0):
+            sv, full = 0, True   # a laptop ahead of this server (restored data): start over
+        lim = req.query.get("limit", "")
+        pick = [it for it in q["items"] if it.get("state") != "recorded"][:int(lim)] if full and lim.isdigit() else None   # a cold start: the head first, the rest in the next pull
+        head["items"] = [{**row, "rv": it.get("rv", 0), "view": item_view(it, 0, 0)} for row, it in zip(head["items"], q["items"])
+                         if (it in pick if pick is not None else it.get("rv", 0) > sv or full)]
+        head["partial"] = pick is not None
+        head["order"] = [it["id"] for it in q["items"]]
+        head["full"] = full
+    r = queue_json(head, req.query.get("lite") == "1")
+    r.headers["ETag"] = tag; r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -1738,6 +1806,10 @@ async def queue_put(req):
         # a changed text is a new script to read; an unchanged one keeps what the recorder said about it ("held" ends once it is sent again)
         r["state"] = was["state"] if was and was["text"] == r["text"] and was["state"] != "held" else "ready"
         r["added_at"] = was["added_at"] if was else time.time()
+        if was:   # state stamps and the item's rev stay with it, so an identical post changes nothing
+            for k in ("rv", "redo_at", "done_at"):
+                if k in was:
+                    r.setdefault(k, was[k])
         for k in ("redo", "take"):                                  # they stay with the script they are about
             if was and was.get(k) and was["text"] == r["text"]:
                 r[k] = was[k]
@@ -1761,40 +1833,39 @@ async def queue_put(req):
     return web.json_response(queue_head(q))
 
 
-# The record queue's order (the reader 2026-12-04: "I'm just gonna record all the scripts... I'm not the bottleneck"): what brings cash
-# in first. A producer may set meta.priority (an int, lower first); else the item's kind decides: intro clips (every Upwork and
-# founder one-shot opens with one), then the hunt VSLs (Upwork, hunt, founder one-shots), client videos, founder/employer full VSLs,
-# teardowns, and content last. Within a kind the producer's own order stands (a stable sort); a recorded script keeps its place.
-QUEUE_RANK = (("clip:", 0), ("upwork:", 10), ("hunt:", 11), ("founder:", 12), ("client:", 20), ("fv:", 30), ("fd-", 31),
-              ("employer:", 32), ("teardown:", 40), ("content:", 50))
-SOURCE_RANK = {"introclips": 0, "oneshot": 10, "clients": 20, "founder-fullvsl": 30, "teardowns": 40, "content": 50}
+# The record queue's order (Tyler 12-06, the one key): REDO last, otherwise newest posted first. A pass (state "recorded") leaves the active
+# order: the row stays (the feed keeps its text until the VSL is sent, fleet#11280) but sorts after every active and redo row and Next never lands on it.
+# `meta.posted` is when the job was posted (ISO UTC); a row with none (a clip, a client video) sorts after the hunts. meta.priority is no longer read.
+def posted_ts(it: dict) -> float:
+    v = (it.get("meta") or {}).get("posted") if isinstance(it.get("meta"), dict) else None
+    try:
+        return dt.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp() if v else 0.0
+    except ValueError:
+        return 0.0
 
 
-def queue_rank(it: dict) -> tuple:
-    meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
-    pr = meta.get("priority")
-    if not isinstance(pr, int) or isinstance(pr, bool):
-        pr = next((r for pfx, r in QUEUE_RANK if str(it.get("id", "")).startswith(pfx)), SOURCE_RANK.get(it.get("source"), 45))
-    return pr
+def queue_key(it: dict) -> tuple:
+    st = it.get("state")
+    if st == "recorded":
+        return (2, -it.get("done_at", 0))
+    if st == "redo":
+        return (1, it.get("redo_at", 0))    # a fail goes to the BACK: the oldest fail first
+    return (0, -posted_ts(it))   # a stable sort: rows with the same (or no) posted keep their producer order
 
 
 def queue_order(items: list[dict]) -> list[dict]:
-    return sorted(items, key=queue_rank)
+    return sorted(items, key=queue_key)
 
 
 def queue_step(q: dict, step: int) -> dict | None:
-    """Left / right walk EVERY script that has spoken text, whatever its state, wrapping at both ends (the user, 2026-11-27: with the first
-    scripts recorded, the arrows only cycled 3 -> 6 -> 3 and he could not reach the rest)."""
-    items = q["items"]
-    n = len(items)
+    """Next / previous in the queue order for a client that holds no copy (the laptop app walks its own cache and only reports with /queue/go {id}).
+    Active and redo rows only (a passed take is done); no wrap: past the end there is nothing left."""
+    items = [it for it in q["items"] if it.get("state") != "recorded" and spoken_complete(it["text"])]
     pos = next((i for i, it in enumerate(items) if it["id"] == q["current"]), None)
-    d = -1 if step < 0 else 1
-    start = (-1 if d > 0 else 0) if pos is None else pos
-    for k in range(1, n + 1):
-        it = items[(start + d * k) % n]
-        if spoken_complete(it["text"]) and it["id"] != q["current"]:
-            return it
-    return None
+    if step < 0:
+        return items[pos - 1] if pos else None
+    nxt = 0 if pos is None else pos + 1
+    return items[nxt] if nxt < len(items) else None
 
 
 SCRIPT_TYPES = ("Upwork Full VSL", "Upwork Intro VSL re-usable", "Upwork Intro VSL", "Founder Full VSL")
@@ -1870,9 +1941,15 @@ async def queue_clear(req):
     return web.json_response(queue_head(q))
 
 
+GO_CIDS: dict = {}   # client id -> the answer it got: a retried press (same cid) is answered again, never applied twice
+
+
 async def queue_go(req):
     t0 = time.perf_counter()
     b = await body(req)
+    cid = b.get("cid") if isinstance(b.get("cid"), str) and len(b["cid"]) <= 64 else None
+    if cid and cid in GO_CIDS:
+        return queue_json({**queue_head(), "ms": 0, "dup": True, "speaker": speaker_view()}, b.get("lite") is True)
     target = script_target("speaker-script")
     if not target:
         return bad("the speaker script is not configured on this server (VIZIER_SPEAKER_SCRIPT)", 409)
@@ -1888,14 +1965,20 @@ async def queue_go(req):
     keep_previous("speaker-script", target)
     atomic_write(target, it["text"])
     q["current"] = it["id"]
-    queue_save(q)
+    queue_save(q, content=False)
     HANDOFF.update(key=None, at=None, section="", line=0, rc=None, error="", done_at=None)   # a new script hands off afresh
     GOTO.update(part=1, line=1, seq=GOTO["seq"] + 1)
     loop_goto(0, loop_slug())
     ms = round((time.perf_counter() - t0) * 1000, 1)
     log_event({"t": time.time(), "ev": "queue_go", "id": it["id"], "ms": ms})
     publish_script_changed(it, "id" if b.get("id") is not None else "prev" if b.get("step") == -1 else "next")
-    return web.json_response({**queue_head(q), "ms": ms, "speaker": speaker_view()})
+    if cid:
+        GO_CIDS[cid] = it["id"]
+        while len(GO_CIDS) > 500:
+            GO_CIDS.pop(next(iter(GO_CIDS)))
+    if b.get("quiet") is True:   # the laptop already drew this script from its cache: it only reports where the cursor is
+        return web.json_response({"ok": True, "current": it["id"], "seq": q["seq"], "rev": q.get("rev", 0), "ms": ms})
+    return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
 async def queue_mark(req):
@@ -1910,7 +1993,10 @@ async def queue_mark(req):
     reason = " ".join(str(b.get("reason") or "").split())[:160] if state_ == "redo" else ""
     shown = take_shown(b.get("take")) if "take" in b else it.get("take")
     if it["state"] != state_ or (reason and it.get("redo") != reason) or shown != it.get("take"):
-        moved = state_ == "redo" and it["state"] != "redo"
+        if state_ == "redo" and it["state"] != "redo":
+            it["redo_at"] = time.time()    # a fail goes to the tail (queue_key): the oldest fail first
+        if state_ == "recorded" and it["state"] != "recorded":
+            it["done_at"] = time.time()    # a pass leaves the active order
         it["state"] = state_
         if reason:
             it["redo"] = reason
@@ -1920,10 +2006,7 @@ async def queue_mark(req):
             it["take"] = shown
         else:
             it.pop("take", None)
-        if moved and it["id"] != q["current"]:   # a failed take comes up next
-            q["items"].remove(it)
-            at = next((i for i, x in enumerate(q["items"]) if x["id"] == q["current"]), -1)
-            q["items"].insert(at + 1, it)
+        q["items"] = queue_order(q["items"])
         queue_save(q)
     return web.json_response(queue_head(q))
 
@@ -2139,7 +2222,8 @@ async def health(req):
     return web.json_response({"ok": True, "recording": REC.get("take"), "call": c.id if c else None,
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
-                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version()})
+                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
+                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since", "goto-ws"]})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------

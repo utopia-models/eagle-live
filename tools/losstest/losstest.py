@@ -103,11 +103,13 @@ def stop_server(p: subprocess.Popen, tmp: Path) -> None:
 PAGE_JS = r"""
 (() => {
   const lt = window.__lt = { pending: null, done: [], blank: 0, errs: [], stale: 0, dot: [], t0: performance.now(), had: false };
+  lt.long = []; lt.keys = [];
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) lt.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
   const rows = () => [...document.querySelectorAll('#p-tscript .row .v')].map(x => x.textContent).join('\n');
   window.__ltRows = rows;
   addEventListener('keydown', e => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    lt.pending = { key: e.key, t0: performance.now(), sig: rows() };
+    lt.pending = { key: e.key, t0: performance.now(), sig: rows() }; lt.keys.push(lt.pending.t0);
   }, true);
   const settle = () => {
     const p = lt.pending; if (!p) return;
@@ -130,7 +132,9 @@ PAGE_JS = r"""
       if (c !== last) { last = c; lt.dot.push({ t: performance.now(), c }); }
     }, 40);
   };
-  document.readyState === 'loading' ? addEventListener('DOMContentLoaded', start) : start();
+  // not at DOMContentLoaded: the app's module script (talk.js) can hold that for tens of seconds on a bad link, long after the script text is on screen,
+  // and a press in that window would go unobserved until it fired (a harness artifact that looked like a 4 s press)
+  const iv = setInterval(() => { if (document.documentElement) { clearInterval(iv); start(); lt.started = true; } }, 2);
 })();
 """
 
@@ -201,13 +205,20 @@ async def run(a) -> int:
                 page = await ctx.new_page()
                 await page.add_init_script(PAGE_JS)
                 t0 = time.monotonic()
-                await page.goto(f"http://127.0.0.1:{proxy.port}/ui/app.html", wait_until="commit", timeout=a.load_timeout * 1000)
+                for attempt in range(3):   # the profile resets 2% of connections, the first navigation included: that is the link, not a failure to report
+                    try:
+                        await page.goto(f"http://127.0.0.1:{proxy.port}/ui/app.html", wait_until="commit", timeout=a.load_timeout * 1000)
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        if attempt == 2 or "ERR_CONNECTION_RESET" not in str(e):
+                            raise
                 try:
                     await page.wait_for_function("window.__ltRows && window.__ltRows().length > 0", timeout=a.load_timeout * 1000)
                 except Exception:
                     print(f"FAIL: the script never showed within {a.load_timeout} s through the {a.profile} proxy", file=sys.stderr)
                     return 1
                 load_s = time.monotonic() - t0
+                await page.wait_for_function("window.__lt && window.__lt.started", timeout=a.load_timeout * 1000)
                 await page.evaluate("document.body.focus()")
                 await asyncio.sleep(2)   # let the first polls settle so they are not counted as a press
 
@@ -215,6 +226,11 @@ async def run(a) -> int:
                 A: list[float | None] = []
                 for k in seq:
                     A.append(await press(page, k, a.press_timeout))
+                    if A[-1] is None or A[-1] >= a.budget_ms:   # what the page was doing: the long tasks (>50 ms) around the slow press, and the app's own performance marks
+                        t = await page.evaluate("window.__lt.keys[window.__lt.keys.length - 1]")
+                        lg = await page.evaluate(f"window.__lt.long.filter(x => x[0] + x[1] >= {t} && x[0] <= {t} + {(A[-1] or 5000)}).map(x => [Math.round(x[0] - {t}), Math.round(x[1])])")
+                        mk = await page.evaluate(f"performance.getEntriesByType('mark').filter(x => x.startTime >= {t} - 100 && x.startTime <= {t} + 1000).map(x => [Math.round(x.startTime - {t}), x.name])")
+                        print(f"slow press #{len(A)} {k}: {A[-1] and round(A[-1])} ms; long tasks (offset, ms) {lg}; app marks {mk}", file=sys.stderr)
                     await asyncio.sleep(a.gap)
                 res = {"load_s": round(load_s, 1), "profile": a.profile, "rows": [row_stats(f"{a.profile} 20xR 5xL", A, a.budget_ms)]}
 

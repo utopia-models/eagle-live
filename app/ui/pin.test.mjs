@@ -23,6 +23,6 @@ test("Down on all 22 rows puts the active row at the top, next row visible below
 
 test("the page calls tsPin where it used selIntoView for the speaker script, and keeps the spacer", () => {
   assert.ok(!/selIntoView\("p-tscript"\)/.test(src));
-  assert.equal((src.match(/tsPin\(\)/g) || []).length >= 3, true);
+  assert.equal((src.match(/tsPin(Soon)?\(\)/g) || []).length >= 3, true);
   assert.ok(/#p-tscript::after/.test(src));
 });
