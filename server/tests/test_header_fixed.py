@@ -22,5 +22,5 @@ def test_header_label_for_first_and_next(vz):
     last = lambda r: (r[1] if isinstance(r, tuple) else r)["speaker"]["label"]["label"]
     assert last(r1) == "Upwork Full VSL · Senior AI Engineer · #5678"
     assert last(r2) == "Founder Full VSL · Founder video · #0042"
-    html = (Path(__file__).resolve().parents[2] / "app" / "ui" / "index.html").read_text()
+    html = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
     assert 'class="mvp take"' not in html and 'class="mvp redo"' not in html

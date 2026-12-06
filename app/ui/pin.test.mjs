@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const src = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const src = readFileSync(new URL("./app.html", import.meta.url), "utf8");
 const pinDelta = new Function(`${src.match(/function pinDelta[^\n]*\}/)[0]}; return pinDelta;`)();
 const MARGIN = Number(src.match(/const PIN_MARGIN = (\d+)/)[1]);
 

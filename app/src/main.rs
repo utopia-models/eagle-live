@@ -1,8 +1,11 @@
 // Vizier desktop app. One always-on-top window that opens where the reader last left it (window.json beside the
 // exe), the first time in the bottom-left quarter of the primary display (clipped to the work area, so above the
-// taskbar). The reader drags it by its header and resizes it by its edges; a minimize sticks. The UI (ui/index.html)
-// talks to the Vizier server itself; this file only places the window, keeps it shown and topmost, hides it from
-// every capture, grants camera+mic, and hands the UI its configuration.
+// taskbar). The reader drags it by its header and resizes it by its edges; a minimize sticks. The UI is served by the
+// Vizier server (GET <ui>/ui/app.html, from the server's checkout of main): the bundled ui/index.html is a loader that sends
+// the window there, or falls back to the bundled ui/app.html when the server does not answer, so a UI change needs no
+// rebuild. The served page calls this app's commands through capabilities/remote.json (Tauri v2 remote API access). This
+// file only places the window, keeps it shown and topmost, hides it from every capture, grants camera+mic, and hands the
+// UI its configuration.
 //
 // Hidden from capture ALWAYS (a prompter and call notes must never reach a livestream, a screen share or a call):
 // SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) through Tauri's content protection, set in tauri.conf.json, again
@@ -208,12 +211,9 @@ fn main() {
                 }
                 _ => {}
             });
-            if std::env::args().any(|a| a == "--selftest") {
-                w.eval("window.addEventListener('load',()=>window.vizierSelftest&&window.vizierSelftest());setTimeout(()=>window.vizierSelftest&&window.vizierSelftest(),1500)")?;
-            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, snapshot, smoke_key, talk_log])
+        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, talk_log])
         .run(tauri::generate_context!())
         .expect("error while running Vizier");
 }
@@ -379,6 +379,10 @@ fn config(app: tauri::AppHandle) -> serde_json::Value {
         }
     }
     // which commit this exe is (build.rs): the page reports it to the server (POST /state/front), GET /state shows it
+    // `--selftest`: the page (app.html, after the loader's navigation) runs window.vizierSelftest once it has this config
+    if std::env::args().any(|a| a == "--selftest") {
+        out.insert("selftest".into(), true.into());
+    }
     out.insert("build".into(), serde_json::json!({"sha": env!("VIZIER_GIT_SHA"), "version": env!("CARGO_PKG_VERSION"),
                                                   "built_at": env!("VIZIER_BUILT_AT").parse::<u64>().unwrap_or(0)}));
     serde_json::Value::Object(out)
@@ -416,18 +420,7 @@ fn talk_log(line: String) -> Result<(), String> {
     writeln!(o, "{}", line.replace(['\r', '\n'], " ")).map_err(|e| e.to_string())
 }
 
-/// `snapshot`: what the prompter shows right now, to %PUBLIC%\\vizier\\live.png, so an agent can LOOK at it over ssh (the
-/// window is excluded from every screen capture on purpose). The page calls it when POST /prompter/snap asks for one.
-#[tauri::command]
-fn snapshot(w: WebviewWindow) -> Result<(), String> {
-    let dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("vizier")).unwrap_or_else(|_| std::env::temp_dir());
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    #[cfg(windows)]
-    capture_preview(&w, dir.join("live.png"));
-    Ok(())
-}
-
-/// What the page shows, as WebView2 renders it, to a PNG. The window is excluded from every screen and window capture
+/// What the page shows, as WebView2 renders it, to a PNG (selftest.png). The window is excluded from every screen and window capture
 /// (WDA_EXCLUDEFROMCAPTURE: a screen grab and PrintWindow both come back black), so the proof picture is taken from
 /// inside the app; the exclusion itself is never lifted.
 #[cfg(windows)]

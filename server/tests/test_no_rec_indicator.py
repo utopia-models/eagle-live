@@ -3,7 +3,7 @@ signal on the laptop; the SETTINGS "Recording" row (a control, Alt+R's twin) is 
 written."""
 from pathlib import Path
 
-UI = (Path(__file__).resolve().parents[2] / "app/ui/index.html").read_text()
+UI = (Path(__file__).resolve().parents[2] / "app/ui/app.html").read_text()
 
 
 def test_no_rec_pill_and_no_recording_mark():

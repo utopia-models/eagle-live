@@ -8,7 +8,7 @@ screen, so the reader SEES the cursor, clicks, scroll and typing move; nothing d
   GET  /player/banner                 {"banner": null | {"text","row","at"}}; GET /state carries the same key
 
 A missing clip is never a silent still screen: the page shows a "no clip for row N" card AND the banner is set here,
-which the Vizier app draws red (app/ui/index.html #clipbanner). The banner clears on the next row that has its clip.
+which the Vizier app draws red (app/ui/app.html #clipbanner). The banner clears on the next row that has its clip.
 The player window is a normal capturable window; Vizier itself stays WDA_EXCLUDEFROMCAPTURE and is never touched here.
 """
 import json

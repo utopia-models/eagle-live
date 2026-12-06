@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote",
+  "description": "The page the vizier server serves (GET /ui/app.html on Ra through Tailscale Serve :8448 -> 127.0.0.1:18787): the same permissions as default.json, for that one origin only. Tauri v2 remote API access: https://v2.tauri.app/security/capabilities/#remote-api-access",
+  "windows": ["main"],
+  "remote": { "urls": ["https://ra.tail4016d7.ts.net:8448/*"] },
+  "permissions": ["core:default", "core:window:allow-set-content-protected", "core:window:allow-start-dragging", "core:window:deny-internal-toggle-maximize",
+                  "allow-config", "allow-talk-log", "allow-selftest-report", "allow-win-ctl", "allow-smoke-key"]
+}

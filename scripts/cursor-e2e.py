@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cursor-e2e.py: the real page, real key presses, the real server. Opens app/ui/index.html in headless Chromium on the
+"""cursor-e2e.py: the real page, real key presses, the real server. Opens app/ui/app.html in headless Chromium on the
 Speaker Script tab, presses ArrowDown 20 times, and times each press until GET /state shows the new line and until the
 GET /events stream delivered it (the stream is read in the page, so both clocks are the browser's). Prints p50/p95 in ms.
 
@@ -37,7 +37,7 @@ S = f"http://127.0.0.1:{sport}"
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None); pg = b.new_page(viewport={"width": 1280, "height": 680})
-        pg.goto(f"http://127.0.0.1:{web.server_port}/index.html?server={S}")
+        pg.goto(f"http://127.0.0.1:{web.server_port}/app.html?server={S}")
         pg.wait_for_selector("#p-tscript .row[data-i]", state="attached", timeout=15000)
         pg.evaluate("goTab('tscript')"); pg.wait_for_selector("#p-tscript .row.sel", timeout=5000)
         # the stream is read here (the page's origin is not the server's, so the browser could not); both sides use the epoch clock

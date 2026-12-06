@@ -345,7 +345,8 @@ async def run(a):
                             "-R", f"127.0.0.1:{a.remote_port}:127.0.0.1:{sport}", "-L", f"127.0.0.1:{cport}:127.0.0.1:{cport}", a.host])
     d = r"C:\Users\Public\vizier\smoke"
     talk = bool(a.talk_url and a.livekit_key and a.livekit_secret)
-    cfg = {"server": f"http://127.0.0.1:{a.remote_port}", "hideLabels": ["scout"]}
+    # "ui": "bundled": the loader (app/ui/index.html) opens the exe's own app.html, never the page the live server serves
+    cfg = {"server": f"http://127.0.0.1:{a.remote_port}", "ui": "bundled", "hideLabels": ["scout"]}
     if talk:
         cfg.update(talkUrl=a.talk_url, talkToken=jwt(a.livekit_key, a.livekit_secret, a.room, "vizier-smoke"))
     try:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[2] / "app"
 MAIN = (APP / "src" / "main.rs").read_text()
-HTML = (APP / "ui" / "index.html").read_text()
+HTML = (APP / "ui" / "app.html").read_text()
 
 
 def test_alt_v_is_a_global_shortcut():

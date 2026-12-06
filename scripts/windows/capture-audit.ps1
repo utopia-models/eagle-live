@@ -2,14 +2,10 @@
 # supposed to be invisible no matter what, only to me"). Run on ETH in the signed-in session (the vizier-pin task runs it
 # every minute; by hand over ssh: powershell -ExecutionPolicy Bypass -File C:\Users\Public\vizier\capture-audit.ps1).
 #
-# Two legs, both must pass:
-#   affinity  every visible top-level window of vizier.exe (>= 50x50 px) reads WDA_EXCLUDEFROMCAPTURE (0x11) from
-#             GetWindowDisplayAffinity, the flag OBS display capture (DXGI and WGC), ffmpeg ddagrab, Chrome Remote Desktop
-#             and every screenshot API honour.
-#   pixels    a real screen capture (GDI, which honours the flag the same way DXGI does) of the main window's rect is
-#             compared with what the app itself renders (POST /prompter/snap -> live.png, WebView2's own CapturePreview,
-#             which the flag does not touch). A close match means the capture shows Vizier: FAIL. Skipped (not passed)
-#             when the window is minimized or the app does not answer the snap within 6 s.
+# One leg: every visible top-level window of vizier.exe (>= 50x50 px) reads WDA_EXCLUDEFROMCAPTURE (0x11) from
+# GetWindowDisplayAffinity, the flag OBS display capture (DXGI and WGC), ffmpeg ddagrab, Chrome Remote Desktop and every
+# screenshot API honour. (The pixels leg compared a screen grab with the app's live.png; the snapshot path is deleted:
+# Vizier's own picture is one DevTools screenshot on request, fleet eagle/laptop/fast.py vizier.)
 # Output: one line, "capture-audit PASS|FAIL|SKIP ...", appended to C:\Users\Public\vizier\capture-audit.log (last 500
 # lines kept) and printed. Exit 0 PASS or SKIP, 1 FAIL. The capture is saved to capture-audit.png for a human to look at.
 param([string]$Server = "", [int]$Threshold = 8)
@@ -57,33 +53,4 @@ foreach ($p in $procs) {
 if ($bad) { Say "FAIL" ("affinity: " + ($bad -join "; ")) }
 if ($main -eq [IntPtr]::Zero -or [CA]::IsIconic($main)) { Say "PASS" "affinity 0x11 on $seen window(s); pixels skipped (minimized)" }
 
-# pixels: the app's own render of itself, fresh
-if (-not $Server) {
-  try { $Server = (Get-Content (Join-Path $dir "vizier.json") -Raw | ConvertFrom-Json).server } catch { }
-  if (-not $Server) { $Server = "http://127.0.0.1:8786" }
-}
-$live = Join-Path $dir "live.png"
-$before = if (Test-Path $live) { (Get-Item $live).LastWriteTimeUtc } else { [DateTime]::MinValue }
-try { Invoke-RestMethod -Method Post -Uri "$($Server.TrimEnd('/'))/prompter/snap" -TimeoutSec 4 | Out-Null } catch { }
-$deadline = (Get-Date).AddSeconds(6)
-while ((Get-Date) -lt $deadline -and (-not (Test-Path $live) -or (Get-Item $live).LastWriteTimeUtc -le $before)) { Start-Sleep -Milliseconds 250 }
-if (-not (Test-Path $live) -or (Get-Item $live).LastWriteTimeUtc -le $before) { Say "PASS" "affinity 0x11 on $seen window(s); pixels skipped (no fresh snap from $Server)" }
-Start-Sleep -Milliseconds 300   # the PNG is flushed when CapturePreview completes
-
-$w = $mr.R - $mr.L; $h = $mr.B - $mr.T
-$shot = New-Object System.Drawing.Bitmap $w, $h
-$g = [System.Drawing.Graphics]::FromImage($shot); $g.CopyFromScreen($mr.L, $mr.T, 0, 0, $shot.Size); $g.Dispose()
-$shot.Save((Join-Path $dir "capture-audit.png"))
-$fs = [System.IO.File]::OpenRead($live); $ref = [System.Drawing.Image]::FromStream($fs); $fs.Close()
-function Small($img) {   # 48x27 grey thumbnail, the same for both, so a scale or DPI difference does not matter
-  $b = New-Object System.Drawing.Bitmap 48, 27
-  $gg = [System.Drawing.Graphics]::FromImage($b); $gg.InterpolationMode = "HighQualityBilinear"; $gg.DrawImage($img, 0, 0, 48, 27); $gg.Dispose()
-  $v = New-Object double[] (48 * 27)
-  for ($y = 0; $y -lt 27; $y++) { for ($x = 0; $x -lt 48; $x++) { $c = $b.GetPixel($x, $y); $v[$y * 48 + $x] = 0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B } }
-  $b.Dispose(); return ,$v
-}
-$a1 = Small $shot; $a2 = Small $ref; $shot.Dispose(); $ref.Dispose()
-$sum = 0.0; for ($i = 0; $i -lt $a1.Length; $i++) { $sum += [Math]::Abs($a1[$i] - $a2[$i]) }
-$diff = [Math]::Round($sum / $a1.Length, 1)
-if ($diff -lt $Threshold) { Say "FAIL" "pixels: the screen capture of Vizier's rect [$($mr.L),$($mr.T) ${w}x$h] matches the app's own render (mean diff $diff < $Threshold): the capture shows Vizier" }
-Say "PASS" "affinity 0x11 on $seen window(s); pixels: capture of [$($mr.L),$($mr.T) ${w}x$h] differs from the app's render (mean diff $diff >= $Threshold)"
+Say "PASS" "affinity 0x11 on $seen window(s)"
