@@ -244,7 +244,9 @@ const CAM_PATH = () => CFG.camPath || "cam", CALL_PATH = () => CFG.callPath || "
 // every poller simply tries again on its next tick, and #dot says green (answered in the last 3 s), amber (in the last
 // 15 s) or red, with the age in its tooltip.
 const link = { ok: 0, err: "" };
-const api = (p, o) => fetch(SERVER + "/" + p, o).then(r => { link.ok = Date.now(); link.err = ""; return r; },
+// A call that gets no answer in 10 s is dropped (2026-12-06: on a lossy Wi-Fi link one stalled fetch held its poller's `busy` flag for
+// minutes and #dot sat red): the poller tries again on its next tick.
+const api = (p, o) => fetch(SERVER + "/" + p, { signal: AbortSignal.timeout(10000), ...o }).then(r => { link.ok = Date.now(); link.err = ""; return r; },
                                                        e => { link.err = e.message || String(e); throw e; });
 function staleLine(P) {
   if (!P.stale) return "";
@@ -517,8 +519,11 @@ let lastPos = "", gotoSeq = -1;
 // The reader's own keys (arrows, Home, the wheel, a clicker) are the ONLY thing that moves the prompter (the reader 2026-11-22: "I will talk
 // and I will press Down"). Nothing here listens: no speech-follow, no auto-advance, no cue follower.
 const sayText = l => unlabel(String(l).replace(/^\s*\(scout\)\s*/i, ""));
+let gotoAt = 0;
 every(120, async () => {   // POST /prompter/goto: the take flow's reset to part 1 line 1 when it loads a script (never driven by speech). 120 ms (was 400): the reader 2026-11-22 "resetting the prompter to line one should be a lot faster"
   if (!(mode === "tscript" || (mode === "rec" && takes.length))) return;
+  if (mode === "tscript" && Date.now() - gotoAt < 1500) return;   // the speaker script resets on queue/go's own answer; this only catches another window's move (8 calls/s on a lossy link otherwise)
+  gotoAt = Date.now();
   const g = await api("prompter/goto").then(r => r.json()).catch(() => null);
   if (!g) return;
   if (gotoSeq < 0) { gotoSeq = g.seq; return; }   // the first read only learns the counter
@@ -889,16 +894,16 @@ async function queueGo(step) {
   if (queueBusy || !queueN) return;
   queueBusy = true; const t0 = performance.now();
   try {
-    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step }) });
+    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, lite: true }) });
     const j = await r.json();
     if (!r.ok) { $("qpos").textContent = j.error || "no script"; return; }
-    drawQueue(j); showScript(j.speaker);
+    drawQueue(j); showScript(j.speaker); gotoSeq = -1;   // our own reset is on screen: the next goto read only learns the counter
     requestAnimationFrame(() => { window.vizierQueueLoad = { id: j.current, ms: Math.round(performance.now() - t0) }; });
   } catch (e) { $("qpos").textContent = "server unreachable"; }
   finally { queueBusy = false; }
 }
 async function pollQueue() {
-  const q = await getJSON("queue");
+  const q = await getJSON("queue?lite=1");
   if (q.seq === queueSeq || queueBusy) return;
   const moved = queueSeq >= 0; drawQueue(q);
   if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script"));
@@ -970,7 +975,7 @@ function panelChange(d, enter) {
 }
 every(1000, async () => { const b = (await getJSON("player/banner")).banner, el = $("clipbanner"); el.hidden = !b; if (b) el.textContent = "CLIP PLAYER: " + b.text; });
 every(2000, loadHdr);
-every(500, pollQueue);
+every(1000, pollQueue);
 every(2000, () => mode === "settings" ? loadSettings() : mode === "tscript" ? loadTscript() : mode === "approval" ? loadApproval() : mode === "qc" ? loadQc() : null);
 every(15000, () => mode === "desks" ? loadDesks() : null);
 window.vizierPanels = { panel, settingRows, goTab };   // headless checks
