@@ -264,3 +264,21 @@ def test_pin_is_single_script_mode_and_clear_keeps_the_one_on_screen(vz):
         assert [i["id"] for i in (await r.json())["items"]] == ["job-2"]
         assert (await c.post("/queue/pin", json={"id": "job-2"})).status == 403
     run(v, f)
+
+
+def test_lite_queue_drops_rows_and_gzips(vz):
+    """Lossy-link fix (2026-12-06): ?lite=1 and {"lite": true} drop `items`; the answer is gzipped when the client accepts it."""
+    v, _ = vz
+
+    async def go(c):
+        await c.post("/queue", json={"items": items(1, 2, 3)}, headers=W)
+        full = await (await c.get("/queue")).json()
+        lite = await c.get("/queue?lite=1", headers={"Accept-Encoding": "gzip"})
+        lj = await lite.json()
+        g = await c.post("/queue/go", json={"step": 1, "lite": True}, headers=W)
+        gj = await g.json()
+        return full, lite.headers.get("Content-Encoding"), lj, gj
+
+    full, enc, lj, gj = run(v, go)
+    assert len(full["items"]) == 3 and "items" not in lj and enc == "gzip"
+    assert "items" not in gj and gj["speaker"] and gj["count"] == 3

@@ -1679,8 +1679,19 @@ def queue_head(q: dict | None = None, texts: bool = False) -> dict:
             "screen": {"sha": sp["sha"], "title": ((sp["text"] or "").split("\n", 1)[0].lstrip("# ").strip())[:160]}, "items": rows}
 
 
+def queue_json(head: dict, lite: bool) -> web.Response:
+    """The queue answer for a lossy link (2026-12-06: the laptop's Wi-Fi to Ra was 430 ms round trip with 40% loss; the 49 KB, 60-row answer
+    polled every 500 ms and returned by every arrow press took 14.5 s). `lite` drops the rows (the app draws only count/pos/seq/showing); the
+    body is gzipped either way."""
+    if lite:
+        head = {k: v for k, v in head.items() if k != "items"}
+    r = web.json_response(head)
+    r.enable_compression()
+    return r
+
+
 async def queue_get(req):
-    return web.json_response(queue_head(texts=req.query.get("texts") == "1"))
+    return queue_json(queue_head(texts=req.query.get("texts") == "1"), req.query.get("lite") == "1")
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -1895,7 +1906,7 @@ async def queue_go(req):
     ms = round((time.perf_counter() - t0) * 1000, 1)
     log_event({"t": time.time(), "ev": "queue_go", "id": it["id"], "ms": ms})
     publish_script_changed(it, "id" if b.get("id") is not None else "prev" if b.get("step") == -1 else "next")
-    return web.json_response({**queue_head(q), "ms": ms, "speaker": speaker_view()})
+    return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
 async def queue_mark(req):
