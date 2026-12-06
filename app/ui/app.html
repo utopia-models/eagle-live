@@ -948,6 +948,7 @@ function saveUiSoon() {   // the cursor, outbox and base: one small idle write, 
 addEventListener("pagehide", () => { if (saveT) { clearTimeout(saveT); saveT = 0; saveUiSoon(); } });
 const SESSION_GAP = 6 * 3600 * 1000;
 function lockBase() { LQ.base = { ids: new Set(LQ.order.filter(id => (LQ.rows.get(id) || {}).state !== "recorded")), done: new Set(), at: Date.now() }; saveUiSoon(); }
+window.vizierState = () => ({ ready: LQ.ready, rows: LQ.rows.size, order: LQ.order.length, rev: LQ.rev, local: LOCAL, worker: !!qw, outbox: outbox.length, cur: LQ.cur });   // headless checks (losstest prints it on a slow press)
 window.vizierResetBase = () => { lockBase(); drawLocal(); };
 function counts() {
   const b = LQ.base; if (!b) return { n: 0, m: 0, k: 0 };
@@ -964,6 +965,7 @@ function drawLocal() {   // the queue strip, from memory
 }
 function showLocal(row) {   // the cursor lands on a row: its drawn script goes on screen and stays there
   if (!row || !row.view) return false;
+  performance.mark("vz:show " + row.id);
   LQ.cur = row.id; LQ.shownRow = row; LQ.newer = false; LQ.ready = true; LQ.shown.add(row.id);
   showScript(row.view); drawLocal(); return true;
 }
@@ -977,6 +979,7 @@ function nextHead() {   // the head of the order at THIS moment, skipping what i
   return first;
 }
 function queueGo(step) {
+  performance.mark("vz:go " + (LQ.ready ? "local" : "remote") + (qw ? "" : " noworker"));
   if (!qw || !LQ.ready) return queueGoRemote(step);
   let hit = null;
   if (step < 0) { while (LQ.hist.length && !hit) { const r = LQ.rows.get(LQ.hist.pop()); if (r && r.view && r.id !== LQ.cur) hit = r; } }
@@ -990,6 +993,7 @@ function queueGo(step) {
   requestAnimationFrame(() => { window.vizierQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
 }
 function applyDelta(d) {   // a pull from the worker: rows and order only. The cursor and the script on screen never move here.
+  performance.mark("vz:delta " + (d.partial ? "partial " : d.full ? "full " : "") + d.items.length);
   const b = LQ.base;
   if (d.full && !d.partial) LQ.rows.clear();
   for (const r of d.items) {
@@ -1005,16 +1009,21 @@ function applyDelta(d) {   // a pull from the worker: rows and order only. The c
   if (!LQ.ready || !LQ.cur) { const pick = (d.current && LQ.rows.get(d.current)) || nextHead(); if (pick && !LQ.ready) { setMode(); showLocal(pick); } }
   else drawLocal();
 }
+let spawnFails = 0;
 function startSync(st) {   // after the page knows its server: the worker starts, the cache (if any) is on screen already
-  try { qw = new Worker("qsync.js"); } catch { qw = null; LOCAL = false; return; }
-  qw.onmessage = ev => {
-    const m = ev.data;
+  let w;
+  try { w = new Worker("qsync.js"); } catch { qw = null; LOCAL = false; return; }
+  qw = w;
+  w.onmessage = ev => {
+    const m = ev.data; spawnFails = 0;
     if (m.t === "delta") applyDelta(m);
     else if (m.t === "acked") { outbox = outbox.filter(x => x.n > m.n); drawLocal(); saveUiSoon(); }
     else if (m.t === "link") { link.ok = Date.now(); link.err = ""; link.fails = 0; }
   };
-  qw.onerror = () => { qw = null; LOCAL = false; };
-  qw.postMessage({ t: "init", server: SERVER, rev: st && st.q ? st.q.rev : -1, have: !!(st && st.rows.length), outbox });
+  // the script of the worker itself comes over the same bad link: a failed load (a reset) is tried again, with backoff; after 6 in a row the old file-reading path takes over
+  w.onerror = ev => { if (qw !== w) return; try { ev.preventDefault && ev.preventDefault(); } catch {} qw = null; if (++spawnFails > 6) { LOCAL = false; return; }
+    setTimeout(() => startSync({ rows: [...LQ.rows.values()], q: LQ.rev >= 0 ? { rev: LQ.rev } : null }), Math.min(5000, 300 * 2 ** spawnFails)); };
+  w.postMessage({ t: "init", server: SERVER, rev: st && st.q ? st.q.rev : -1, have: !!(st && st.rows.length), outbox });
 }
 async function restoreLocal() {   // the last good queue from IndexedDB: a reload on a bad link (or no link) lands on the script, never on an empty screen
   if (!LOCAL) return null;

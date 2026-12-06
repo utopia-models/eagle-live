@@ -6,7 +6,7 @@
 //     (the recorder learns the line he is on; every move is sent, in flight up to 4 at a time).
 // Prior art: Replicache / Linear sync engine (client store + mutation queue + "since" pull), https://replicache.dev/ | copy.
 "use strict";
-let SERVER = "", rev = -1, etag = "", have = false, outbox = [], pulling = false, sending = false, fails = 0, goFails = 0, started = false;
+let headSent = false, SERVER = "", rev = -1, etag = "", have = false, outbox = [], pulling = false, sending = false, fails = 0, goFails = 0, started = false;
 let lastPos = "", lastPosAt = 0, posFlight = 0, posPending = null;
 const idbp = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 let dbp = null;
@@ -25,14 +25,14 @@ const post = (path, body, ms) => fetch(SERVER + "/" + path, { method: "POST", he
 async function pull() {
   if (pulling) return; pulling = true;
   try {
-    const cold = !have;   // nothing cached: the first 6 scripts come first (a small answer), the rest right after
-    const r = await fetch(SERVER + "/queue?views=1" + (have && rev >= 0 ? "&since=" + rev : "&limit=6"), { headers: etag ? { "If-None-Match": etag } : {}, signal: AbortSignal.timeout(20000), cache: "no-store" });
+    const first = !have && !headSent;   // nothing cached: the first 6 scripts come first (a small answer), the whole queue in the very next pull
+    const r = await fetch(SERVER + "/queue?views=1" + (have && rev >= 0 ? "&since=" + rev : first ? "&limit=6" : ""), { headers: etag ? { "If-None-Match": etag } : {}, signal: AbortSignal.timeout(20000), cache: "no-store" });
     fails = 0; self.postMessage({ t: "link" });
     if (r.status === 304) return;
     if (!r.ok) throw new Error("HTTP " + r.status);
-    const q = await r.json(); if (!q.items) return; void cold;
+    const q = await r.json(); if (!q.items) return;
     const d = { rev: q.rev != null ? q.rev : q.seq, order: q.order || q.items.map(i => i.id), full: q.order ? !!q.full : true, items: q.items, current: q.current, pin: q.pin };
-    if (q.partial) { await store({ ...d, partial: true }); self.postMessage({ t: "delta", ...d, partial: true }); setTimeout(pull, 0); return; }
+    if (q.partial) { headSent = true; await store({ ...d, partial: true }); self.postMessage({ t: "delta", ...d, partial: true }); setTimeout(pull, 0); return; }
     await store(d);
     rev = d.rev; have = true; etag = r.headers.get("ETag") || "";
     self.postMessage({ t: "delta", ...d });

@@ -106,11 +106,13 @@ PAGE_JS = r"""
   lt.long = [];
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) lt.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
   lt.keys = [];
+  lt.trace = [];   // when the page drew a script (showScript), for a slow press's report
+  addEventListener('DOMContentLoaded', () => setTimeout(() => { const o = window.showScript; if (typeof o === 'function') window.showScript = function (d) { lt.trace.push([performance.now(), 'show ' + ((d && d.title) || '').slice(-12)]); return o.apply(this, arguments); }; }, 0));
   const rows = () => [...document.querySelectorAll('#p-tscript .row .v')].map(x => x.textContent).join('\n');
   window.__ltRows = rows;
   addEventListener('keydown', e => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    lt.pending = { key: e.key, t0: performance.now(), sig: rows() }; lt.keys.push(lt.pending.t0);
+    lt.pending = { key: e.key, t0: performance.now(), sig: rows() }; lt.keys.push(lt.pending.t0); lt.trace.push([lt.pending.t0, 'key ' + e.key]);
   }, true);
   const settle = () => {
     const p = lt.pending; if (!p) return;
@@ -221,7 +223,9 @@ async def run(a) -> int:
                     if A[-1] is None or A[-1] >= a.budget_ms:   # say what the page was doing: the long tasks (>50 ms) that overlap the slow press
                         t = await page.evaluate("window.__lt.keys[window.__lt.keys.length - 1]")
                         lg = await page.evaluate(f"window.__lt.long.filter(x => x[0] + x[1] >= {t} && x[0] <= {t} + {(A[-1] or 5000)}).map(x => [Math.round(x[0] - {t}), Math.round(x[1])])")
-                        qp = await page.evaluate("[document.getElementById('qpos').textContent, (document.querySelector('#p-tscript .row .v') || {}).textContent]")
+                        qp = await page.evaluate("[document.getElementById('qpos').textContent, (document.querySelector('#p-tscript .row .v') || {}).textContent, window.vizierState && window.vizierState()]")
+                        tr = await page.evaluate(f"performance.getEntriesByType('mark').filter(x => x.startTime >= {t} - 3000 && x.startTime <= {t} + 9000).map(x => [Math.round(x.startTime - {t}), x.name])")
+                        print(f"  trace {tr}", file=sys.stderr)
                         print(f"slow press #{len(A)} {k}: {A[-1] and round(A[-1])} ms; page says {qp}; long tasks overlapping (offset ms, dur ms): {lg}", file=sys.stderr)
                     await asyncio.sleep(a.gap)
                 res = {"load_s": round(load_s, 1), "profile": a.profile, "rows": [row_stats(f"{a.profile} 20xR 5xL", A, a.budget_ms)]}
