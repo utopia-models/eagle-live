@@ -30,7 +30,7 @@ export function nextMode(ears, mouth, k) {
   throw new Error(`nextMode: unknown switch ${k}`);
 }
 
-// The settings row and the pill chip step through the three in this order, wrapping.
+// The settings row steps through the three in this order, wrapping.
 export function cycle(id, dir = 1) {
   const i = MODES.findIndex((m) => m.id === id);
   return MODES[(((i < 0 ? 0 : i + (dir < 0 ? -1 : 1)) % MODES.length) + MODES.length) % MODES.length].id;

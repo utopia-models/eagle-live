@@ -1,0 +1,105 @@
+"""UTO-8666 (the user 2026-12-06): Vizier has three tabs, VSLs / Calls / SETTINGS. POST /bullets (MCP post_bullets) and
+POST /lines (MCP post_line) land in the Calls tab's store (GET /calls/state), the Clear button's POST /calls/clear works
+without the write secret, the dead #m-call view is gone and the Ears / Voice / MIC pill is not drawn."""
+import asyncio, importlib, os, re, sys
+from pathlib import Path
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "server"))
+SECRET = "s3cret-for-tests"
+H = {"X-Vizier-Write": SECRET}
+HTML = (ROOT / "app" / "ui" / "index.html").read_text()
+TALK = (ROOT / "app" / "ui" / "talk.js").read_text()
+
+
+@pytest.fixture
+def v(tmp_path, monkeypatch):
+    for k in list(os.environ):
+        if k.startswith("VIZIER_"):
+            monkeypatch.delenv(k)
+    (tmp_path / "secret").write_text(SECRET + "\n")
+    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("VIZIER_WRITE_SECRET_FILE", str(tmp_path / "secret"))
+    import vizier
+    return importlib.reload(vizier)
+
+
+def run(v, fn):
+    async def go():
+        async with TestClient(TestServer(v.make_app())) as c:
+            return await fn(c)
+    return asyncio.run(go())
+
+
+def test_bullets_render_a_card_on_calls(v):
+    async def f(c):
+        await c.post("/calls/start", json={"title": "Demo call"}, headers=H)
+        r = await c.post("/bullets", json={"bullets": ["Yes, Monday works.", "What is first?"], "for": "Can you start Monday?"})
+        assert r.status == 200 and (await r.json())["sid"]
+        return await (await c.get("/calls/state")).json()
+    st = run(v, f)
+    assert st["active"] is True and st["title"] == "Demo call"
+    (card,) = st["cards"]
+    assert card["asked"] == "Can you start Monday?" and card["say"] == "- Yes, Monday works.\n- What is first?" and card["next"] == ""
+
+
+def test_lines_land_on_calls_and_an_interim_is_replaced(v):
+    async def f(c):
+        await c.post("/lines", json={"ch": "them", "text": "Can you", "final": False})
+        await c.post("/lines", json={"ch": "them", "text": "Can you start Monday?"})
+        await c.post("/lines", json={"ch": "me", "text": "Yes."})
+        return await (await c.get("/calls/state")).json()
+    tr = run(v, f)["transcript"]
+    assert [(l["speaker"], l["text"], l["final"]) for l in tr] == [("THEM", "Can you start Monday?", True), ("ME", "Yes.", True)]
+
+
+def test_clear_needs_no_write_secret_and_keeps_the_call_open(v):
+    async def f(c):
+        await c.post("/calls/start", json={"title": "Demo call"}, headers=H)
+        await c.post("/bullets", json={"bullets": ["a"]})
+        await c.post("/lines", json={"ch": "me", "text": "hi"})
+        r = await c.post("/calls/clear", json={})
+        return r.status, await (await c.get("/calls/state")).json()
+    status, st = run(v, f)
+    assert status == 200 and st["cards"] == [] and st["transcript"] == [] and st["active"] is True and st["title"] == "Demo call"
+
+
+def test_clear_honours_the_bearer_token(v, monkeypatch):
+    monkeypatch.setattr(v, "TOKEN", "tok")
+    async def f(c):
+        return (await c.post("/calls/clear")).status, (await c.post("/calls/clear", headers={"Authorization": "Bearer tok"})).status
+    assert run(v, f) == (401, 200)
+
+
+def test_the_app_clear_button_calls_calls_clear():
+    fn = HTML[HTML.index('$("callsclear").onclick'):]
+    fn = fn[: fn.index("\n};")]
+    assert 'api("calls/clear"' in fn and "calls/reset" not in fn
+
+
+def test_three_tabs_in_order_vsls_calls_settings():
+    tabs = re.findall(r'<span class="tab [^"]*" id="(tab-\w+)"[^>]*>([^<]+)</span>', HTML)
+    assert tabs == [("tab-tscript", "VSLs"), ("tab-calls", "Calls"), ("tab-settings", "SETTINGS")], tabs
+    assert "Speaker Script</span>" not in HTML
+
+
+def test_queue_bar_and_take_header_only_on_vsls():
+    rule = re.search(r'body:not\(\[data-mode="tscript"\]\) #qnav, body:not\(\[data-mode="tscript"\]\) #jobhdr[^{]*\{ display:none !important; \}', HTML)
+    assert rule, "the queue bar and the VSL / TAKE header must hide off the VSLs tab"
+
+
+def test_dead_call_view_is_gone():
+    assert 'id="m-call"' not in HTML and 'id="sugs"' not in HTML and 'id="tab-call"' not in HTML and '"call", "calls"' not in HTML
+
+
+def test_no_ears_voice_mic_pill():
+    assert "vizier-talk" not in TALK and "MIC OFF" not in TALK and "data-onair" not in TALK and "function pill" not in TALK
+    assert "export async function toggle" in TALK and "window.vizierTalk = {" in TALK   # the audio link and its hotkeys stay
+
+
+def test_capture_exclusion_untouched():
+    main = (ROOT / "app" / "src" / "main.rs").read_text()
+    assert "WDA_EXCLUDEFROMCAPTURE" in main or "content_protected" in main or "contentProtected" in main
