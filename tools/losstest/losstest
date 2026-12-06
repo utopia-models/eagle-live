@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# losstest: one command. First run makes tools/losstest/.venv and installs requirements.txt (aiohttp for the test server, playwright for Chrome).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+venv="${LOSSTEST_VENV:-$here/.venv}"
+if [ ! -x "$venv/bin/python" ]; then
+  python3 -m venv "$venv"
+  "$venv/bin/pip" -q install -r "$here/requirements.txt"
+fi
+if [ -z "${LOSSTEST_CHROME:-}" ] && ! ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome >/dev/null 2>&1; then
+  "$venv/bin/python" -m playwright install chromium
+fi
+exec "$venv/bin/python" "$here/losstest.py" "$@"
