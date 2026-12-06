@@ -205,7 +205,13 @@ async def run(a) -> int:
                 page = await ctx.new_page()
                 await page.add_init_script(PAGE_JS)
                 t0 = time.monotonic()
-                await page.goto(f"http://127.0.0.1:{proxy.port}/ui/app.html", wait_until="commit", timeout=a.load_timeout * 1000)
+                for attempt in range(3):   # the profile resets 2% of connections, the first navigation included: that is the link, not a failure to report
+                    try:
+                        await page.goto(f"http://127.0.0.1:{proxy.port}/ui/app.html", wait_until="commit", timeout=a.load_timeout * 1000)
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        if attempt == 2 or "ERR_CONNECTION_RESET" not in str(e):
+                            raise
                 try:
                     await page.wait_for_function("window.__ltRows && window.__ltRows().length > 0", timeout=a.load_timeout * 1000)
                 except Exception:
