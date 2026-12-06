@@ -1660,14 +1660,30 @@ def spoken_complete(text: str) -> bool:
     return any(sec["lines"] for sec in spoken_sections(text))
 
 
-def queue_head(q: dict | None = None, texts: bool = False) -> dict:
+def item_view(it: dict, pos: int, count: int) -> dict | None:
+    """What GET /speaker-script would answer if this item were on screen: the local-first app draws a press from this, never waiting on the server."""
+    text = it["text"]
+    secs = spoken_sections(text)
+    if not any(sec["lines"] for sec in secs):
+        return None
+    for sec in secs:
+        sec["lines"] = [{"text": l, "changed": None} for l in sec["lines"]]
+    m = re.match(r"#\s*(.*)", text)
+    mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
+    return {"configured": True, "source": "speaker-script.md", "title": m.group(1)[:160] if m else "", "sha": sha_of(text), "job": it.get("title", ""), "mvp": mvp,
+            "sections": secs, "queue": {"id": it["id"], "pos": pos, "count": count}, "now": time.time(),
+            "label": script_label(it.get("meta"), m.group(1) if m else "", it.get("title", ""), it["id"]),
+            "redo": it.get("redo", ""), "take": it.get("take")}
+
+
+def queue_head(q: dict | None = None, texts: bool = False, views: bool = False) -> dict:
     """The queue, without the script texts unless asked."""
     q = q or queue_load()
     sp = file_view(script_target("speaker-script"))
     rows = [{**{k: it.get(k) for k in ("id", "title", "source", "state", "meta")}, "sha": sha_of(it["text"]),
              "label": script_label(it.get("meta"), "", it.get("title", ""), it["id"])["label"],
              **({"redo": it["redo"]} if it.get("redo") else {}), **({"take": it["take"]} if it.get("take") else {}),
-             **({"text": it["text"]} if texts else {})} for it in q["items"]]
+             **({"text": it["text"]} if texts else {}), **({"view": item_view(it, i, len(q["items"]))} if views else {})} for i, it in enumerate(q["items"])]
     pos = next((i for i, r in enumerate(rows) if r["id"] == q["current"]), None)
     cur = rows[pos] if pos is not None else None
     # the current item when its text is on screen; else any item whose text a producer posted straight to the speaker script
@@ -1690,7 +1706,15 @@ def queue_json(head: dict, lite: bool) -> web.Response:
 
 
 async def queue_get(req):
-    return queue_json(queue_head(texts=req.query.get("texts") == "1"), req.query.get("lite") == "1")
+    """GET /queue[?lite=1][&texts=1][&views=1]. Local-first app: `views=1` adds each item's drawn script (`view`); the answer carries an ETag
+    (queue seq + the script on screen) and If-None-Match answers 304, so a pull on a bad link costs a header, not the queue."""
+    q = queue_load()
+    tag = f'W/"{q["seq"]}-{file_view(script_target("speaker-script"))["sha"]}-{req.query.get("views", "")}{req.query.get("texts", "")}"'
+    if req.headers.get("If-None-Match") == tag:
+        return web.Response(status=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
+    r = queue_json(queue_head(q, texts=req.query.get("texts") == "1", views=req.query.get("views") == "1"), req.query.get("lite") == "1")
+    r.headers["ETag"] = tag; r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -1880,9 +1904,15 @@ async def queue_clear(req):
     return web.json_response(queue_head(q))
 
 
+GO_CIDS: dict = {}   # client id -> the answer it got: a retried press (same cid) is answered again, never applied twice
+
+
 async def queue_go(req):
     t0 = time.perf_counter()
     b = await body(req)
+    cid = b.get("cid") if isinstance(b.get("cid"), str) and len(b["cid"]) <= 64 else None
+    if cid and cid in GO_CIDS:
+        return queue_json({**queue_head(), "ms": 0, "dup": True, "speaker": speaker_view()}, b.get("lite") is True)
     target = script_target("speaker-script")
     if not target:
         return bad("the speaker script is not configured on this server (VIZIER_SPEAKER_SCRIPT)", 409)
@@ -1905,6 +1935,10 @@ async def queue_go(req):
     ms = round((time.perf_counter() - t0) * 1000, 1)
     log_event({"t": time.time(), "ev": "queue_go", "id": it["id"], "ms": ms})
     publish_script_changed(it, "id" if b.get("id") is not None else "prev" if b.get("step") == -1 else "next")
+    if cid:
+        GO_CIDS[cid] = it["id"]
+        while len(GO_CIDS) > 500:
+            GO_CIDS.pop(next(iter(GO_CIDS)))
     return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
@@ -2150,7 +2184,7 @@ async def health(req):
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
                               "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
-                              "caps": ["queue-lite"]})
+                              "caps": ["queue-lite", "queue-views", "go-cid"]})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------

@@ -243,10 +243,10 @@ const CAM_PATH = () => CFG.camPath || "cam", CALL_PATH = () => CFG.callPath || "
 // read keeps the last good one on screen with a dim "server unreachable · last read Ns ago · retrying" line (staleLine),
 // every poller simply tries again on its next tick, and #dot says green (answered in the last 3 s), amber (in the last
 // 15 s) or red, with the age in its tooltip.
-// 2026-12-06 (lossy Wi-Fi, 430 ms / 40% loss): a call that gets no answer in 25 s is aborted. THAT CALL ONLY: the abort never blanks the screen (the last good
+// 2026-12-06 (lossy Wi-Fi, 430 ms / 40% loss): a call that gets no answer in 3 s is aborted (the queue pull gets 20 s: it is one big answer). THAT CALL ONLY: the abort never blanks the screen (the last good
 // script and queue stay, a reconnecting line shows), and every poller backs off while calls fail (link.fails) instead of piling more on.
 const link = { ok: 0, err: "", fails: 0 };
-const api = (p, o) => fetch(SERVER + "/" + p, { signal: AbortSignal.timeout(25000), ...o }).then(r => { link.ok = Date.now(); link.err = ""; link.fails = 0; return r; },
+const api = (p, o, ms = 3000) => fetch(SERVER + "/" + p, { signal: AbortSignal.timeout(ms), ...o }).then(r => { link.ok = Date.now(); link.err = ""; link.fails = 0; return r; },
                                                        e => { link.err = e.name === "TimeoutError" || e.name === "AbortError" ? "no answer" : (e.message || String(e)); link.fails++; throw e; });
 const netErr = e => !!e && (e.name === "TimeoutError" || e.name === "AbortError" || e.name === "TypeError");
 function staleLine(P) {
@@ -851,7 +851,7 @@ function roleOf(title) {
 }
 // The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
 async function loadHdr() {
-  if (mode === "tscript") return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
+  if (mode === "tscript" || outbox.length) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
@@ -879,6 +879,7 @@ function drawTscript() {   // the CURRENT line (the one he is reading) is lit; n
 let scriptGen = 0;
 async function loadTscript() {
   const P = panel.tscript, g = scriptGen;
+  if (outbox.length) return;   // unsent moves: the local pointer owns the screen
   await readPanel("tscript", "speaker-script", m => ({ sections: [], error: m }));
   if (g !== scriptGen) { P.data = queueShown; return; }
   if (mode === "tscript") { if (P.data && P.data.title) { drawHdr(P.data); keep("script", P.data); } drawTscript(); reportTs(); }
@@ -891,36 +892,88 @@ const lite = () => !!(health.caps && health.caps.includes("queue-lite"));   // o
 // the last good script and queue head survive a reload, so a reload on a bad link never lands on an empty screen
 const keep = (k, v) => { try { localStorage.setItem("vizier.last." + k, JSON.stringify(v)); } catch {} };
 const kept = k => { try { return JSON.parse(localStorage.getItem("vizier.last." + k)); } catch { return null; } };
-function drawQueue(q) {
+function drawQueue(q) {   // the server's own queue head (a server that does not send views)
   queueN = q.count; queueSeq = q.seq; $("qnav").hidden = !q.count; keep("queue", { count: q.count, seq: q.seq, pos: q.pos, ready: q.ready, showing: q.showing });
   const m = (q.showing && q.showing.meta) || {}, t = m.table;
   // "<Type> · <company> · <job> · <true length>" from the producer's metadata, then its script-to-screen table (or why the script is held)
   $("qlabel").textContent = [m.label, q.showing && q.showing.state === "held" ? `HELD: ${m.held || "incomplete"}`
-    : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" \u00b7 ");
-  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " \u2713 recorded \u00b7 waiting to send" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
+    : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" · ");
+  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " ✓ recorded · waiting to send" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
 }
 function showScript(d) {
   if (d && d.sections) keep("script", d);
   scriptGen++; queueShown = d; panel.tscript.data = d; panel.tscript.stale = ""; tsCur = 0; tsSent = ""; handoffAt = 0;
   drawHdr(d); drawTscript(); $("p-tscript").scrollTop = 0; reportTs();
 }
-async function queueGo(step) {
+// ---------- local-first queue (Phase 1): an arrow press never crosses the network ----------
+// The whole queue (every item with its drawn script, GET /queue?views=1) is cached in localStorage and the screen is always drawn from it.
+// A press moves a LOCAL pointer and draws on the same frame; the move goes to the server later from an outbox (POST /queue/go {id, cid}),
+// retried with backoff, de-duplicated by cid on the server. A snapshot from the server never moves a pointer that has unsent entries.
+// The outbox is kept in localStorage too, so a reload with the link down still owes the server its moves (Phase 2 moves it to the server side).
+const LQ = (() => { try { const j = JSON.parse(localStorage.getItem("vizier.lq.v1")); if (j && j.items) return j; } catch {} return { items: [], seq: -1, etag: "", cur: null }; })();
+let outbox = (() => { try { return JSON.parse(localStorage.getItem("vizier.outbox.v1")) || []; } catch { return []; } })();
+let cidN = 0;
+const saveLQ = () => { try { localStorage.setItem("vizier.lq.v1", JSON.stringify(LQ)); } catch {} };
+const saveOut = () => { try { localStorage.setItem("vizier.outbox.v1", JSON.stringify(outbox)); localStorage.setItem("vizier.lq.cur", LQ.cur || ""); } catch {} };
+const localOK = () => LQ.items.some(i => i.view);
+const lqPos = () => LQ.items.findIndex(i => i.id === LQ.cur);
+function drawLocal() {   // the queue strip, from the cache
+  const n = LQ.items.length, i = lqPos(), it = LQ.items[i], m = (it && it.meta) || {}, t = m.table;
+  queueN = n; $("qnav").hidden = !n;
+  $("qlabel").textContent = [m.label, it && it.state === "held" ? `HELD: ${m.held || "incomplete"}` : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" · ");
+  $("qpos").textContent = it ? `${i + 1} / ${n}${it.state === "recorded" ? " ✓ recorded · waiting to send" : it.state === "redo" ? " redo" : ""}${outbox.length ? ` · queued ${outbox.length}` : ""}` : `${n} ready`;
+}
+function showLocal() { const it = LQ.items[lqPos()]; if (it && it.view) { showScript(it.view); } drawLocal(); }
+function queueGo(step) {
+  if (!localOK()) return queueGoRemote(step);
+  const n = LQ.items.length; let i = lqPos(); if (i < 0) i = step > 0 ? -1 : 0;
+  const d = step < 0 ? -1 : 1; let hit = null;
+  for (let k = 1; k <= n; k++) { const c = LQ.items[(((i + d * k) % n) + n) % n]; if (c.view && c.id !== LQ.cur) { hit = c; break; } }   // as the server walks: every script with spoken text, wrapping
+  if (!hit) return;
+  const t0 = performance.now();
+  LQ.cur = hit.id; outbox.push({ cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN }); saveOut();
+  showLocal(); gotoSeq = -1;
+  requestAnimationFrame(() => { window.vizierQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
+  drain();
+}
+let draining = false, drainFails = 0;
+async function drain() {
+  if (draining || !outbox.length) return;
+  draining = true;
+  try {
+    while (outbox.length) {
+      const e = outbox[outbox.length - 1];   // absolute targets: the newest entry carries every older one (acked with it), the server ends on it
+      try {
+        const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: e.id, cid: e.cid, lite: true }) });
+        if (r.status >= 500) throw new Error("HTTP " + r.status);
+        outbox = outbox.filter(x => x.n > e.n); saveOut(); drainFails = 0; LQ.seq = -1; drawLocal();   // 4xx (gone, pinned): dropped too, the next snapshot says where the server is
+      } catch (err) { drainFails++; drawLocal(); await new Promise(res => setTimeout(res, Math.min(8000, 400 * 2 ** Math.min(drainFails, 5)))); }
+    }
+  } finally { draining = false; }
+}
+async function queueGoRemote(step) {   // a server that does not send views: the old round trip
   if (queueBusy || !queueN) return;
   queueBusy = true; const t0 = performance.now();
   try {
-    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lite() ? { step, lite: true } : { step }) });
+    const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lite() ? { step, lite: true } : { step }) }, 10000);
     const j = await r.json();
     if (!r.ok) { $("qpos").textContent = j.error || "no script"; return; }
-    drawQueue(j); showScript(j.speaker); gotoSeq = -1;   // our own reset is on screen: the next goto read only learns the counter
+    drawQueue(j); showScript(j.speaker); gotoSeq = -1;
     requestAnimationFrame(() => { window.vizierQueueLoad = { id: j.current, ms: Math.round(performance.now() - t0) }; });
   } catch (e) { $("qpos").textContent = "reconnecting · press again"; }   // the script on screen stays
   finally { queueBusy = false; }
 }
 async function pollQueue() {
-  const q = await getJSON(lite() ? "queue?lite=1" : "queue");
-  if (q.seq === queueSeq || queueBusy) return;
-  const moved = queueSeq >= 0; drawQueue(q);
-  if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script"));
+  if (!health.caps || !health.caps.includes("queue-views")) { if (!LQ.items.length) { const q = await getJSON(lite() ? "queue?lite=1" : "queue"); if (q.seq !== queueSeq && !queueBusy) { const moved = queueSeq >= 0; drawQueue(q); if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script")); } } return; }
+  const r = await api("queue?views=1", { headers: LQ.etag ? { "If-None-Match": LQ.etag } : {} }, 20000);
+  if (r.status === 304) return;
+  const q = await r.json(); if (!q.items) return;
+  const was = LQ.cur, wasSha = (LQ.items.find(i => i.id === was) || {}).sha;
+  LQ.items = q.items.map(({ id, title, state, meta, sha, label, redo, take, view }) => ({ id, title, state, meta, sha, label, redo, take, view })); LQ.seq = q.seq; LQ.etag = r.headers.get("ETag") || "";
+  if (!outbox.length) LQ.cur = q.current && LQ.items.some(i => i.id === q.current) ? q.current : (LQ.cur || (LQ.items[0] || {}).id);   // unsent moves keep the local pointer
+  saveLQ(); saveOut();
+  const it = LQ.items[lqPos()];
+  if (!it || LQ.cur !== was || (it.sha !== wasSha) || !panel.tscript.data || !panel.tscript.data.sections) showLocal(); else drawLocal();
 }
 $("qnext").onclick = () => { goTab("tscript"); queueGo(1); }; $("qprev").onclick = () => { goTab("tscript"); queueGo(-1); };
 // QC: GET /qc. The QA checklist the pipeline wrote and the last vsl_qa verdict. Read-only; nothing here is sent.
@@ -1126,9 +1179,10 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (FROM_SERVER) CFG.server = location.origin;
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
-  const k = kept("script"), kq = kept("queue");   // paint the last good script now; the first good read replaces it
+  if (localOK()) { const c = localStorage.getItem("vizier.lq.cur"); if (outbox.length && c) LQ.cur = c; if (!LQ.cur || lqPos() < 0) LQ.cur = (LQ.items.find(i => i.view) || {}).id; setMode(); showLocal(); drain(); }
+  const k = localOK() ? null : kept("script"), kq = localOK() ? null : kept("queue");   // paint the last good script now; the first good read replaces it
   if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
-  if (kq && kq.count) drawQueue(kq);
+  if (kq && kq.count) { setMode(); drawQueue(kq); }
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
