@@ -80,7 +80,7 @@ def test_loading_never_changes_the_screen_and_next_shows_each_in_order(vz):
         assert (await go(c, step=-1))[1]["showing"]["id"] == "job-2"
         assert (await go(c, id="job-1"))[1]["showing"]["id"] == "job-1"
         j = await go(c, step=-1)
-        assert j[0] == 200 and j[1]["showing"]["id"] == "job-3"      # Left from the first wraps to the last: the arrows walk every script
+        assert j[0] == 404      # R5: no wrap; Left from the first has nothing before it
         assert (await go(c, id="nope"))[0] == 404
     run(v, f)
 
@@ -101,27 +101,28 @@ def test_a_script_posted_over_the_queue_is_not_attributed_to_the_item(vz):
     run(v, f)
 
 
-def test_recorded_is_skipped_redo_comes_next_and_survives_restart(vz):
+def test_recorded_leaves_the_walk_redo_goes_last_and_survives_restart(vz):
     v, _ = vz
     async def f(c):
         await put(c, items(1, 2, 3, 4))
         await go(c)
         await c.post("/queue/mark", json={"id": "job-1", "state": "recorded"})
         await c.post("/queue/mark", json={"id": "job-2", "state": "recorded"})
-        assert (await go(c))[1]["showing"]["id"] == "job-2"          # a recorded script is still reachable with the arrows (the user, 2026-11-27)
+        assert (await go(c))[1]["showing"]["id"] == "job-3"          # R5: a pass leaves the walk (the row stays for the feed, fleet#11280)
+        assert (await go(c, id="job-2"))[1]["showing"]["id"] == "job-2"   # but an id still reaches it
         assert (await go(c, id="job-3"))[1]["showing"]["id"] == "job-3"
         r = await (await c.post("/queue/mark", json={"id": "job-1", "state": "redo"})).json()
-        assert [i["id"] for i in r["items"]] == ["job-2", "job-3", "job-1", "job-4"]
-        assert (await go(c))[1]["showing"]["id"] == "job-1"
+        assert [i["id"] for i in r["items"]] == ["job-3", "job-4", "job-1", "job-2"]   # active, then redo (the tail), then passed
         assert (await go(c))[1]["showing"]["id"] == "job-4"
-        for n in (1, 3, 4):
+        assert (await go(c))[1]["showing"]["id"] == "job-1"              # the fail comes last, after every new item
+        assert (await go(c))[0] == 404                                    # past the end: nothing left, no wrap
+        for n in (3, 4):
             await c.post("/queue/mark", json={"id": f"job-{n}", "state": "recorded"})
-        assert (await go(c))[1]["showing"]["id"] == "job-2"          # all recorded: the arrows still walk (wrapping), never a dead end
         assert (await c.post("/queue/mark", json={"id": "job-1", "state": "gone"})).status == 400
     run(v, f)
     async def again(c):
         head = await (await c.get("/queue")).json()
-        assert head["count"] == 4 and head["current"] == "job-2" and head["showing"]["id"] == "job-2"   # the last arrow step is kept across a restart
+        assert head["count"] == 4 and head["current"] == "job-1" and head["showing"]["id"] == "job-1"   # the last step is kept across a restart
     run(importlib.reload(v), again)
 
 
@@ -133,12 +134,12 @@ def test_replace_syncs_one_source_and_keeps_the_screen(vz):
         await go(c)
         await c.post("/queue/mark", json={"id": "job-1", "state": "recorded"})
         head = await put(c, items(3), replace=True)   # job-1 is on screen: kept; job-2 expired: dropped
-        assert [i["id"] for i in head["items"]] == ["job-1", "job-3", "other"] and head["showing"]["id"] == "job-1"
+        assert [i["id"] for i in head["items"]] == ["job-3", "other", "job-1"] and head["showing"]["id"] == "job-1"
         seq = head["seq"]
         assert (await put(c, items(3), replace=True))["seq"] == seq          # nothing changed: no new seq
         changed = [{**items(1)[0], "text": script(1, " rewritten")}]
         head = await put(c, changed)
-        assert head["showing"] is None and head["items"][0]["state"] == "ready"   # new text: unread, the screen keeps the old
+        assert head["showing"] is None and next(i for i in head["items"] if i["id"] == "job-1")["state"] == "ready"   # new text: unread, the screen keeps the old
         assert "rewritten" not in (tmp / "speaker-script.md").read_text()
         assert (await go(c, id="job-1"))[1]["showing"]["id"] == "job-1"
     run(v, f)
@@ -172,8 +173,8 @@ def test_a_redo_keeps_one_line_on_the_script_until_it_is_recorded(vz):
         await go(c)
         await c.post("/queue/mark", json={"id": "job-3", "state": "recorded"})
         r = await (await c.post("/queue/mark", json={"id": "job-3", "state": "redo", "reason": "Redo: line 2\n wasn't heard."})).json()
-        assert [i["id"] for i in r["items"]] == ["job-1", "job-3", "job-2"]          # it comes up next
-        assert r["items"][1]["redo"] == "Redo: line 2 wasn't heard." and r["items"][1]["state"] == "redo"
+        assert [i["id"] for i in r["items"]] == ["job-1", "job-2", "job-3"]          # a fail goes to the tail
+        assert r["items"][2]["redo"] == "Redo: line 2 wasn't heard." and r["items"][2]["state"] == "redo"
         again = await put(c, items(1, 2, 3), replace=True)                           # the 30 s feed reload keeps the line
         assert next(i for i in again["items"] if i["id"] == "job-3")["redo"] == "Redo: line 2 wasn't heard."
         await go(c, id="job-3")
@@ -191,7 +192,7 @@ def test_a_held_script_is_not_ready_even_while_on_screen_and_comes_back_when_com
         q = await put(c, items(2), replace=True, held={"job-1": "table not ok"})
         row = next(r for r in q["items"] if r["id"] == "job-1")          # on screen, so never yanked, but not counted
         assert row["state"] == "held" and row["meta"]["held"] == "table not ok" and q["ready"] == 1
-        assert (await go(c))[1]["showing"]["id"] == "job-2" and (await go(c))[1]["showing"]["id"] == "job-1"    # the arrows walk held scripts too (they show HELD in the label)
+        assert (await go(c))[1]["showing"]["id"] == "job-2" and (await go(c, id="job-1"))[1]["showing"]["id"] == "job-1"    # an id reaches a held script too (it shows HELD in the label)
         q = await put(c, items(1, 2), replace=True, held={})
         assert next(r for r in q["items"] if r["id"] == "job-1")["state"] == "ready" and q["ready"] == 2
     run(v, f)
@@ -204,18 +205,19 @@ def test_the_take_record_is_shown_as_sent_and_stays_with_its_script(vz):
         await put(c, items(1, 2))
         await go(c, id="job-1")
         r = await (await c.post("/queue/mark", json={"id": "job-1", "state": "recorded", "take": {**shown, "extra": "x"}})).json()
-        assert r["items"][0]["take"] == shown and r["items"][0]["state"] == "recorded"
+        j1 = lambda r: next(i for i in r["items"] if i["id"] == "job-1")
+        assert j1(r)["take"] == shown and j1(r)["state"] == "recorded"
         assert (await (await c.get("/speaker-script")).json())["take"] == shown
         # the same state with a newer record still lands, a reload keeps it, and a mark that says nothing about takes leaves it
         later = {**shown, "state": "building"}
         await c.post("/queue/mark", json={"id": "job-1", "state": "recorded", "take": later})
         await put(c, items(1, 2))
         r = await (await c.post("/queue/mark", json={"id": "job-1", "state": "recorded"})).json()
-        assert r["items"][0]["take"] == later
+        assert next(i for i in r["items"] if i["id"] == "job-1")["take"] == later
         r = await (await c.post("/queue/mark", json={"id": "job-1", "state": "ready", "take": None})).json()
-        assert "take" not in r["items"][0] and (await (await c.get("/speaker-script")).json())["take"] is None
-        texts = (await (await c.get("/queue?texts=1")).json())["items"]
-        assert texts[1]["text"] == script(2) and "text" not in (await (await c.get("/queue")).json())["items"][1]
+        assert "take" not in next(i for i in r["items"] if i["id"] == "job-1") and (await (await c.get("/speaker-script")).json())["take"] is None
+        texts = {i["id"]: i for i in (await (await c.get("/queue?texts=1")).json())["items"]}
+        assert texts["job-2"]["text"] == script(2) and "text" not in {i["id"]: i for i in (await (await c.get("/queue")).json())["items"]}["job-2"]
     run(v, f)
 
 

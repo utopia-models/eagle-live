@@ -40,9 +40,9 @@ def test_metadata_only_script_is_not_ready():
     assert not vizier.spoken_complete("## 1 · x\nNote: Description line 1: github.com/a/b\nhttps://x.io/y\n<!-- a -->\n")
 
 
-def test_record_queue_puts_cash_first():
-    items = [{"id": "content:a", "source": "content"}, {"id": "teardown:b", "source": "teardowns"},
-             {"id": "fv:c", "source": "founder-fullvsl"}, {"id": "upwork:d", "source": "oneshot"},
-             {"id": "clip:C18", "source": "introclips"}, {"id": "hunt:e", "source": "oneshot"},
-             {"id": "x", "source": "other", "meta": {"priority": 1}}]
-    assert [i["id"] for i in vizier.queue_order(items)] == ["clip:C18", "x", "upwork:d", "hunt:e", "fv:c", "teardown:b", "content:a"]
+def test_record_queue_order_is_redo_last_otherwise_newest_posted_first():
+    row = lambda i, posted=None, **k: {"id": i, "meta": {"posted": posted} if posted else {}, **k}
+    items = [row("old", "2026-12-05T10:00:00Z"), row("new", "2026-12-06T10:00:00Z"), row("failed", "2026-12-06T12:00:00Z", state="redo", redo_at=5),
+             row("failed-earlier", "2026-12-06T13:00:00Z", state="redo", redo_at=2), row("passed", "2026-12-06T14:00:00Z", state="recorded", done_at=1),
+             row("mid", "2026-12-06T01:00:00Z"), row("noposted")]
+    assert [i["id"] for i in vizier.queue_order(items)] == ["new", "mid", "old", "noposted", "failed-earlier", "failed", "passed"]
