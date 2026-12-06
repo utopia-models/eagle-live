@@ -89,7 +89,8 @@ def test_vizier_has_no_diagram_or_app_tab_and_no_user_visible_mouth():
     assert "pvframe" not in low and "tab-pv" not in low and "<iframe" not in low and "preview" not in low
     assert "Mouth" not in HTML and "mouth</b>" not in HTML
     talk = (Path(__file__).resolve().parents[2] / "app" / "ui" / "talk.js").read_text()
-    assert ">Voice <b>" in talk and "Mouth" not in talk.replace("applyMouth", "")
+    # No Ears / Voice / MIC pill (the user 2026-12-06, UTO-8666): the Windows tray Eagle mode icon is the mode switch.
+    assert ">Voice <b>" not in talk and ">Ears <b>" not in talk and "Mouth" not in talk.replace("applyMouth", "").replace("talkMouth", "")
 
 
 def _sections(md):

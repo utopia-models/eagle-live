@@ -55,4 +55,5 @@ def test_job_post_title(tmp_path, monkeypatch):
     (tmp_path / "post.md").write_text("# Need an AI automation architect\n\ntext\n")
     assert asyncio.run(go())["job"] == "Need an AI automation architect"
     html = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
-    assert 'class="vslk">JOB</span>' in html and 'id="topbtn"' in html
+    # One header line (Tyler 12-05): the VSL chip, then the server's label, else the job title.
+    assert 'class="vslk">VSL</span>' in html and "d.job" in html and 'id="topbtn"' in html
