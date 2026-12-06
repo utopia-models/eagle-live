@@ -1278,8 +1278,8 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   const k = LQ.ready ? null : kept("script"), kq = LQ.ready ? null : kept("queue");   // no local queue yet: the last script from a legacy save paints now; the first good read replaces it
   if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
   if (kq && kq.count) { setMode(); drawQueue(kq); }
-  // The page itself is cached by a service worker (served from Ra over https): a reload while Ra is slow or down opens the last good page instead of a blank one.
-  if (FROM_SERVER && Q.get("sw") !== "0" && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+  // No service worker: on the laptop's WebView2 the page stopped answering DevTools and keys ~1.5 min after an in-place reload while one was registered (12-06). An old registration is removed.
+  try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {}); } catch {}
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
