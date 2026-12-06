@@ -38,22 +38,6 @@ let started = false;
 const pending = { ears: false, mouth: false };
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify({ ears: state.ears, mouth: state.mouth })); } catch (e) { /* no storage */ } };
 
-function pill() {
-  let el = document.getElementById("vizier-talk");
-  if (el) return el;
-  el = document.createElement("div");
-  el.id = "vizier-talk";
-  el.setAttribute("role", "status");
-  el.style.cssText = "position:fixed;top:6px;right:160px;z-index:2147483647;display:flex;gap:10px;align-items:center;" +
-    "padding:3px 10px;border-radius:999px;background:rgba(13,15,18,.86);border:1px solid #2f4560;color:#eef1f5;" +
-    "font:600 12px/1.6 system-ui,sans-serif;user-select:none;pointer-events:auto";
-  el.innerHTML = '<span data-k="ears" title="Alt+E">Ears <b>●</b></span><span data-k="mouth" title="Alt+M">Voice <b>●</b></span><span data-mode title="Mode: click to step Live / Listen only / Idle"></span><span data-onair title="the mic is capturing only while this is red">MIC OFF</span>';
-  el.querySelectorAll("[data-k]").forEach((s) => s.addEventListener("click", () => toggle(s.dataset.k, "click")));
-  el.querySelector("[data-mode]").addEventListener("click", () => { if (state.gw) setMode(cycle(state.mode), "pill"); });
-  document.body.appendChild(el);
-  return el;
-}
-
 // Is a mic track actually live in the room right now: published, its capture running (readyState "live", not ended by
 // an unplug), enabled and not muted. The Ears dot is green ONLY on this (issue 14720: the dot showed green all night
 // while the room saw mic_published=false, because it only ever looked at the switch and the room).
@@ -64,37 +48,19 @@ export function micLive() {
   return !!(state.room && t && mst && mst.readyState === "live" && mst.enabled && !t.isMuted && !pub.isMuted);
 }
 
+// No on-screen Ears / Voice / MIC pill (the user 2026-12-06): the Windows tray Eagle mode icon (Idle / Listen only /
+// Live) is the mode switcher and nothing in Vizier replaces it. paint() only records the link's state on <body> as data
+// attributes (talkEars, talkMouth, talkConnected, talkMicLive, talkMode) for headless checks; nothing is drawn.
 function paint() {
-  const el = pill();
-  for (const k of ["ears", "mouth"]) {
-    const dot = el.querySelector(`[data-k="${k}"] b`);
-    // Ears: green = a live mic track in the room; grey = switched off; red = no room, or on with no live track.
-    const on = k === "ears" ? micLive() : !!state.room;
-    // pending: a press whose work (opening the mic, publishing) is still running shows amber at once, never the old colour.
-    dot.style.color = !state.room ? "#c0392b" : !state[k] ? "#5b6472" : pending[k] ? "#f0b429" : on ? "#3ddc84" : "#c0392b";
-  }
-  // The mode chip: what the gateway reported (never what was asked for), or its error in red. Hidden with no gateway.
-  const chip = el.querySelector("[data-mode]");
-  chip.style.display = state.gw ? "" : "none";
-  chip.textContent = state.modeError ? `Mode: ${state.mode ? labelOf(state.mode) : "?"} · ${state.modeError}` : `Mode: ${state.mode ? labelOf(state.mode) : "?"}`;
-  chip.style.cssText += state.modeError ? ";color:#ff8a80;cursor:pointer" : ";color:#eef1f5;cursor:pointer";
-  chip.title = state.modeError ? `switch failed: ${state.modeError}` : "Mode: click to step Live / Listen only / Idle";
-  el.dataset.mode = state.mode || "";
-  el.dataset.modeError = state.modeError || "";
-  const live = micLive();
-  // Mic-live indicator: a red MIC LIVE chip exactly while a mic track is live and capturing, a dim MIC OFF
-  // otherwise. It reads micLive() (the real track), never the switch, so it cannot show off over an open mic.
-  const air = el.querySelector("[data-onair]");
-  air.textContent = live ? "● MIC LIVE" : "MIC OFF";
-  air.style.cssText = live ? "color:#fff;background:#c0392b;border-radius:999px;padding:0 8px;font-weight:700"
-    : "color:#5b6472;font-weight:600";
-  el.dataset.onAir = live ? "yes" : "no";
-  el.title = state.room ? `${state.room.name} · ${state.status}${state.ears && !live ? " · NO MIC TRACK" : ""}`
-    : `not connected · ${state.status}`;
-  el.dataset.ears = state.ears ? "on" : "off";
-  el.dataset.mouth = state.mouth ? "on" : "off";
-  el.dataset.connected = state.room ? "yes" : "no";
-  el.dataset.micLive = live ? "yes" : "no";
+  const d = document.body && document.body.dataset;
+  if (!d) return;
+  d.talkEars = state.ears ? "on" : "off";
+  d.talkMouth = state.mouth ? "on" : "off";
+  d.talkConnected = state.room ? "yes" : "no";
+  d.talkMicLive = micLive() ? "yes" : "no";
+  d.talkMode = state.mode || "";
+  d.talkModeError = state.modeError || "";
+  d.talkStatus = state.room ? `${state.room.name} · ${state.status}` : `not connected · ${state.status}`;
 }
 
 async function publishSwitches() {
@@ -347,7 +313,7 @@ async function join(cfg) {
   const { url, token } = await creds(cfg);
   if (!url || !token) { tlog(`not configured: talkUrl ${url ? "set" : "missing"}, talkToken ${token ? "set" : "missing"}`); return; }
   tlog(`joining ${url} (ears ${state.ears ? "on" : "off"}, voice ${state.mouth ? "on" : "off"})`);
-  pill(); paint();
+  paint();
   const room = new Room({ adaptiveStream: false, dynacast: false });
   room.on(RoomEvent.TrackSubscribed, (track) => {
     if (track.kind !== Track.Kind.Audio) return;

@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Utopia Vizier</title>
-<!-- Vizier desktop app UI. One page, modes over one live link to the vizier service:
-     CALL  = what is posted to the server's display API, over WS /feed: bullets on top, the transcript under them
-             (Join call = WHIP camera+mic out, WHEP call audio in, when a media server is configured)
-     RECORD = the prompter: SCRIPT (continuous scroll, reading line, keys + clicker) | CONTEXT | DO NOT SAY
-     CALLS = the live call copilot, silent text only: the transcript of both sides (ME / THEM) on the left, context cards
-             (ASKED / SAY / NEXT, newest on top) on the right (GET /calls/state, polled every 1 s while the tab shows)
-     The mode follows /health: a recording running -> RECORD; a live call (not bench-*/probe) -> CALL; else CALLS.
+<!-- Vizier desktop app UI. One page, three tabs over one live link to the vizier service (the user 2026-12-06):
+     VSLs     = the speaker script: the queue bar (◀ n/m Next ▶ title), the VSL / TAKE header and the script. The queue bar
+                and the header show on this tab only.
+     Calls    = the live call only, silent text: the transcript of both sides (ME / THEM) on the left, cards (ASKED / SAY /
+                NEXT, newest on top) on the right (GET /calls/state, polled every 1 s while the tab shows). POST /calls/card,
+                POST /bullets (MCP post_bullets) and POST /lines (MCP post_line) all land here.
+     SETTINGS = every Eagle setting, and the live transcript of the talk with Eagle.
+     He switches tabs himself; only a call start (POST /calls/start) brings Calls up. No Ears / Voice / MIC pill: the Windows
+     tray Eagle mode icon (Idle / Listen only / Live) is the mode switcher.
      Runs inside the Tauri shell (app/) and, for headless checks, in any browser: open index.html?server=<url>.
      Server URL, in order: ?server= · the gear (saved in localStorage) · the app's config (VIZIER_SERVER env or
      vizier.json, see README) · http://127.0.0.1:8786. -->
@@ -18,8 +20,8 @@
   body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
          overflow:hidden; display:flex; flex-direction:column; user-select:none; }
   /* one row at the default (quarter-screen) width: 6 px gaps, 7 px tab padding, no 'hidden' badge (the gear's tooltip says it);
-     padding-right keeps the Ears/Voice pill (fixed, top right, ~130 px) clear. Before, the HUD wrapped to three lines (vizier#15). */
-  header { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:6px 10px; padding-right:420px; border-bottom:1px solid var(--line);
+     padding-right keeps the window buttons (#winctl, fixed, top right, 160 px) clear. Before, the HUD wrapped to three lines (vizier#15). */
+  header { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:6px 10px; padding-right:170px; border-bottom:1px solid var(--line);
            font:500 14px system-ui; color:var(--dim); background:#07090c; }
   header b { color:var(--fg); font-weight:600; }
   /* the header is the grab bar (data-tauri-drag-region, main.rs remembers where it lands); the tabs and buttons keep their clicks */
@@ -30,13 +32,14 @@
   .tab { white-space:nowrap; padding:2px 7px; border-radius:5px; border:1px solid transparent; cursor:pointer; letter-spacing:.04em; }
   #hide { display:none; }
   .tab.on { color:#000; background:var(--hi); font-weight:700; }
-  .tab.call.on { background:var(--accent); }
   .tab.calls.on { background:var(--me); }
   .tab.ctx.on { background:var(--hi); }
   .tab.set.on, .tab.desk.on, .tab.agt.on, .tab.ts.on { background:var(--accent); }
   /* SETTINGS / DESKS / AGENTS (the deployment's issue 13798): one list each, the selected row marked, arrows drive it */
   #jobhdr { flex:0 0 auto; padding:6px 14px; background:#101a14; color:#cfeccf; border-bottom:1px solid #2c4a35; font:700 17px system-ui; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #jobhdr:empty { display:none; }
+  /* the VSL queue bar, the VSL / TAKE header and the Top button belong to VSLs: never on Calls or SETTINGS */
+  body:not([data-mode="tscript"]) #qnav, body:not([data-mode="tscript"]) #jobhdr, body:not([data-mode="tscript"]) #topbtn { display:none !important; }
   #qnav button { padding:3px 11px; font:700 13px system-ui; background:#1d2a3a; color:#cfe3ff; border:1px solid #2f6aa0; border-radius:6px; cursor:pointer; }
   #qnext { background:#1f6f3a !important; border-color:#6fbf7a !important; color:#fff !important; }
   #jobhdr .vslk { display:inline-block; font:800 11px system-ui; letter-spacing:.14em; color:#101a14; background:#6fbf7a; border-radius:3px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
@@ -69,7 +72,7 @@
   .panel .err { color:var(--rec); }
   .panel .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:10px; background:#5b6472; }
   .panel .dot.green { background:#3ddc84; } .panel .dot.amber, .panel .dot.yellow { background:#ffd34d; } .panel .dot.red { background:#ff4d4d; }
-  #rtabs { display:none !important; }   /* the one row of tabs is the header: Calls / Settings / Speaker Script */
+  #rtabs { display:none !important; }   /* the one row of tabs is the header: VSLs / Calls / SETTINGS */
   /* SETTINGS: a raw transcript, large, newest at the bottom */
   #settalk, #tstalk { flex:0 0 34%; border-top:1px solid var(--line); margin-bottom:28px; }
   #settalk .ln, #tstalk .ln { font-size:22px !important; }
@@ -135,16 +138,6 @@
   #doc li { margin:.15em 0; }
   #doc code { font:.9em ui-monospace, monospace; background:#161b22; padding:0 4px; border-radius:4px; }
   #doc b { color:#fff; }
-  /* CALL */
-  #callmain { flex:1; min-height:0; overflow:hidden; padding:10px 16px; }
-  .sug { border-left:3px solid var(--accent); padding:6px 0 6px 12px; margin:0 0 12px; white-space:pre-wrap; font-size:24px; }
-  .sug.old { opacity:.45; font-size:18px; }
-  .sug.cancelled { border-color:var(--dim); }
-  .lat { font-size:12px; color:var(--dim); margin-left:6px; }
-  #interim { font-size:15px; color:var(--dim); font-style:italic; min-height:1.4em; }
-  #lines { margin-top:12px; border-top:1px solid var(--line); padding-top:8px; font-size:15px; color:var(--dim); }
-  #lines div { margin:2px 0; }
-  #lines .me { color:var(--me); }
   /* BUILD: the tail of the server's build log (GET /buildlog), newest first; click to expand; hidden when empty */
   #build { flex:0 0 auto; display:none; padding:6px 14px 8px; background:#0b0f0b; border-top:1px solid #24402a;
            font:14px/1.35 system-ui; color:var(--dim); cursor:pointer; max-height:40%; overflow:hidden; }
@@ -177,7 +170,7 @@
   #callscards .card:first-child { border-left-color:var(--hi); }
   #callscards .card time { position:absolute; top:8px; right:12px; font:500 12px ui-monospace, monospace; color:var(--dim); }
   #callscards .card div { margin:0 0 .35em; font:500 22px/1.3 system-ui, sans-serif; color:var(--dim); }
-  #callscards .card div.say { font-size:30px; color:var(--fg); font-weight:600; }
+  #callscards .card div.say { font-size:30px; color:var(--fg); font-weight:600; white-space:pre-line; }   /* a bullets card: one bullet per line */
   #callscards .card b { display:block; font:700 12px system-ui; letter-spacing:.14em; color:var(--accent); }
   #callscards .card div.say b { color:var(--hi); }
   #callstr .none, #callscards .none { color:var(--dim); font:500 20px system-ui; }
@@ -189,13 +182,12 @@
 <div id="winctl"><button id="wpin" title="always on top: off (click to keep Vizier above other windows)">&#128204;</button><button id="wmin" title="Minimize">&#8211;</button><button id="wmax" title="Maximize / restore">&#9633;</button><button id="wclose" title="Close Vizier">&#10005;</button></div>
 <header data-tauri-drag-region>
   <span id="dot" title="link to the vizier service"></span><b data-tauri-drag-region title="drag to move Vizier; its edges resize it">Vizier</b>
-  <span class="tab calls" id="tab-calls" title="CALLS: the live call copilot, silent text only">Calls</span>
+  <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
+  <span class="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
   <span class="tab set" id="tab-settings" title="SETTINGS: every Eagle setting; arrows change them">SETTINGS</span>
-  <span class="tab ts" id="tab-tscript" title="Speaker Script: his spoken beats, read-only; nothing highlights or scrolls by itself">Speaker Script</span>
-  <button id="topbtn" title="back to line 1, lit" style="padding:3px 11px;font:700 13px system-ui;background:#1d2a3a;color:#cfe3ff;border:1px solid #2f6aa0;border-radius:6px;cursor:pointer">&#8679; Top</button>   <!-- in the header row, never fixed: the fixed spot (right:150px) sat under the Ears/Voice/MIC pill and a click there did nothing (Eagle, vizier#76 self-test). The header's padding-right keeps the pill clear. -->
+  <button id="topbtn" title="back to line 1, lit" style="padding:3px 11px;font:700 13px system-ui;background:#1d2a3a;color:#cfe3ff;border:1px solid #2f6aa0;border-radius:6px;cursor:pointer">&#8679; Top</button>   <!-- in the header row, never fixed (vizier#76 self-test); VSLs only -->
   <span id="tab-qc" hidden></span><span id="tab-approval" hidden></span>   <!-- QC and APPROVAL removed (the user 2026-11-22: "fix or remove"); the gate runs before Vizier, not in it -->
   <span id="tab-rec" hidden></span><span id="tab-ctx" hidden></span>   <!-- the teleprompter is gone: inert stubs so old refs stay null-safe -->
-  <span class="tab call" id="tab-call" hidden title="CALL: shown automatically while a call is live">CALL</span>
   <span id="qnav" hidden style="white-space:nowrap"><button id="qprev" title="the script before (Left)">&#9664;</button> <b id="qpos" title="place in the script queue"></b> <button id="qnext" title="the next script (Right)">Next &#9654;</button> <span id="qlabel" style="opacity:.8"></span></span>
   <span class="grow" data-tauri-drag-region><span id="rec"></span> <span id="title" data-tauri-drag-region>connecting…</span></span>
   <span id="spd"></span>
@@ -210,7 +202,7 @@
 <audio id="callaudio" autoplay></audio>
 
 <section class="mode" id="m-rec" hidden style="display:none !important">
-  <div id="keylegend"><b>↑ ↓</b> scroll &nbsp;·&nbsp; <b>← →</b> part &nbsp;·&nbsp; <b>Tab</b> Calls / Settings / Speaker script &nbsp;·&nbsp; <b>Alt+E</b> ears &nbsp;·&nbsp; <b>Alt+M</b> voice &nbsp;·&nbsp; <b>Alt+V</b> show / hide</div>
+  <div id="keylegend"><b>↑ ↓</b> scroll &nbsp;·&nbsp; <b>← →</b> part &nbsp;·&nbsp; <b>Tab</b> VSLs / Calls / Settings &nbsp;·&nbsp; <b>Alt+E</b> ears &nbsp;·&nbsp; <b>Alt+M</b> voice &nbsp;·&nbsp; <b>Alt+V</b> show / hide</div>
   <nav id="rtabs"><span data-t="script" class="on">SCRIPT</span><span data-t="context" hidden>CONTEXT</span><span data-t="notes" hidden>DO NOT SAY</span></nav>
   <div id="prompt"><div id="text"></div><div id="readline"></div></div>
   <div id="doc"></div>
@@ -228,9 +220,6 @@
 <section class="mode" id="m-qc"><div class="panel" id="p-qc"></div>
   <div class="keylegend"><b>Tab</b> next panel &nbsp;·&nbsp; <b>↑ ↓</b> scroll &nbsp;·&nbsp; read-only: the QA checklist and the last vsl_qa verdict</div></section>
 <section class="mode" id="m-approval"><div class="panel" id="p-approval"></div></section>
-<section class="mode" id="m-call">
-  <div id="callmain"><div id="sugs"></div><div id="interim"></div><div id="lines"></div></div>
-</section>
 <footer id="build" title="the build log the server follows; click to show more"></footer>
 
 <script>
@@ -277,7 +266,7 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // ---------- mode: derived from /health every second, never stored ----------
 let health = { recording: null, call: null }, pinned = null, mode = null;
 const liveCall = () => !!health.call && !/^(bench-|probe)/.test(health.call);
-function autoMode() { return "tscript"; }   // no CALL mode: on a call you Tab to SCRIPT
+function autoMode() { return "tscript"; }   // VSLs by default; Calls only when he picks it or a call starts
 let frontSent = null;
 function refreshTabs() {
   if (mode && mode !== frontSent) { frontSent = mode; api("state/front", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tab: mode, build: CFG.build || null }) }).catch(() => {}); }
@@ -285,11 +274,10 @@ function refreshTabs() {
   for (const k of PANELS) $("tab-" + k).classList.toggle("on", mode === k);
   $("tab-rec").classList.toggle("on", mode === "rec" && rtab === "script");
   $("tab-ctx").classList.toggle("on", mode === "rec" && rtab === "context");
-  $("tab-call").classList.toggle("on", mode === "call"); $("tab-call").hidden = mode !== "call";
 }
 const PANELS = ["settings", "tscript"];   // the deployment's issue 13798: Scout's panels beside CALLS (QC, APPROVAL removed 2026-11-22)
-const MODES = ["rec", "call", "calls", ...PANELS, "qc", "approval"];   // qc/approval: stub sections, never reached by Tab
-function goTab(n) {   // CALLS / SETTINGS / Speaker Script, and SCRIPT / CONTEXT: the one row at the top
+const MODES = ["rec", "calls", ...PANELS, "qc", "approval"];   // qc/approval: stub sections, never reached by Tab
+function goTab(n) {   // VSLs / Calls / SETTINGS: the one row at the top
   pinned = (n === "calls" || PANELS.includes(n)) ? n : "tscript"; setMode();
   if (PANELS.includes(n)) panelOpen(n);
   refreshTabs();
@@ -299,7 +287,6 @@ function setMode() {
   if (m !== mode) {
     mode = m;
     for (const k of MODES) { $("m-" + k).classList.toggle("on", m === k); $("tab-" + k).classList.toggle("on", m === k); }
-    $("join").style.display = m === "call" ? "" : "none";
     document.title = "Utopia Vizier"; document.body.dataset.mode = m;
     render();
   }
@@ -355,7 +342,8 @@ async function pollTalk() {
 
 // ---------- CALLS: the live call copilot, silent text only ----------
 // GET /calls/state every 1 s while the tab shows. callsRender is pure (tested in calls.test.mjs): the transcript lines
-// (ME / THEM, interim dim), the cards newest on top, the title and the listening flag (a line or card in the last 15 s).
+// (ME / THEM, interim dim), the cards newest on top (an empty ASKED or NEXT is left out: a POST /bullets card is SAY only),
+// the title and the listening flag (a line or card in the last 15 s).
 // <calls-render>
 function callsRender(st, now, clearedAt) {
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), cut = clearedAt || 0;
@@ -366,7 +354,7 @@ function callsRender(st, now, clearedAt) {
     title: (st && st.title) || "no call",
     listening: last > 0 && now / 1000 - last < 15,
     lines: lines.map(l => `<p class="ln ${l.speaker === "ME" ? "me" : "them"}${l.final ? "" : " partial"}" data-id="${l.id}"><i>${l.speaker === "ME" ? "ME" : "THEM"}</i>${e(l.text)}</p>`).join(""),
-    cards: cards.slice().reverse().map(c => `<section class="card" data-id="${c.id}"><time>${hm(c.t)}</time><div class="asked"><b>ASKED</b>${e(c.asked)}</div><div class="say"><b>SAY</b>${e(c.say)}</div><div class="next"><b>NEXT</b>${e(c.next)}</div></section>`).join(""),
+    cards: cards.slice().reverse().map(c => `<section class="card" data-id="${c.id}"><time>${hm(c.t)}</time>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}</section>`).join(""),
   };
 }
 // </calls-render>
@@ -409,9 +397,13 @@ async function pollCalls() {
   $("callscards").innerHTML = r.cards || '<div class="none">Cards appear here, newest on top.</div>';
   if (stick) tr.scrollTop = tr.scrollHeight;
 }
-$("callsclear").onclick = () => {   // clears this screen at once (what arrived before now stays hidden); the server reset is best-effort (it needs the write secret)
-  callsCut = Date.now() / 1000; store.set("calls.cut", String(callsCut)); callsKey = ""; pollCalls();
-  api("calls/reset", { method: "POST" }).catch(() => {});
+// Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
+// needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
+// cannot be reached does the screen fall back to hiding what arrived before now (the local cut).
+$("callsclear").onclick = async () => {
+  let ok = false;
+  try { ok = (await api("calls/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).ok; } catch {}
+  callsCut = ok ? 0 : Date.now() / 1000; store.set("calls.cut", String(callsCut)); callsKey = ""; pollCalls();
 };
 
 // ---------- RECORD: the prompter ----------
@@ -465,7 +457,6 @@ function hud() {
 }
 function render() {
   if (mode === "calls" || PANELS.includes(mode)) { $("title").textContent = ""; return; }
-  if (mode === "call") { $("title").textContent = health.call ? `call ${health.call}` : "no call"; return; }
   const k = takes[t];
   if (!k) { $("title").textContent = takes.length ? "" : "no takes yet"; return; }
   const name = unlabel(k.title.replace(/^[A-Za-z0-9]+\s*·\s*/, ""));
@@ -538,10 +529,8 @@ window.vizierPart = d => { if (PANELS.includes(mode)) return panelChange(d); if 
 window.vizierTop = () => {   // the TOP button (Alt+T is gone, issue 17206): line 0 of the CURRENT script, lit, panel scrolled to the top (Tab / S switch tabs)
   if (mode === "tscript") { tsCur = 0; drawTscript(); $("p-tscript").scrollTop = 0; reportTs(); }
 };
-window.vizierTab = () => {   // Alt+T from any app, or Tab in the page: CALLS -> SETTINGS -> Speaker Script -> CALLS
-  // (the deployment's issue 13798; the user 2026-11-15 3:13 PM, "I can't tab over to script": SCRIPT is in the cycle, and the
-  // prompter text is right here in this window). CONTEXT stays a click away; from it Tab goes on to CALLS.
-  if (mode === "call") return;
+window.vizierTab = () => {   // Tab in the page: VSLs -> Calls -> SETTINGS -> VSLs (the order of the row at the top)
+  // (the deployment's issue 13798; the user 2026-11-15 3:13 PM, "I can't tab over to script": the script is in the cycle).
   const order = ["calls", ...PANELS], cur = mode;
   goTab(cur === "context" ? "calls" : order[(order.indexOf(cur) + 1) % order.length]);
 };   // the app's global Alt+Down / Alt+Up (main.rs)
@@ -582,7 +571,7 @@ window.vizierKeyLatency = () => {
   return { n: s.length, p50: q(.5), p95: q(.95), max: s.length ? +s[s.length - 1].toFixed(1) : null };
 };
 document.addEventListener("keydown", e => {   // CALLS and the panels: Tab, arrows, Enter, S (the app focused)
-  if (e.target.tagName === "INPUT" || mode === "call") return;
+  if (e.target.tagName === "INPUT") return;
   const k = e.key;
   if (mode === "rec" && k !== "Tab") return;   // SCRIPT / CONTEXT keys: the prompter's own handler below
   if (k === "Tab" && !e.ctrlKey && !e.altKey) window.vizierTab();
@@ -966,8 +955,9 @@ every(2000, () => mode === "settings" ? loadSettings() : mode === "tscript" ? lo
 every(15000, () => mode === "desks" ? loadDesks() : null);
 window.vizierPanels = { panel, settingRows, goTab };   // headless checks
 
-// ---------- CALL: the feed renderer over WS /feed (frames: docs/openapi.yaml) ----------
-const sugs = {}, seenSeq = new Set(); let ws, seenCall = null, feedUp = null, feedTry = 0;
+// ---------- WS /feed: the link's heartbeat (frames: docs/openapi.yaml). Nothing is drawn from it: lines and bullets land on
+// the Calls tab through GET /calls/state (the server writes POST /lines and POST /bullets there). ----------
+let ws, feedUp = null, feedTry = 0;
 const tl = m => { try { window.__TAURI__ && window.__TAURI__.core.invoke("talk_log", { line: new Date().toISOString() + " " + m }).catch(() => {}); } catch {} };   // %PUBLIC%\vizier\talk.log
 function connect() {
   ws = new WebSocket(SERVER.replace(/^http/, "ws") + "/feed");
@@ -979,30 +969,7 @@ function connect() {
   ws.onclose = () => { if (feedUp !== false) { feedUp = false; tl("feed lost: " + SERVER); } setTimeout(connect, Math.random() * Math.min(5000, 100 * 2 ** Math.min(feedTry++, 10))); };
   ws.onmessage = e => {
     const f = JSON.parse(e.data);
-    if (f.type === "status") {
-      const m = /^call (\S+) live/.exec(f.text);   // seq numbers restart with each call
-      if (m && m[1] !== seenCall) { seenCall = m[1]; seenSeq.clear(); }
-      if (/call .* live|call ended/.test(f.text)) pollHealth();
-    }
-    else if (f.type === "interim") $("interim").textContent = (f.ch === "me" ? "You: " : "Them: ") + f.text;
-    else if (f.type === "line") {
-      if (f.seq != null) { if (seenSeq.has(f.seq)) return; seenSeq.add(f.seq); }   // a reconnect replays the last lines
-      $("interim").textContent = "";
-      const d = document.createElement("div");
-      d.className = f.ch; d.textContent = (f.ch === "me" ? "You: " : "Them: ") + f.text;
-      $("lines").prepend(d);
-      while ($("lines").children.length > 8) $("lines").lastChild.remove();
-    } else if (f.type === "suggestion") {
-      document.querySelectorAll(".sug").forEach(s => s.classList.add("old"));
-      const d = document.createElement("div"); d.className = "sug"; sugs[f.sid] = d; $("sugs").prepend(d);
-      while ($("sugs").children.length > 3) $("sugs").lastChild.remove();
-    } else if (f.type === "delta" && sugs[f.sid]) {
-      sugs[f.sid].append(document.createTextNode(f.text));
-      if (f.first_glyph_s != null) sugs[f.sid].dataset.lat = f.first_glyph_s;
-    } else if (f.type === "done" && sugs[f.sid] && sugs[f.sid].dataset.lat) {
-      const l = document.createElement("span"); l.className = "lat"; l.textContent = sugs[f.sid].dataset.lat + " s";
-      sugs[f.sid].append(l);
-    } else if (f.type === "cancel") document.querySelectorAll(".sug:not(.old)").forEach(s => s.classList.add("cancelled"));
+    if (f.type === "status" && /call .* live|call ended/.test(f.text)) pollHealth();
   };
 }
 
