@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Three tabs: VSLs / Calls / SETTINGS; no Ears / Voice / MIC pill.** Speaker Script is renamed VSLs and comes first; the queue bar (◀ n/m Next ▶), the VSL / TAKE header and Top show on VSLs only. Calls is the live call only. The top-right pill is gone (talk.js keeps the LiveKit audio link, Alt+E / Alt+M and the SETTINGS rows; it records the link state as `data-talk-*` on `<body>`); the Windows tray mode icon is the mode switcher. `server/tests/test_ui_script_default.py::test_one_top_row_talk_script_context` and `test_panels_ui.py::test_vizier_has_no_diagram_or_app_tab_and_no_user_visible_mouth` still assert the old label and pill markup. The exe embeds the UI, so it needs a rebuild.
+- **`POST /bullets` (MCP `post_bullets`) and `POST /lines` (MCP `post_line`) land on the Calls tab.** A bullets card is written to the `/calls/state` store (ASKED = `for`, SAY = the bullets); lines go to its transcript (an interim replaces that side's partial). The dead CALL view (`#m-call`, `#sugs`) and its feed renderer are removed; `/feed` frames are still sent for `server/feed.html`. Test: `server/tests/test_bullets_land_on_calls.py`.
+
+### Fixed
+
+- **Calls Clear clears.** The button called `/calls/reset`, which needs the write secret the app does not hold, so the server refused and only the screen hid old rows. It now calls the new `POST /calls/clear` (display-API auth, like `/bullets`): transcript and cards are emptied, the call stays open.
+
 ### Added
 
 - **One mode control: Alt+E / Alt+M ask the voice gateway, read it back, and show an error on failure (Tyler 2026-12-03).** With `VIZIER_SWITCH_URL` + `VIZIER_SWITCH_TOKEN` (or `VIZIER_SWITCH_TOKEN_FILE`) set, `GET/POST /talk/mode` reads and sets the agent's mode on the gateway's `/switch` (Live = conversation, Listen only = recording, Idle = idle) and the app draws only what the gateway reports: the Ears and Voice dots, a `Mode:` chip in the pill (click to step) and a `Mode` row in SETTINGS (left/right). A refused or unreachable switch shows its error in red with the old state still drawn; a gateway that answers 200 but keeps the old mode is an error too. The URL and token stay on the server, never on the laptop. The start state is the gateway's, the state is re-read every 2 s (a voice phrase changes it too), and the hotkeys no longer need the LiveKit room to be up. Alt+E: ears on -> Idle, off -> Listen only. Alt+M: voice on -> Listen only, off -> Live. Without the two variables nothing changes (the switches stay this page's LiveKit attributes). Tests: `server/tests/test_talk_mode.py`, `test_talk_mode_ui.py`, `app/ui/mode.test.mjs`. The exe embeds `app/ui`, so it needs a rebuild and signing.

@@ -10,7 +10,7 @@ every window on /feed redraws. The full contract is docs/openapi.yaml; connector
         POST /call/start  {"call_id"?, "title"?}     POST /call/end
         POST /lines       {"ch": "me"|"them", "text", "final"?: true, "t_audio_end"?}   one line or {"lines": [...]}
         GET  /transcript  ?since=<seq>       the current call's final lines
-        POST /bullets     {"bullets": ["..", ".."], "for"?: "<what they answer>", "t_audio_end"?}
+        POST /bullets     {"bullets": ["..", ".."], "for"?: "<what they answer>", "t_audio_end"?}   a card on the Calls tab
         POST /status      {"text"}
         GET  /queue · POST /queue {"items"} · /queue/go {"step"|"id"} · /queue/mark {"id","state"}   scripts loaded ahead
         POST /script      {"markdown"} | {"path"}   the prompter's script (one `## ` block per take)
@@ -272,6 +272,7 @@ async def lines(req):
             continue
         if it.get("final", True) is False:
             await S(req.app).feed.send({"type": "interim", "ch": ch, "text": text})
+            calls_put_line(ch, text, final=False)
             continue
         c = await ensure_call(req.app)
         now = time.time()
@@ -280,6 +281,7 @@ async def lines(req):
         line = c.add(ch, text, now, t_audio_end=t_end, final_s=round(now - t_end, 3) if t_end else None,
                      source=str(it["source"])[:64] if it.get("source") else None)
         await S(req.app).feed.send({"type": "line", **{k: v for k, v in line.items() if k != "t"}})
+        calls_put_line(ch, text, final=True)
         log_event({"t": now, "ev": "line", "call": c.id, "seq": line["seq"], "ch": ch, "final_s": line.get("final_s")})
         out.append(line["seq"])
     return web.json_response({"call_id": S(req.app).call.id if S(req.app).call else None, "seq": out})
@@ -299,8 +301,8 @@ async def transcript(req):
 
 
 async def bullets(req):
-    """POST /bullets {"bullets": [...]} draws one suggestion card (the newest dims the older ones). Sent as the same
-    suggestion/delta/done frames a streaming writer would send, so one renderer handles both."""
+    """POST /bullets {"bullets": [...]} puts one card on the app's Calls tab (the same store as POST /calls/card: ASKED =
+    "for", SAY = the bullets) and sends the suggestion/delta/done frames /feed listeners (feed.html) draw."""
     b = await body(req)
     items = b.get("bullets")
     if isinstance(items, str):
@@ -318,6 +320,7 @@ async def bullets(req):
         first["first_glyph_s"] = round(time.time() - float(t_end), 3)
     await feed.send(first)
     await feed.send({"type": "done", "sid": sid})
+    calls_put_card(str(b.get("for") or ""), "\n".join("- " + x.strip() for x in items[:6]), "")   # the Calls tab shows it
     log_event({"t": time.time(), "ev": "bullets", "call": c.id, "sid": sid, "n": len(items),
                "first_glyph_s": first.get("first_glyph_s")})
     return web.json_response({"sid": sid, "call_id": c.id})
@@ -2218,7 +2221,8 @@ async def close_feeds(app: web.Application):
 
 
 # ---------- CALLS: the live call copilot (silent text only) ----------
-# GET /calls/state (open) | POST /calls/transcript, /calls/card, /calls/start, /calls/reset (X-Vizier-Write secret).
+# GET /calls/state (open) | POST /calls/transcript, /calls/card, /calls/start, /calls/reset (X-Vizier-Write secret)
+# | POST /calls/clear (the app's Clear button; VIZIER_TOKEN like the display API). POST /bullets and /lines land here too.
 # Kept in memory and in DATA/calls.json (atomic), so a restart keeps the call. Nothing else is written.
 CALLS_KEEP_LINES, CALLS_KEEP_CARDS = 300, 50
 
@@ -2262,6 +2266,49 @@ def _calls_text(v, cap=2000) -> str:
     return str(v or "").strip()[:cap]
 
 
+def calls_put_card(asked, say, nxt) -> dict:
+    card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(asked, 600), "say": _calls_text(say, 900),
+            "next": _calls_text(nxt, 600)}
+    CALLS["cards"].append(card)
+    del CALLS["cards"][:-CALLS_KEEP_CARDS]
+    _calls_save()
+    return card
+
+
+_CALLS_PARTIAL: dict[str, int] = {}   # ch -> the id of that side's live interim line on the Calls tab
+
+
+def calls_put_line(ch: str, text: str, final: bool) -> dict:
+    """A POST /lines line on the Calls tab: an interim replaces that side's live partial, a final line replaces it (or is
+    appended) and ends it."""
+    text = _calls_text(text)
+    line = {"id": 0, "t": time.time(), "speaker": "ME" if ch == "me" else "THEM", "text": text, "final": final}
+    lines, pid = CALLS["transcript"], _CALLS_PARTIAL.pop(ch, None)
+    i = next((k for k, x in enumerate(lines) if pid is not None and x["id"] == pid and not x.get("final")), None)
+    if i is not None:
+        line["id"], line["t"] = pid, lines[i]["t"]
+        lines[i] = line
+    else:
+        line["id"] = _calls_id()
+        lines.append(line)
+        del lines[:-CALLS_KEEP_LINES]
+    if not final:
+        _CALLS_PARTIAL[ch] = line["id"]
+    _calls_save()
+    return line
+
+
+async def calls_clear(req):
+    """POST /calls/clear: the Calls tab's Clear button. Empties the transcript and the cards, keeps the title and whether
+    a call is open. Display API auth (VIZIER_TOKEN, like /bullets), not the write secret the app does not hold."""
+    if not authorized(req):
+        return bad("bad or missing bearer token", 401)
+    CALLS["transcript"], CALLS["cards"] = [], []
+    _CALLS_PARTIAL.clear()
+    _calls_save()
+    return web.json_response({"ok": True, "active": bool(CALLS["active"])})
+
+
 async def calls_state(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
                               "transcript": CALLS["transcript"], "cards": CALLS["cards"]})
@@ -2295,12 +2342,7 @@ async def calls_card(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
-    card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(b.get("asked"), 600), "say": _calls_text(b.get("say"), 900),
-            "next": _calls_text(b.get("next"), 600)}
-    CALLS["cards"].append(card)
-    del CALLS["cards"][:-CALLS_KEEP_CARDS]
-    _calls_save()
-    return web.json_response(card)
+    return web.json_response(calls_put_card(b.get("asked"), b.get("say"), b.get("next")))
 
 
 async def calls_start(req):
@@ -2308,6 +2350,7 @@ async def calls_start(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
     CALLS.update(_calls_blank())
+    _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(b.get("title"), 200)
     CALLS["active"] = True
     _calls_save()
@@ -2318,6 +2361,7 @@ async def calls_reset(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     CALLS.update(_calls_blank())
+    _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": False})
 
@@ -2367,6 +2411,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/card", calls_card)
     r.add_post("/calls/start", calls_start)
     r.add_post("/calls/reset", calls_reset)
+    r.add_post("/calls/clear", calls_clear)
     r.add_post("/prompter/snap", prompter_snap)
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
