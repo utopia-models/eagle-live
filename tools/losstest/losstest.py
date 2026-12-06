@@ -103,11 +103,14 @@ def stop_server(p: subprocess.Popen, tmp: Path) -> None:
 PAGE_JS = r"""
 (() => {
   const lt = window.__lt = { pending: null, done: [], blank: 0, errs: [], stale: 0, dot: [], t0: performance.now(), had: false };
+  lt.long = [];
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) lt.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
+  lt.keys = [];
   const rows = () => [...document.querySelectorAll('#p-tscript .row .v')].map(x => x.textContent).join('\n');
   window.__ltRows = rows;
   addEventListener('keydown', e => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    lt.pending = { key: e.key, t0: performance.now(), sig: rows() };
+    lt.pending = { key: e.key, t0: performance.now(), sig: rows() }; lt.keys.push(lt.pending.t0);
   }, true);
   const settle = () => {
     const p = lt.pending; if (!p) return;
@@ -215,6 +218,11 @@ async def run(a) -> int:
                 A: list[float | None] = []
                 for k in seq:
                     A.append(await press(page, k, a.press_timeout))
+                    if A[-1] is None or A[-1] >= a.budget_ms:   # say what the page was doing: the long tasks (>50 ms) that overlap the slow press
+                        t = await page.evaluate("window.__lt.keys[window.__lt.keys.length - 1]")
+                        lg = await page.evaluate(f"window.__lt.long.filter(x => x[0] + x[1] >= {t} && x[0] <= {t} + {(A[-1] or 5000)}).map(x => [Math.round(x[0] - {t}), Math.round(x[1])])")
+                        qp = await page.evaluate("[document.getElementById('qpos').textContent, (document.querySelector('#p-tscript .row .v') || {}).textContent]")
+                        print(f"slow press #{len(A)} {k}: {A[-1] and round(A[-1])} ms; page says {qp}; long tasks overlapping (offset ms, dur ms): {lg}", file=sys.stderr)
                     await asyncio.sleep(a.gap)
                 res = {"load_s": round(load_s, 1), "profile": a.profile, "rows": [row_stats(f"{a.profile} 20xR 5xL", A, a.budget_ms)]}
 

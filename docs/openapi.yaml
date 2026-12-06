@@ -22,8 +22,11 @@ security:
 paths:
   /queue:
     get:
-      summary: The script queue without the texts. "showing" is the item whose text is the speaker script now.
-      responses: { "200": { description: "{ok, seq, current, pos, count, ready, showing, screen, items}" } }
+      summary: >-
+        The script queue without the texts. "showing" is the item whose text is the speaker script now. Order: REDO last, otherwise newest meta.posted first;
+        a recorded (passed) item sorts after both and is skipped by step. `?views=1` adds each item's drawn script; its ETag is the content `rev`
+        (the cursor is not in it), and `&since=<rev>` sends only the items changed after that rev plus `order` (all ids, in order); `&limit=N` on a full pull sends the first N first (`partial`).
+      responses: { "200": { description: "{ok, seq, rev, current, pos, count, ready, showing, screen, items, order?, full?, partial?}" }, "304": { description: unchanged } }
     post:
       summary: Load scripts ahead of time (needs X-Vizier-Write). Never changes the screen.
       requestBody:
@@ -48,7 +51,7 @@ paths:
         "403": { description: no write secret }
   /queue/go:
     post:
-      summary: Show a script now. {"step" 1|-1} (forward skips recorded ones) or {"id"}.
+      summary: Show a script now. {"step" 1|-1} (no wrap; skips recorded ones) or {"id"}. {"cid"} makes a retry idempotent; {"quiet": true} answers {ok, current, seq, rev} only (the laptop already drew it).
       responses:
         "200": { description: "the queue head plus ms and speaker (the /speaker-script view)" }
         "404": { description: no script that way }

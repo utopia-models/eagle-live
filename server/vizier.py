@@ -1078,6 +1078,7 @@ async def prompter_goto(req):
     if req.method == "POST":
         b = await body(req)
         GOTO.update(part=int(b.get("part", 1) or 1), line=int(b.get("line", 1) or 1), seq=GOTO["seq"] + 1)
+        await S(req.app).feed.send({"type": "goto", **GOTO})   # the app follows from /feed (no 120 ms poll); a server without this cap is polled
         return web.json_response({"ok": True, **GOTO})
     return web.json_response(GOTO)
 
@@ -1728,7 +1729,7 @@ async def queue_get(req):
     q = queue_load()
     views = req.query.get("views") == "1"
     since = req.query.get("since", "")
-    tag = f'W/"r{q.get("rev", 0)}-{req.query.get("views", "")}{req.query.get("texts", "")}{since and "d"}"' if views and not req.query.get("texts") else \
+    tag = f'W/"r{q.get("rev", 0)}-{req.query.get("views", "")}{req.query.get("texts", "")}{since and "d"}{req.query.get("limit", "")}"' if views and not req.query.get("texts") else \
         f'W/"{q["seq"]}-{file_view(script_target("speaker-script"))["sha"]}-{req.query.get("views", "")}{req.query.get("texts", "")}"'
     if req.headers.get("If-None-Match") == tag:
         return web.Response(status=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
@@ -1738,7 +1739,11 @@ async def queue_get(req):
         sv = 0 if full else int(since)
         if sv > q.get("rev", 0):
             sv, full = 0, True   # a laptop ahead of this server (restored data): start over
-        head["items"] = [{**row, "rv": it.get("rv", 0), "view": item_view(it, 0, 0)} for row, it in zip(head["items"], q["items"]) if it.get("rv", 0) > sv or full]
+        lim = req.query.get("limit", "")
+        pick = [it for it in q["items"] if it.get("state") != "recorded"][:int(lim)] if full and lim.isdigit() else None   # a cold start: the head first, the rest in the next pull
+        head["items"] = [{**row, "rv": it.get("rv", 0), "view": item_view(it, 0, 0)} for row, it in zip(head["items"], q["items"])
+                         if (it in pick if pick is not None else it.get("rv", 0) > sv or full)]
+        head["partial"] = pick is not None
         head["order"] = [it["id"] for it in q["items"]]
         head["full"] = full
     r = queue_json(head, req.query.get("lite") == "1")
@@ -1971,6 +1976,8 @@ async def queue_go(req):
         GO_CIDS[cid] = it["id"]
         while len(GO_CIDS) > 500:
             GO_CIDS.pop(next(iter(GO_CIDS)))
+    if b.get("quiet") is True:   # the laptop already drew this script from its cache: it only reports where the cursor is
+        return web.json_response({"ok": True, "current": it["id"], "seq": q["seq"], "rev": q.get("rev", 0), "ms": ms})
     return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
@@ -2216,7 +2223,7 @@ async def health(req):
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
                               "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
-                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since"]})
+                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since", "goto-ws"]})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------

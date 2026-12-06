@@ -521,22 +521,23 @@ let lastPos = "", gotoSeq = -1;
 // and I will press Down"). Nothing here listens: no speech-follow, no auto-advance, no cue follower.
 const sayText = l => unlabel(String(l).replace(/^\s*\(scout\)\s*/i, ""));
 let gotoAt = 0;
-every(120, async () => {   // POST /prompter/goto: the take flow's reset to part 1 line 1 when it loads a script (never driven by speech). 120 ms (was 400): the reader 2026-11-22 "resetting the prompter to line one should be a lot faster"
-  if (!(mode === "tscript" || (mode === "rec" && takes.length))) return;
-  if (mode === "tscript" && Date.now() - gotoAt < 1500) return;   // the speaker script resets on queue/go's own answer; this only catches another window's move
-  gotoAt = Date.now();
-  const g = await api("prompter/goto").then(r => r.json()).catch(() => null);
-  if (!g) return;
-  if (gotoSeq < 0) { gotoSeq = g.seq; return; }   // the first read only learns the counter
-  if (g.seq === gotoSeq) return;
-  gotoSeq = g.seq;
-  if (mode === "tscript") {   // the Speaker Script: the reset lands on the line at once, no waiting for the 2 s script poll
-    const n = tsLines(panel.tscript.data), want = Math.max(0, (g.line || 1) - 1); tsCur = n ? Math.min(n - 1, want) : want; drawTscript();
-    if (tsCur === 0) $("p-tscript").scrollTop = 0; else tsPin();
+function applyGoto(g) {   // POST /prompter/goto: the take flow's reset to part 1 line 1 when it loads a script (never driven by speech)
+  if (mode === "tscript") {   // the Speaker Script: the reset lands on the line at once
+    const n = tsLines(panel.tscript.data), want = Math.max(0, (g.line || 1) - 1); tsSetCur(n ? Math.min(n - 1, want) : want);
+    if (tsCur === 0) requestAnimationFrame(() => { $("p-tscript").scrollTop = 0; }); else tsPinSoon();
     reportTs(); return;
   }
   if (g.part >= 1 && g.part - 1 !== t) goTake(g.part - 1);
   if (g.line >= 1) goLine(g.line - 1);
+}
+const gotoWS = () => !!(health.caps && health.caps.includes("goto-ws"));   // a server that pushes goto on /feed: no polling at all
+every(1500, async () => {   // only against a server without the goto frame (older deploy)
+  if (gotoWS() || !(mode === "tscript" || (mode === "rec" && takes.length))) return;
+  const g = await api("prompter/goto").then(r => r.json()).catch(() => null);
+  if (!g) return;
+  if (gotoSeq < 0) { gotoSeq = g.seq; return; }   // the first read only learns the counter
+  if (g.seq === gotoSeq) return;
+  gotoSeq = g.seq; applyGoto(g);
 });
 function reportPos() {   // where the reader is in the script, for whoever drives the screen (POST /prompter/position)
   const k = takes[t]; if (!k) return;
@@ -833,11 +834,14 @@ function drawAgents() {
     `<div class="row"><span class="k"><span class="dot ${esc(a.health)}"></span>${esc(a.agent)}</span><span class="v">${esc(a.doing || (a.reasons || []).join("; ") || a.health)}</span><span class="h">${esc(ago(a.at))}</span></div>`).join(""));
 }
 async function loadAgents() { await readPanel("agents", "agents", m => ({ agents: [], error: m })); if (mode === "agents") drawAgents(); }
-let tsCur = 0, tsSent = "", tsSentAt = 0;
-function reportTs() {   // where his keys left him (POST /prompter/position -> GET /state, GET /events): Eagle follows from it
-  const d = panel.tscript.data, flat = ((d && d.sections) || []).flatMap(x => x.lines), n = flat.length; if (!n) return;
+let tsCur = 0, tsSent = "", tsSentAt = 0, tsFlat = null, tsFlatOf = null;
+function reportTs() {   // where his keys left him (POST /prompter/position): Eagle follows from it. With the sync worker it is an outbox message: no fetch on the key press
+  const d = panel.tscript.data; if (!d) return;
+  if (tsFlatOf !== d) { tsFlat = (d.sections || []).flatMap(x => x.lines); tsFlatOf = d; }
+  const n = tsFlat.length; if (!n) return;
   if (tsCur > n - 1) tsCur = n - 1;   // the script got shorter under the cursor
-  const body = JSON.stringify({ part: 1, parts: 1, title: d.title || d.source || "speaker script", line: tsCur + 1, lines: n, text: (flat[tsCur] || {}).text || "" });
+  const body = JSON.stringify({ part: 1, parts: 1, title: d.title || d.source || "speaker script", line: tsCur + 1, lines: n, text: (tsFlat[tsCur] || {}).text || "" });
+  if (qw) { if (body !== tsSent) { tsSent = body; qw.postMessage({ t: "pos", body }); } return; }   // the worker re-sends an unchanged one every 5 s
   // unchanged: re-sent at most every 5 s, so a restarted server learns the cursor (it does not count as a move)
   if (body === tsSent && Date.now() - tsSentAt < 5000) return; tsSent = body; tsSentAt = Date.now();
   api("prompter/position", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
@@ -851,35 +855,49 @@ function roleOf(title) {
 }
 // The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
 async function loadHdr() {
-  if (mode === "tscript" || outbox.length) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
+  if (mode === "tscript" || LQ.ready || qw) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
 }
+let hdrHtml = null;
 function drawHdr(d) {
   // ONE line, one layout, fixed height (Tyler 12-05): VSL chip + the server's label "<Type> · <job title> · #<last4>".
   // Never a section heading ("# 1 Hook"): no label means the job name, else nothing but the chip.
   const h = $("jobhdr"), lb = (d.label && d.label.label) || d.job || "";
   const redo = d.redo ? ` \u00b7 REDO: ${String(d.redo).replace(/^Redo:\s*/i, "")}` : "";
-  h.innerHTML = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo)}` : "";
+  const html = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo)}` : "";
+  if (html === hdrHtml) return; hdrHtml = html;   // an unchanged header is not rebuilt (the press path touches the DOM as little as it can)
+  h.innerHTML = html;
   h.title = (d.source ? d.source + " \u00b7 " : "") + "the VSL being recorded";
 }
-function drawTscript() {   // the CURRENT line (the one he is reading) is lit; no next-line marker; nothing scrolls by itself
-  const d = panel.tscript.data, el = $("p-tscript"), top = el.scrollTop;
-  let i = -1;
+let tsRows = [], tsRole = [];
+function drawTscript(fresh) {   // the CURRENT line (the one he is reading) is lit; no next-line marker; nothing scrolls by itself
+  // fresh = a new script: no scrollTop read or write here (that forces a layout inside the key handler); showScript scrolls to the top in the next frame
+  const d = panel.tscript.data, el = $("p-tscript"), top = fresh ? 0 : el.scrollTop;
+  let i = -1; tsRole = [];
   el.innerHTML = staleLine(panel.tscript) + (!d ? `<div class="msg">reading the script…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
     : !(d.sections || []).length ? `<div class="msg">No script${d.configured ? "" : " (VIZIER_SPEAKER_SCRIPT is not set)"}.</div>`
     : d.sections.map(s => { const r = roleOf(s.title); return `<div class="msg ${r.msg}" style="${r.msg ? "" : "color:var(--hi);"}margin-top:12px">${esc(s.title.replace(/^\d+\s*·\s*/, ""))}</div>`
-      + s.lines.map(l => { i++; const cur = i === tsCur;
+      + s.lines.map(l => { i++; const cur = i === tsCur; tsRole[i] = r.row;
         return `<div class="row${cur ? " sel cur" : i < tsCur ? " done" : i === tsCur + 1 ? " next" : " later"} ${r.row}" data-i="${i}" style="${r.row ? "" : "font-size:22px"}"><span class="h lm">${cur ? "▶" : ""}</span><span class="v">${esc(l.text)}</span></div>`; }).join(""); }).join(""));
-  el.querySelectorAll(".row[data-i]").forEach(x => x.onclick = () => { tsCur = +x.dataset.i; drawTscript(); reportTs(); });   // a click moves the line too
-  el.scrollTop = top;
+  tsRows = Array.from(el.querySelectorAll(".row[data-i]"));
+  if (!fresh) el.scrollTop = top;
 }
+// A key or a click moves the line: class toggles on the few rows it touches (no rebuild, nothing measured), then ONE scroll in the next frame.
+function tsRowClass(i) { const x = tsRows[i]; if (!x) return; const cur = i === tsCur;
+  x.className = "row" + (cur ? " sel cur" : i < tsCur ? " done" : i === tsCur + 1 ? " next" : " later") + (tsRole[i] ? " " + tsRole[i] : "");
+  const m = x.firstChild; if (m && (m.textContent === "▶") !== cur) m.textContent = cur ? "▶" : ""; }
+function tsSetCur(n) { const from = tsCur; tsCur = n; if (!tsRows.length) return;
+  for (let i = Math.max(0, Math.min(from, n) - 1); i <= Math.min(tsRows.length - 1, Math.max(from, n) + 1); i++) tsRowClass(i); }
+let pinWant = false;
+function tsPinSoon() { if (pinWant) return; pinWant = true; requestAnimationFrame(() => { pinWant = false; tsPin(); }); }
+$("p-tscript").addEventListener("click", ev => { const x = ev.target.closest && ev.target.closest(".row[data-i]"); if (!x) return; tsSetCur(+x.dataset.i); reportTs(); });   // a click moves the line too
 // A read that started before the script on screen changed is dropped (scriptGen), so a slow 2 s poll never puts the old one back.
 let scriptGen = 0;
 async function loadTscript() {
   const P = panel.tscript, g = scriptGen;
-  if (outbox.length) return;   // unsent moves: the local pointer owns the screen
+  if (LQ.ready || qw) return;   // the local queue (the worker, once started) owns the screen: a script drawn from the file would be one the first Next cannot move from
   await readPanel("tscript", "speaker-script", m => ({ sections: [], error: m }));
   if (g !== scriptGen) { P.data = queueShown; return; }
   if (mode === "tscript") { if (P.data && P.data.title) { drawHdr(P.data); keep("script", P.data); } drawTscript(); reportTs(); }
@@ -901,55 +919,115 @@ function drawQueue(q) {   // the server's own queue head (a server that does not
   $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " ✓ recorded · waiting to send" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
 }
 function showScript(d) {
-  if (d && d.sections) keep("script", d);
+  if (d && d.sections && !LQ.ready) keep("script", d);   // the local-first copy lives in IndexedDB (written by the worker), never in localStorage on a press
   scriptGen++; queueShown = d; panel.tscript.data = d; panel.tscript.stale = ""; tsCur = 0; tsSent = ""; handoffAt = 0;
-  drawHdr(d); drawTscript(); $("p-tscript").scrollTop = 0; reportTs();
+  drawHdr(d); drawTscript(true); requestAnimationFrame(() => { $("p-tscript").scrollTop = 0; }); reportTs();
 }
-// ---------- local-first queue (Phase 1): an arrow press never crosses the network ----------
-// The whole queue (every item with its drawn script, GET /queue?views=1) is cached in localStorage and the screen is always drawn from it.
-// A press moves a LOCAL pointer and draws on the same frame; the move goes to the server later from an outbox (POST /queue/go {id, cid}),
-// retried with backoff, de-duplicated by cid on the server. A snapshot from the server never moves a pointer that has unsent entries.
-// The outbox is kept in localStorage too, so a reload with the link down still owes the server its moves (Phase 2 moves it to the server side).
-const LQ = (() => { try { const j = JSON.parse(localStorage.getItem("vizier.lq.v1")); if (j && j.items) return j; } catch {} return { items: [], seq: -1, etag: "", cur: null }; })();
-let outbox = (() => { try { return JSON.parse(localStorage.getItem("vizier.outbox.v1")) || []; } catch { return []; } })();
-let cidN = 0;
-const saveLQ = () => { try { localStorage.setItem("vizier.lq.v1", JSON.stringify(LQ)); } catch {} };
-const saveOut = () => { try { localStorage.setItem("vizier.outbox.v1", JSON.stringify(outbox)); localStorage.setItem("vizier.lq.cur", LQ.cur || ""); } catch {} };
-const localOK = () => LQ.items.some(i => i.view);
-const lqPos = () => LQ.items.findIndex(i => i.id === LQ.cur);
-function drawLocal() {   // the queue strip, from the cache
-  const n = LQ.items.length, i = lqPos(), it = LQ.items[i], m = (it && it.meta) || {}, t = m.table;
-  queueN = n; $("qnav").hidden = !n;
+// ---------- local-first queue: an arrow press never crosses the network, touches storage or measures layout ----------
+// The queue (every script with its drawn view) lives in IndexedDB and in memory (LQ.rows). qsync.js, a Web Worker, owns everything slow: it pulls
+// GET /queue?views=1&since=<rev> (a 304 costs a header; a change sends only the scripts that changed), parses it, writes IndexedDB and posts the delta here;
+// it also sends the outbox. A press picks the next script from the LOCAL order, draws it in the same task and posts one message to the worker
+// ({cid, id}: the server de-duplicates by cid). Ra owns content and order (REDO last, otherwise newest posted first); this laptop owns the cursor.
+// The script on screen is PINNED: a delta never swaps it (a newer text only shows "newer script ready"); Next reads the order's head at the moment of the press.
+// Header: "N done · M left (+K new)" against a base locked when the session opens (the first pull after 6 h away).
+const LQ = { rows: new Map(), order: [], rev: -1, cur: null, shownRow: null, shown: new Set(), hist: [], base: null, ready: false, newer: false, seenAt: 0 };
+let outbox = [], cidN = 0, qw = null;
+const IDB = () => new Promise((res, rej) => { const o = indexedDB.open("vizier-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function idbLoad() {
+  const db = await IDB(), t = db.transaction(["rows", "meta"]), rows = await idbReq(t.objectStore("rows").getAll());
+  return { rows, q: await idbReq(t.objectStore("meta").get("q")), ui: await idbReq(t.objectStore("meta").get("ui")) };
+}
+let saveT = 0;
+function saveUiSoon() {   // the cursor, outbox and base: one small idle write, never inside a key handler
+  if (saveT) return;
+  saveT = setTimeout(async () => { saveT = 0; try { const db = await IDB(); db.transaction("meta", "readwrite").objectStore("meta").put({ cur: LQ.cur, row: LQ.shownRow, outbox, seenAt: Date.now(), shown: [...LQ.shown], hist: LQ.hist.slice(-50),
+    base: LQ.base && { ids: [...LQ.base.ids], done: [...LQ.base.done], at: LQ.base.at } }, "ui"); } catch {} }, 250);
+}
+addEventListener("pagehide", () => { if (saveT) { clearTimeout(saveT); saveT = 0; saveUiSoon(); } });
+const SESSION_GAP = 6 * 3600 * 1000;
+function lockBase() { LQ.base = { ids: new Set(LQ.order.filter(id => (LQ.rows.get(id) || {}).state !== "recorded")), done: new Set(), at: Date.now() }; saveUiSoon(); }
+window.vizierResetBase = () => { lockBase(); drawLocal(); };
+function counts() {
+  const b = LQ.base; if (!b) return { n: 0, m: 0, k: 0 };
+  let m = 0, k = 0;
+  for (const id of b.ids) { const r = LQ.rows.get(id); if (r && r.state !== "recorded" && !b.done.has(id)) m++; }
+  for (const [id, r] of LQ.rows) if (r.state !== "recorded" && !b.ids.has(id)) k++;
+  return { n: b.done.size, m, k };
+}
+function drawLocal() {   // the queue strip, from memory
+  const it = LQ.shownRow || LQ.rows.get(LQ.cur), live = LQ.rows.get(LQ.cur) || it, m = (it && it.meta) || {}, t = m.table, c = counts();
+  queueN = LQ.rows.size; $("qnav").hidden = !LQ.rows.size && !it;
   $("qlabel").textContent = [m.label, it && it.state === "held" ? `HELD: ${m.held || "incomplete"}` : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" · ");
-  $("qpos").textContent = it ? `${i + 1} / ${n}${it.state === "recorded" ? " ✓ recorded · waiting to send" : it.state === "redo" ? " redo" : ""}${outbox.length ? ` · queued ${outbox.length}` : ""}` : `${n} ready`;
+  $("qpos").textContent = `${c.n} done · ${c.m} left${c.k ? ` (+${c.k} new)` : ""}${live && live.state === "recorded" ? " · ✓ recorded, waiting to send" : live && live.state === "redo" ? " · REDO" : ""}${LQ.newer ? " · newer script ready" : ""}${outbox.length ? ` · queued ${outbox.length}` : ""}`;
 }
-function showLocal() { const it = LQ.items[lqPos()]; if (it && it.view) { showScript(it.view); } drawLocal(); }
+function showLocal(row) {   // the cursor lands on a row: its drawn script goes on screen and stays there
+  if (!row || !row.view) return false;
+  LQ.cur = row.id; LQ.shownRow = row; LQ.newer = false; LQ.ready = true; LQ.shown.add(row.id);
+  showScript(row.view); drawLocal(); return true;
+}
+function nextHead() {   // the head of the order at THIS moment, skipping what is already on screen / passed; one he has already been to waits behind every new one
+  let first = null;
+  for (const id of LQ.order) {
+    const r = LQ.rows.get(id); if (!r || !r.view || r.state === "recorded" || id === LQ.cur) continue;
+    if (!LQ.shown.has(id)) return r;
+    first = first || r;
+  }
+  return first;
+}
 function queueGo(step) {
-  if (!localOK()) return queueGoRemote(step);
-  const n = LQ.items.length; let i = lqPos(); if (i < 0) i = step > 0 ? -1 : 0;
-  const d = step < 0 ? -1 : 1; let hit = null;
-  for (let k = 1; k <= n; k++) { const c = LQ.items[(((i + d * k) % n) + n) % n]; if (c.view && c.id !== LQ.cur) { hit = c; break; } }   // as the server walks: every script with spoken text, wrapping
-  if (!hit) return;
+  if (!qw || !LQ.ready) return queueGoRemote(step);
+  let hit = null;
+  if (step < 0) { while (LQ.hist.length && !hit) { const r = LQ.rows.get(LQ.hist.pop()); if (r && r.view && r.id !== LQ.cur) hit = r; } }
+  else hit = nextHead();
+  if (!hit) { $("qpos").textContent = step < 0 ? "nothing before this" : "none left"; return; }
   const t0 = performance.now();
-  LQ.cur = hit.id; outbox.push({ cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN }); saveOut();
-  showLocal(); gotoSeq = -1;
+  if (step > 0 && LQ.cur) LQ.hist.push(LQ.cur);
+  const e = { cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN };
+  outbox.push(e); qw.postMessage({ t: "go", e });
+  showLocal(hit); gotoSeq = -1; saveUiSoon();
   requestAnimationFrame(() => { window.vizierQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
-  drain();
 }
-let draining = false, drainFails = 0;
-async function drain() {
-  if (draining || !outbox.length) return;
-  draining = true;
-  try {
-    while (outbox.length) {
-      const e = outbox[outbox.length - 1];   // absolute targets: the newest entry carries every older one (acked with it), the server ends on it
-      try {
-        const r = await api("queue/go", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: e.id, cid: e.cid, lite: true }) });
-        if (r.status >= 500) throw new Error("HTTP " + r.status);
-        outbox = outbox.filter(x => x.n > e.n); saveOut(); drainFails = 0; LQ.seq = -1; drawLocal();   // 4xx (gone, pinned): dropped too, the next snapshot says where the server is
-      } catch (err) { drainFails++; drawLocal(); await new Promise(res => setTimeout(res, Math.min(8000, 400 * 2 ** Math.min(drainFails, 5)))); }
-    }
-  } finally { draining = false; }
+function applyDelta(d) {   // a pull from the worker: rows and order only. The cursor and the script on screen never move here.
+  const b = LQ.base;
+  if (d.full && !d.partial) LQ.rows.clear();
+  for (const r of d.items) {
+    const was = LQ.rows.get(r.id);
+    if (b && r.state === "recorded" && (b.ids.has(r.id) || (was && was.state !== "recorded"))) { b.ids.add(r.id); b.done.add(r.id); }   // a pass: counted done once
+    LQ.rows.set(r.id, r);
+  }
+  const keep = new Set(d.order); if (!d.partial) for (const id of LQ.rows.keys()) if (!keep.has(id)) LQ.rows.delete(id);
+  LQ.order = d.order; if (!d.partial) LQ.rev = d.rev;
+  if (!LQ.base && !d.partial) lockBase();   // the base is locked on a whole queue, never on the head-first partial
+  const cur = LQ.cur && LQ.rows.get(LQ.cur);
+  if (LQ.cur && LQ.shownRow && cur && cur.sha !== LQ.shownRow.sha) LQ.newer = true;   // newer text for the script on screen: told, never swapped
+  if (!LQ.ready || !LQ.cur) { const pick = (d.current && LQ.rows.get(d.current)) || nextHead(); if (pick && !LQ.ready) { setMode(); showLocal(pick); } }
+  else drawLocal();
+}
+function startSync(st) {   // after the page knows its server: the worker starts, the cache (if any) is on screen already
+  try { qw = new Worker("qsync.js"); } catch { qw = null; return; }
+  qw.onmessage = ev => {
+    const m = ev.data;
+    if (m.t === "delta") applyDelta(m);
+    else if (m.t === "acked") { outbox = outbox.filter(x => x.n > m.n); drawLocal(); saveUiSoon(); }
+    else if (m.t === "link") { link.ok = Date.now(); link.err = ""; link.fails = 0; }
+  };
+  qw.onerror = () => { qw = null; };
+  qw.postMessage({ t: "init", server: SERVER, rev: st && st.q ? st.q.rev : -1, have: !!(st && st.rows.length), outbox });
+}
+async function restoreLocal() {   // the last good queue from IndexedDB: a reload on a bad link (or no link) lands on the script, never on an empty screen
+  if (!window.indexedDB || !window.Worker) return null;
+  let st; try { st = await idbLoad(); } catch { return null; }
+  for (const r of st.rows) LQ.rows.set(r.id, r);
+  if (st.q) { LQ.order = st.q.order; LQ.rev = st.q.rev; }
+  const u = st.ui;
+  if (u) {
+    outbox = u.outbox || []; LQ.shown = new Set(u.shown || []); LQ.hist = u.hist || [];
+    if (u.base && Date.now() - u.seenAt < SESSION_GAP) LQ.base = { ids: new Set(u.base.ids), done: new Set(u.base.done), at: u.base.at };
+    const row = LQ.rows.get(u.cur) || u.row;
+    if (row && row.view && Date.now() - u.seenAt < SESSION_GAP * 4) { LQ.cur = row.id; LQ.shownRow = u.row && u.row.id === row.id ? u.row : row; setMode(); showLocal(LQ.shownRow); }
+  }
+  return st;
 }
 async function queueGoRemote(step) {   // a server that does not send views: the old round trip
   if (queueBusy || !queueN) return;
@@ -963,17 +1041,10 @@ async function queueGoRemote(step) {   // a server that does not send views: the
   } catch (e) { $("qpos").textContent = "reconnecting · press again"; }   // the script on screen stays
   finally { queueBusy = false; }
 }
-async function pollQueue() {
-  if (!health.caps || !health.caps.includes("queue-views")) { if (!LQ.items.length) { const q = await getJSON(lite() ? "queue?lite=1" : "queue"); if (q.seq !== queueSeq && !queueBusy) { const moved = queueSeq >= 0; drawQueue(q); if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script")); } } return; }
-  const r = await api("queue?views=1", { headers: LQ.etag ? { "If-None-Match": LQ.etag } : {} }, 20000);
-  if (r.status === 304) return;
-  const q = await r.json(); if (!q.items) return;
-  const was = LQ.cur, wasSha = (LQ.items.find(i => i.id === was) || {}).sha;
-  LQ.items = q.items.map(({ id, title, state, meta, sha, label, redo, take, view }) => ({ id, title, state, meta, sha, label, redo, take, view })); LQ.seq = q.seq; LQ.etag = r.headers.get("ETag") || "";
-  if (!outbox.length) LQ.cur = q.current && LQ.items.some(i => i.id === q.current) ? q.current : (LQ.cur || (LQ.items[0] || {}).id);   // unsent moves keep the local pointer
-  saveLQ(); saveOut();
-  const it = LQ.items[lqPos()];
-  if (!it || LQ.cur !== was || (it.sha !== wasSha) || !panel.tscript.data || !panel.tscript.data.sections) showLocal(); else drawLocal();
+async function pollQueue() {   // only without the worker (no IndexedDB / Worker): the server's own queue head
+  if (qw) return;
+  const q = await getJSON(lite() ? "queue?lite=1" : "queue");
+  if (q.seq !== queueSeq && !queueBusy) { const moved = queueSeq >= 0; drawQueue(q); if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script")); }
 }
 $("qnext").onclick = () => { goTab("tscript"); queueGo(1); }; $("qprev").onclick = () => { goTab("tscript"); queueGo(-1); };
 // QC: GET /qc. The QA checklist the pipeline wrote and the last vsl_qa verdict. Read-only; nothing here is sent.
@@ -1010,7 +1081,7 @@ function panelOpen(n) { ({ settings: () => { drawSettings(); loadSettings(); }, 
 // bottom and the next one was out of view). pinDelta is the whole rule: how far to scroll so the row's top lands PIN_MARGIN under the panel's top.
 const PIN_MARGIN = 12;
 function pinDelta(rowTop, panelTop, margin) { return rowTop - panelTop - margin; }
-function tsPin() { const el = $("p-tscript"), r = el.querySelector(".row.sel"); if (!r) return; el.scrollTop += pinDelta(r.getBoundingClientRect().top, el.getBoundingClientRect().top, PIN_MARGIN); }
+function tsPin() { const el = $("p-tscript"), r = tsRows[tsCur] || el.querySelector(".row.sel"); if (!r) return; el.scrollTop += pinDelta(r.getBoundingClientRect().top, el.getBoundingClientRect().top, PIN_MARGIN); }
 function selIntoView(id) { const r = $(id).querySelector(".row.sel"); if (r) r.scrollIntoView({ block: "nearest" }); }
 // The hand-off (the user 2026-11-22): his Down key onto the first line of an [AI voice] section starts the voice agent and
 // swaps his face card for the gold orb. Only Down, only when crossing from a line that is not [AI voice]; once per take
@@ -1029,7 +1100,7 @@ function maybeHandoff(from, to) {
   return true;
 }
 function panelStep(d) {
-  if (mode === "tscript") { const n = tsLines(panel.tscript.data); if (!n) return; const was = tsCur; tsCur = Math.max(0, Math.min(n - 1, tsCur + d)); drawTscript(); tsPin(); reportTs(); maybeHandoff(was, tsCur); return; }
+  if (mode === "tscript") { const n = tsLines(panel.tscript.data); if (!n) return; const was = tsCur; tsSetCur(Math.max(0, Math.min(n - 1, tsCur + d))); tsPinSoon(); reportTs(); maybeHandoff(was, tsCur); return; }
   if (mode === "qc") { $("p-qc").scrollTop += d * 80; return; }
   if (mode === "approval") { $("p-approval").scrollTop += d * 80; return; }
   panel[mode].sel += d; mode === "settings" ? drawSettings() : drawDesks();
@@ -1062,6 +1133,7 @@ function connect() {
   ws.onmessage = e => {
     const f = JSON.parse(e.data);
     if (f.type === "status" && /call .* live|call ended/.test(f.text)) pollHealth();
+    else if (f.type === "goto" && f.seq > gotoSeq) { gotoSeq = f.seq; applyGoto(f); }   // POST /prompter/goto, pushed (no 120 ms poll)
   };
 }
 
@@ -1179,10 +1251,13 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (FROM_SERVER) CFG.server = location.origin;
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
-  if (localOK()) { const c = localStorage.getItem("vizier.lq.cur"); if (outbox.length && c) LQ.cur = c; if (!LQ.cur || lqPos() < 0) LQ.cur = (LQ.items.find(i => i.view) || {}).id; setMode(); showLocal(); drain(); }
-  const k = localOK() ? null : kept("script"), kq = localOK() ? null : kept("queue");   // paint the last good script now; the first good read replaces it
+  const st = await restoreLocal();   // the last good queue from IndexedDB is on screen before any network answer
+  if (st !== null || (window.indexedDB && window.Worker)) startSync(st);
+  const k = LQ.ready ? null : kept("script"), kq = LQ.ready ? null : kept("queue");   // no local queue yet: the last script from a legacy save paints now; the first good read replaces it
   if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
   if (kq && kq.count) { setMode(); drawQueue(kq); }
+  // The page itself is cached by a service worker (served from Ra over https): a reload while Ra is slow or down opens the last good page instead of a blank one.
+  if (FROM_SERVER && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
