@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TALK = (ROOT / "app/ui/talk.js").read_text()
-INDEX = (ROOT / "app/ui/index.html").read_text()
+INDEX = (ROOT / "app/ui/app.html").read_text()
 MAIN = (ROOT / "app/src/main.rs").read_text()
 
 

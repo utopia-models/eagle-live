@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vizier  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-HTML = (ROOT / "app" / "ui" / "index.html").read_text()
+HTML = (ROOT / "app" / "ui" / "app.html").read_text()
 
 OUTLINE = """# Custom VSL for a members' site
 ## 1 · Their job
@@ -48,7 +48,7 @@ def test_a_plain_script_is_unchanged():
 
 def test_the_app_applies_the_same_rule():
     m = re.search(r"^const NOT_SPOKEN = /(.+)/i;$", HTML, re.M)
-    assert m, "index.html lost NOT_SPOKEN"
+    assert m, "app.html lost NOT_SPOKEN"
     assert m.group(1) == vizier.NOT_SPOKEN.pattern, "the app and the server must drop the same lines"
     assert "const lines = spoken(k.lines)" in HTML and 'lines: lines.length, text: (lines[curIdx] || "")' in HTML
     assert 'p class="cue"' not in HTML, "a cue paragraph must never reach the DOM (the arrows would step onto it)"

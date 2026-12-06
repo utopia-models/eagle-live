@@ -22,7 +22,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=a.chromium) if a.chromium else p.chromium.launch()
         page = b.new_page(viewport={"width": 1280, "height": 800})
-        page.goto((ROOT / "app" / "ui" / "index.html").as_uri() + "?server=" + a.server)
+        page.goto((ROOT / "app" / "ui" / "app.html").as_uri() + "?server=" + a.server)
         page.wait_for_selector("#qnext", state="visible", timeout=10000)
         for it in head["items"]:
             urllib.request.urlopen(urllib.request.Request(a.server + "/queue/go", json.dumps({"id": it["id"]}).encode(),

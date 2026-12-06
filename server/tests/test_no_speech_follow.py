@@ -82,7 +82,7 @@ def test_down_and_up_key_reports_still_move_it(vz):
 def test_no_follow_surface_is_left():
     """The server has no follow switch and the page has no recognizer, tracker or follow toggle."""
     srv = (ROOT / "server" / "vizier.py").read_text()
-    html = (ROOT / "app" / "ui" / "index.html").read_text()
+    html = (ROOT / "app" / "ui" / "app.html").read_text()
     main = (ROOT / "app" / "src" / "main.rs").read_text()
     assert "prompter/follow" not in srv and "FOLLOW" not in srv
     for needle in ("vosk", "follow.js", "VoiceFollow", "vizierFollow", "prompter/follow", "kfollow", "byHand"):
@@ -94,7 +94,7 @@ def test_no_follow_surface_is_left():
 def test_every_prompter_move_in_the_page_comes_from_a_key_wheel_or_the_take_reset():
     """goLine / goTake are called only from key handlers, the wheel, a part switch, a script rebuild and the /prompter/goto reset."""
     import re
-    html = (ROOT / "app" / "ui" / "index.html").read_text()
+    html = (ROOT / "app" / "ui" / "app.html").read_text()
     for m in re.finditer(r"\b(goLine|goTake)\(", html):
         line = html[html.rfind("\n", 0, m.start()) + 1: html.index("\n", m.start())]
         assert not re.search(r"transcript|interim|\.final|heard|\bspeech\b|\bsaid\b", line, re.I), line

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "server"))
 SECRET = "s3cret-for-tests"
 H = {"X-Vizier-Write": SECRET}
-HTML = (ROOT / "app" / "ui" / "index.html").read_text()
+HTML = (ROOT / "app" / "ui" / "app.html").read_text()
 TALK = (ROOT / "app" / "ui" / "talk.js").read_text()
 
 

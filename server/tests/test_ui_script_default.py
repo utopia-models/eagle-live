@@ -3,7 +3,7 @@ disappear again. TALK became the default mode and hid all of them; the default i
 import re
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "index.html").read_text()
+HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
 
 
 def test_default_mode_is_the_script_view():

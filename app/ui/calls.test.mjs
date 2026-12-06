@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const src = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const src = readFileSync(new URL("./app.html", import.meta.url), "utf8");
 const body = src.match(/\/\/ <calls-render>\n([\s\S]*?)\/\/ <\/calls-render>/)[1];
 const callsRender = new Function(`${body}; return callsRender;`)();
 const NOW = 1_800_000_000_000;

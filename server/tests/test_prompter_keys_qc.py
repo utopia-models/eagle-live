@@ -8,7 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "server"))
-HTML = (ROOT / "app" / "ui" / "index.html").read_text()
+HTML = (ROOT / "app" / "ui" / "app.html").read_text()
 MAIN = (ROOT / "app" / "src" / "main.rs").read_text()
 
 

@@ -649,6 +649,7 @@ window.addEventListener("keydown", (e) => {   // in-page fallback (a plain brows
 (async () => {
   let cfg = {};
   try { if (window.__TAURI__) cfg = (await window.__TAURI__.core.invoke("config")) || {}; } catch (e) { console.warn(e); }
+  if (/^https?:$/.test(location.protocol) && location.pathname.startsWith("/ui/")) cfg = { ...cfg, server: location.origin };   // served by the server
   if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r));
   start(cfg);
 })();

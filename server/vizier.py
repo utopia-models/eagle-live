@@ -6,7 +6,8 @@ call transcript (ME / THEM lines), short bullets to say next, a status line, and
 does the listening and the thinking (an agent, a LiveKit room, a script, a person with curl) posts to this API, and
 every window on /feed redraws. The full contract is docs/openapi.yaml; connectors/ has a LiveKit and an MCP client.
 
-  HTTP  GET  /health                         server state (the desktop app polls it)
+  HTTP  GET  /health                         server state (the desktop app polls it); "ui": {commit, hash} of app/ui
+        GET  /ui/<file>  the app's page (app/ui/*), read from disk on every request: UI changes need no app rebuild
         POST /call/start  {"call_id"?, "title"?}     POST /call/end
         POST /lines       {"ch": "me"|"them", "text", "final"?: true, "t_audio_end"?}   one line or {"lines": [...]}
         GET  /transcript  ?since=<seq>       the current call's final lines
@@ -397,7 +398,7 @@ async def script(req):
 # Only spoken lines are a take's lines (the user 2026-11-16 3:13 AM, recording a VSL from an outline: "I'm barely able to read
 # the script... there's this section called coach on part... build", vizier#15). Dropped: headings (#), coaching notes (a >
 # quote or a Coach: / Coach on part N: / Note: / Direction: / Cue: / Tone: / Delivery: / Beat: / Pause: label), rules (---),
-# whole-line stage directions in [] or (), and the [show] / [scout] on-screen cues; a list marker is stripped. app/ui/index.html
+# whole-line stage directions in [] or (), and the [show] / [scout] on-screen cues; a list marker is stripped. app/ui/app.html
 # applies the same rule (NOT_SPOKEN, byte-identical; tests/test_spoken_lines.py holds them together), so an agent's line numbers
 # (/prompter/goto, /prompter/position) are the screen's. "(scout) line" stays: scout speaks it.
 NOT_SPOKEN = re.compile(r"^(#|>|(-{3,}|\*{3,}|_{3,})$|\[[^\]]*\]$|\([^)]*\)$|\[(show|scout)\]|(coach(ing)?(\s+on\s+part\s+\S+)?|notes?|directions?|cues?|tone|delivery|beat|pause)\s*[:\-–—])", re.I)
@@ -1065,15 +1066,6 @@ async def talk_transcript(req):
     if p and time.time() - p["t"] > 30:   # a partial whose final never came is not live any more
         p = TALK["partial"] = None
     return web.json_response({"seq": TALK["seq"], "lines": [x for x in TALK["lines"] if x["seq"] > since], "partial": p})
-
-
-SNAP = {"seq": 0}   # POST /prompter/snap asks the app for a picture of the prompter (live.png beside the exe's public dir)
-
-
-async def prompter_snap(req):
-    if req.method == "POST":
-        SNAP["seq"] += 1
-    return web.json_response(SNAP)
 
 
 GOTO = {"part": 0, "line": 0, "seq": 0}   # a jump request for the app (POST /prompter/goto), polled by the app
@@ -2147,7 +2139,69 @@ async def health(req):
     return web.json_response({"ok": True, "recording": REC.get("take"), "call": c.id if c else None,
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
-                              "vsl": vsl_view(), "studio": studio_view()})
+                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version()})
+
+
+# ---------- the app's page, served from this checkout (GET /ui/<file>) ----------
+# The desktop app's bundled ui/index.html is only a loader: it sends the window to <server>/ui/app.html, read from disk here
+# on every request, so a merge to main that changes app/ui/ is live at the next page load with no app rebuild (gitops keeps
+# this checkout at main). /health "ui" names the commit and a hash of app/ui/; the page reloads itself when the hash moves
+# and no take records. Prior art: Tauri v2 remote capability (https://v2.tauri.app/security/capabilities/#remote-api-access).
+UI_DIR = Path(os.environ.get("VIZIER_UI_DIR") or ROOT / "app" / "ui")
+UI_TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+            ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+_UI_HASH: dict = {"key": None, "hash": ""}
+
+
+def git_head(root: Path = ROOT) -> str | None:
+    """The checkout's commit, read from .git (no subprocess: /health is polled every second). None outside a git checkout."""
+    try:
+        g = root / ".git"
+        if g.is_file():   # a worktree: "gitdir: <path>"
+            g = (root / g.read_text().split(":", 1)[1].strip()).resolve()
+        head = (g / "HEAD").read_text().strip()
+        if not head.startswith("ref:"):
+            return head or None
+        ref = head.split(":", 1)[1].strip()
+        if (g / ref).is_file():
+            return (g / ref).read_text().strip()
+        for line in (g / "packed-refs").read_text().splitlines():
+            if line.endswith(" " + ref):
+                return line.split()[0]
+    except (OSError, IndexError):
+        pass
+    return None
+
+
+def ui_version() -> dict:
+    """{"commit": the checkout's HEAD, "hash": 12 hex of every served file in app/ui (name + bytes)}. The hash is recomputed
+    only when a file's size or mtime changed, so the per-second poll costs a few stat() calls."""
+    try:
+        files = sorted(f for f in UI_DIR.iterdir() if f.is_file() and f.suffix in UI_TYPES)
+        key = tuple((f.name, st.st_size, st.st_mtime_ns) for f in files for st in [f.stat()])
+    except OSError:
+        return {"commit": git_head(), "hash": None}
+    if key != _UI_HASH["key"]:
+        h = hashlib.sha256()
+        for f in files:
+            h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        _UI_HASH.update(key=key, hash=h.hexdigest()[:12])
+    return {"commit": git_head(), "hash": _UI_HASH["hash"]}
+
+
+async def ui_file(req):
+    """GET /ui/<file>: one file of app/ui/, read from disk now (never cached: a merge shows on the next load)."""
+    name = req.match_info["file"]
+    base = UI_DIR.resolve()
+    try:
+        f = (base / name).resolve()
+    except (OSError, ValueError):
+        raise web.HTTPNotFound()
+    if f.parent != base or not f.is_file() or f.suffix not in UI_TYPES:   # one level, no .., no symlink out, known types only
+        raise web.HTTPNotFound()
+    return web.Response(body=f.read_bytes(), content_type=UI_TYPES[f.suffix],
+                        charset="utf-8" if UI_TYPES[f.suffix].startswith("text/") else None,
+                        headers={"Cache-Control": "no-cache"})
 
 
 async def openapi(_):
@@ -2373,6 +2427,7 @@ def make_app() -> web.Application:
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)
+    r.add_get("/ui/{file}", ui_file)
     r.add_get("/openapi.yaml", openapi)
     r.add_post("/call/start", call_start)
     r.add_post("/call/end", call_end)
@@ -2389,7 +2444,6 @@ def make_app() -> web.Application:
     r.add_get("/prompter/position", prompter_position)
     r.add_post("/prompter/position", prompter_position)
     r.add_get("/prompter/goto", prompter_goto)
-    r.add_get("/prompter/snap", prompter_snap)
     r.add_post("/talk/log", talk_log)
     r.add_get("/talk/switch", talk_switch)
     r.add_post("/talk/switch", talk_switch)
@@ -2412,7 +2466,6 @@ def make_app() -> web.Application:
     r.add_post("/calls/start", calls_start)
     r.add_post("/calls/reset", calls_reset)
     r.add_post("/calls/clear", calls_clear)
-    r.add_post("/prompter/snap", prompter_snap)
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)

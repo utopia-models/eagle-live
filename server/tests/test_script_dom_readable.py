@@ -4,7 +4,7 @@ read of main: 1 "Coach on part", 3 "BUILD"/"Build" hits on SCRIPT); they are emp
 import re
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "index.html").read_text()
+HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
 
 
 def test_type_ceiling_is_28px():

@@ -36,7 +36,7 @@ def main():
         with sync_playwright() as p:
             b = p.chromium.launch()
             page = b.new_page(viewport={"width": 700, "height": 800})
-            page.goto((ROOT / "app" / "ui" / "index.html").as_uri() + "?server=" + base)
+            page.goto((ROOT / "app" / "ui" / "app.html").as_uri() + "?server=" + base)
             page.wait_for_selector("#qnext", state="visible", timeout=10000)
             for n in range(a.presses):
                 want = f"job {n} line 0 read out loud"

@@ -4,7 +4,7 @@ cycles exactly them, the global arrows reach a panel, and every setting row is c
 import re
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "index.html").read_text()
+HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
 
 
 def test_four_panels_and_their_tabs_exist():

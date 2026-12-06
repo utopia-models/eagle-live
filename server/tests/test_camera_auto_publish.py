@@ -16,7 +16,7 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "index.html").read_text()
+HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
 
 
 def load(tmp_path, monkeypatch, cmd=None):
