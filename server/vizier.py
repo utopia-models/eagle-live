@@ -1679,8 +1679,18 @@ def queue_head(q: dict | None = None, texts: bool = False) -> dict:
             "screen": {"sha": sp["sha"], "title": ((sp["text"] or "").split("\n", 1)[0].lstrip("# ").strip())[:160]}, "items": rows}
 
 
+def queue_json(head: dict, lite: bool) -> web.Response:
+    """The queue answer for a lossy link: `lite` drops the rows (the app draws only count/pos/seq/showing); the body is gzipped either way.
+    A client asks for lite only when GET /health lists "queue-lite" in `caps`, so app and server deploy in either order."""
+    if lite:
+        head = {k: v for k, v in head.items() if k != "items"}
+    r = web.json_response(head)
+    r.enable_compression()
+    return r
+
+
 async def queue_get(req):
-    return web.json_response(queue_head(texts=req.query.get("texts") == "1"))
+    return queue_json(queue_head(texts=req.query.get("texts") == "1"), req.query.get("lite") == "1")
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -1895,7 +1905,7 @@ async def queue_go(req):
     ms = round((time.perf_counter() - t0) * 1000, 1)
     log_event({"t": time.time(), "ev": "queue_go", "id": it["id"], "ms": ms})
     publish_script_changed(it, "id" if b.get("id") is not None else "prev" if b.get("step") == -1 else "next")
-    return web.json_response({**queue_head(q), "ms": ms, "speaker": speaker_view()})
+    return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
 async def queue_mark(req):
@@ -2139,7 +2149,8 @@ async def health(req):
     return web.json_response({"ok": True, "recording": REC.get("take"), "call": c.id if c else None,
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
-                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version()})
+                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
+                              "caps": ["queue-lite"]})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------
