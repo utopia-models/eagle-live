@@ -716,7 +716,15 @@ async function context() {
 const panel = { settings: { sel: 0, data: null, err: "", stale: "" }, desks: { sel: 0, data: null, err: "", stale: "" }, agents: { sel: 0, data: null, err: "", stale: "" }, tscript: { sel: 0, data: null, err: "", stale: "" }, qc: { sel: 0, data: null, err: "", stale: "" }, approval: { sel: 0, data: null, err: "", stale: "" } };
 const talkState = () => (window.vizierTalk && window.vizierTalk.state) || null;
 const onoff = v => v == null ? "<span>unknown</span>" : `<span class="${v ? "on" : "off"}">${v ? "ON" : "OFF"}</span>`;
-async function getJSON(path) { const r = await api(path); return r.json(); }
+// An endpoint this server does not have (404: /player/banner, /calls/state on 2026-12-06) is asked again in 60 s, not every second: 3 calls/s and one
+// red console line each, on a link where every call counts.
+const GONE_OK = new Set(["player/banner", "calls/state"]), gone = {};
+async function getJSON(path) {
+  if (gone[path] > Date.now()) throw new Error("404 (not on this server)");
+  const r = await api(path);
+  if (r.status === 404 && GONE_OK.has(path)) { gone[path] = Date.now() + 60000; throw new Error("404"); }
+  return r.json();
+}
 async function postJSON(path, b) {
   const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j;
@@ -843,6 +851,7 @@ function roleOf(title) {
 }
 // The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
 async function loadHdr() {
+  if (mode === "tscript") return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
@@ -872,7 +881,7 @@ async function loadTscript() {
   const P = panel.tscript, g = scriptGen;
   await readPanel("tscript", "speaker-script", m => ({ sections: [], error: m }));
   if (g !== scriptGen) { P.data = queueShown; return; }
-  if (mode === "tscript") { drawTscript(); reportTs(); }
+  if (mode === "tscript") { if (P.data && P.data.title) drawHdr(P.data); drawTscript(); reportTs(); }
 }
 // ---------- the script queue: every script is loaded on the server ahead of time; Next shows the next one at once ----------
 // Right / Left (global while Vizier is visible) or the buttons. The answer to POST /queue/go carries the whole script, so
@@ -884,7 +893,7 @@ function drawQueue(q) {
   // "<Type> · <company> · <job> · <true length>" from the producer's metadata, then its script-to-screen table (or why the script is held)
   $("qlabel").textContent = [m.label, q.showing && q.showing.state === "held" ? `HELD: ${m.held || "incomplete"}`
     : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" \u00b7 ");
-  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " \u2713" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
+  $("qpos").textContent = q.showing ? `${q.pos + 1} / ${q.count}${q.showing.state === "recorded" ? " \u2713 recorded \u00b7 waiting to send" : q.showing.state === "redo" ? " redo" : ""}` : `${q.ready} ready`;
 }
 function showScript(d) {
   scriptGen++; queueShown = d; panel.tscript.data = d; panel.tscript.stale = ""; tsCur = 0; tsSent = ""; handoffAt = 0;
@@ -1112,8 +1121,10 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (FROM_SERVER) CFG.server = location.origin;
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
-  connect(); pollHealth(); buildlog(); context(); scripts(); coach();
-  every(1000, pollHealth); every(500, pollTalk); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, coach); every(2000, scripts); every(5000, buildlog); every(5000, context);
+  connect(); pollHealth();
+  // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now (VSLs / Calls / Settings): 4 idle calls per tick on a lossy link.
+  const inRec = f => () => mode === "rec" ? f() : null;
+  every(1000, pollHealth); every(500, pollTalk); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, inRec(coach)); every(2000, inRec(scripts)); every(5000, inRec(buildlog)); every(5000, inRec(context));
 })();
 
 // Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
