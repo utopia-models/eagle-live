@@ -855,7 +855,7 @@ function roleOf(title) {
 }
 // The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
 async function loadHdr() {
-  if (mode === "tscript" || LQ.ready || qw) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
+  if (mode === "tscript" || LQ.ready || LOCAL) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
@@ -897,7 +897,7 @@ $("p-tscript").addEventListener("click", ev => { const x = ev.target.closest && 
 let scriptGen = 0;
 async function loadTscript() {
   const P = panel.tscript, g = scriptGen;
-  if (LQ.ready || qw) return;   // the local queue (the worker, once started) owns the screen: a script drawn from the file would be one the first Next cannot move from
+  if (LQ.ready || LOCAL) return;   // the local queue (the worker, once started) owns the screen: a script drawn from the file would be one the first Next cannot move from
   await readPanel("tscript", "speaker-script", m => ({ sections: [], error: m }));
   if (g !== scriptGen) { P.data = queueShown; return; }
   if (mode === "tscript") { if (P.data && P.data.title) { drawHdr(P.data); keep("script", P.data); } drawTscript(); reportTs(); }
@@ -932,6 +932,7 @@ function showScript(d) {
 // Header: "N done · M left (+K new)" against a base locked when the session opens (the first pull after 6 h away).
 const LQ = { rows: new Map(), order: [], rev: -1, cur: null, shownRow: null, shown: new Set(), hist: [], base: null, ready: false, newer: false, seenAt: 0 };
 let outbox = [], cidN = 0, qw = null;
+let LOCAL = !!(window.indexedDB && window.Worker);   // the local-first path owns the screen from the first tick: the file-reading pollers stay quiet (false again if the worker cannot start)
 const IDB = () => new Promise((res, rej) => { const o = indexedDB.open("vizier-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
 const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function idbLoad() {
@@ -1005,19 +1006,19 @@ function applyDelta(d) {   // a pull from the worker: rows and order only. The c
   else drawLocal();
 }
 function startSync(st) {   // after the page knows its server: the worker starts, the cache (if any) is on screen already
-  try { qw = new Worker("qsync.js"); } catch { qw = null; return; }
+  try { qw = new Worker("qsync.js"); } catch { qw = null; LOCAL = false; return; }
   qw.onmessage = ev => {
     const m = ev.data;
     if (m.t === "delta") applyDelta(m);
     else if (m.t === "acked") { outbox = outbox.filter(x => x.n > m.n); drawLocal(); saveUiSoon(); }
     else if (m.t === "link") { link.ok = Date.now(); link.err = ""; link.fails = 0; }
   };
-  qw.onerror = () => { qw = null; };
+  qw.onerror = () => { qw = null; LOCAL = false; };
   qw.postMessage({ t: "init", server: SERVER, rev: st && st.q ? st.q.rev : -1, have: !!(st && st.rows.length), outbox });
 }
 async function restoreLocal() {   // the last good queue from IndexedDB: a reload on a bad link (or no link) lands on the script, never on an empty screen
-  if (!window.indexedDB || !window.Worker) return null;
-  let st; try { st = await idbLoad(); } catch { return null; }
+  if (!LOCAL) return null;
+  let st; try { st = await idbLoad(); } catch { return { rows: [], q: null, ui: null }; }   // storage refused: the worker still pulls and the page draws from memory
   for (const r of st.rows) LQ.rows.set(r.id, r);
   if (st.q) { LQ.order = st.q.order; LQ.rev = st.q.rev; }
   const u = st.ui;
@@ -1042,7 +1043,7 @@ async function queueGoRemote(step) {   // a server that does not send views: the
   finally { queueBusy = false; }
 }
 async function pollQueue() {   // only without the worker (no IndexedDB / Worker): the server's own queue head
-  if (qw) return;
+  if (LOCAL) return;
   const q = await getJSON(lite() ? "queue?lite=1" : "queue");
   if (q.seq !== queueSeq && !queueBusy) { const moved = queueSeq >= 0; drawQueue(q); if (moved && q.showing && q.showing.sha !== (panel.tscript.data || {}).sha) showScript(await getJSON("speaker-script")); }
 }
@@ -1252,7 +1253,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
   const st = await restoreLocal();   // the last good queue from IndexedDB is on screen before any network answer
-  if (st !== null || (window.indexedDB && window.Worker)) startSync(st);
+  if (LOCAL) startSync(st);
   const k = LQ.ready ? null : kept("script"), kq = LQ.ready ? null : kept("queue");   // no local queue yet: the last script from a legacy save paints now; the first good read replaces it
   if (k && k.sections) { panel.tscript.data = k; panel.tscript.stale = "last saved"; queueShown = k; drawHdr(k); drawTscript(); }
   if (kq && kq.count) { setMode(); drawQueue(kq); }
