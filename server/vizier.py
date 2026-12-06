@@ -1670,6 +1670,7 @@ def queue_head(q: dict | None = None, texts: bool = False) -> dict:
     q = q or queue_load()
     sp = file_view(script_target("speaker-script"))
     rows = [{**{k: it.get(k) for k in ("id", "title", "source", "state", "meta")}, "sha": sha_of(it["text"]),
+             "label": script_label(it.get("meta"), "", it.get("title", ""), it["id"])["label"],
              **({"redo": it["redo"]} if it.get("redo") else {}), **({"take": it["take"]} if it.get("take") else {}),
              **({"text": it["text"]} if texts else {})} for it in q["items"]]
     pos = next((i for i, r in enumerate(rows) if r["id"] == q["current"]), None)
@@ -1805,21 +1806,25 @@ SCRIPT_TYPES = ("Upwork Full VSL", "Upwork Intro VSL re-usable", "Upwork Intro V
 
 
 def script_label(meta: dict | None, title: str = "", job_title: str = "", ident: str = "") -> dict:
-    """The green header line `<Type> · <company> · <job>` and its three parts: from the producer's meta.label (or its
-    type/company/job), else the script's own title when that already reads that way. Never invented: a missing part is ''."""
+    """The header line, built here and nowhere else: exactly `{Type} · {job title} · #{last4}`. Type from the producer's meta
+    (type, else the first part of meta.label / the script title `Type · company · job · variant`); job title is the job/role
+    only: meta.job_title, else that label's job part (variant text and a trailing `(...)` dropped), else `job_title` (the queue
+    item's title); last4 is the last 4 digits of meta.job_id / meta.job / the queue id. A missing part is left out."""
     meta = meta or {}
     label = str(meta.get("label") or "").strip() or (title if any(title.startswith(t) for t in SCRIPT_TYPES) else "")
-    if not label and meta.get("type"):   # no producer label: "{Type} · {job title} · #{last4}", built here and nowhere else
-        last4 = re.sub(r"\W", "", str(meta.get("job_id") or meta.get("job") or ident))[-4:]
-        label = " · ".join(x for x in (str(meta["type"]).strip(), str(meta.get("job_title") or job_title).strip(), f"#{last4}" if last4 else "") if x)
     parts = [x.strip() for x in label.split("·")] if label else []
     typ = str(meta.get("type") or (parts[0] if parts else "")).strip()
-    company = str(meta.get("company") or (parts[1] if len(parts) > 1 else "")).strip()
-    job = str(meta.get("job") or (" · ".join(parts[2:]) if len(parts) > 2 else "")).strip()
-    # Tyler 12-04: the green VSL bar and the nav row (queue meta.label) must not repeat each other. A producer that splits them sends
-    # meta.bar (e.g. "#5045 · Senior Shopify Developer for Store Redesign | CRO Expert"); the bar shows it, the nav row keeps meta.label.
+    company = str(meta.get("company") or (parts[1] if len(parts) > 2 else "")).strip()
+    job = str(meta.get("job") or (parts[2] if len(parts) > 2 else "")).strip()
+    name = str(meta.get("job_title") or (parts[2] if len(parts) > 2 else parts[1] if len(parts) > 1 else "") or job_title).split("·")[0]
+    name = re.sub(r"\s*\([^)]*\)\s*$", "", name).strip()
+    m = next(filter(None, (re.search(r"(\d{4})\D*$", str(x or "")) for x in (meta.get("job_id"), meta.get("job"), ident))), None)
+    last4 = f"#{m.group(1)}" if m else ""
+    # Tyler 12-04: a producer that splits the green bar from the nav row sends meta.bar; it wins. With no job id to take last4 from,
+    # the format cannot be built, so the producer's own label stands.
     bar = " ".join(str(meta.get("bar") or "").split())
-    return {"label": bar or label or " · ".join(x for x in (typ, company, job) if x), "type": typ, "company": company, "job": job}
+    built = " · ".join(x for x in (typ, name, last4) if x) if last4 else label
+    return {"label": bar or built or " · ".join(x for x in (typ, name) if x), "type": typ, "company": company, "job": job or name, "last4": last4.lstrip("#")}
 
 
 def publish_script_changed(it: dict, via: str) -> dict:
@@ -1827,7 +1832,7 @@ def publish_script_changed(it: dict, via: str) -> dict:
     and the arrow keys all arrive through POST /queue/go, so this is the single emit point (eagle#19887)."""
     CURSOR["seq"] += 1
     row = {"_event": "script_changed", "seq": CURSOR["seq"], "id": it["id"], "title": it.get("title", ""),
-           **script_label(it.get("meta"), it.get("title", "")), "via": via, "timestamp": time.time()}
+           **script_label(it.get("meta"), "", it.get("title", ""), it["id"]), "via": via, "timestamp": time.time()}
     for q in list(CURSOR_SUBS):
         q.put_nowait(row)
     try:
