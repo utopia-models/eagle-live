@@ -10,15 +10,14 @@ What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0
      Alt+R never reaches OBS. ssh -R makes it 127.0.0.1:<port> on the Windows box; ssh -L brings back the DevTools port.
   2. Copies the exe to %PUBLIC%\\vizier\\smoke\\ and starts it in the signed-in user's desktop session (a scheduled
      task) with `--smoke`: WebView2 opens a DevTools port in a profile of its own, no global shortcut is registered (the
-     user's own Vizier keeps running and keeps its keys), and `smoke_key` presses Alt+V / Alt+R / Alt+E / Alt+M through
+     user's own Vizier keeps running and keeps its keys), and `smoke_key` presses Alt+V / Alt+R through
      the same code the shortcuts run (main.rs hotkey()).
   3. Over the DevTools protocol, with real key and mouse-wheel input (Input.dispatchKeyEvent / dispatchMouseEvent):
-     the page links to the server (and to LiveKit when --talk-url is given); the default view is Speaker Script; Tab visits
-     CALLS, SETTINGS and Speaker Script in that order and comes back to CALLS; Speaker Script shows
+     the page links to the server (and to LiveKit when --talk-url is given); the default view is VSLs; Tab visits
+     CALLS, SETTINGS and VSLs in that order and comes back to CALLS; VSLs shows
      his spoken lines read-only (no highlight, no scroll by itself); it shows no 'changed HH:MM' marks; every tab scrolls to its bottom by wheel (and
      the lists by arrow keys, the selected row always fully on screen); every SETTINGS row that can change
-     changes and changes back; Alt+E and Alt+M flip Ears and Voice (keys in the page, and the native shortcut when the
-     talk link is up); Alt+V hides the window and Alt+V brings it back; Alt+R starts a (dry) take and Alt+R stops it.
+     changes and changes back; Alt+V hides the window and Alt+V brings it back; Alt+R starts a (dry) take and Alt+R stops it.
   4. Stops the smoke instance and its task, whatever happened.
 Needs: ssh to the box (Windows OpenSSH, PowerShell), python3 with aiohttp here (server/requirements.txt).
 """
@@ -223,7 +222,7 @@ async def drive(c: CDP, out: Path, talk: bool, state: Path):
         if AUDIO_ONLY:
             return
 
-    # ---- Tab: CALLS -> SETTINGS -> Speaker Script -> CALLS
+    # ---- Tab: CALLS -> SETTINGS -> VSLs -> CALLS (the tabs are exactly VSLs, Calls, SETTINGS: UTO-8666)
     await c.js("window.vizierPanels.goTab('calls')"); await asyncio.sleep(0.25)
     seen = []
     for _ in range(3):
@@ -232,8 +231,8 @@ async def drive(c: CDP, out: Path, talk: bool, state: Path):
         seen.append(m); await c.shot(out, f"tab-{m}")
     want = ["settings", "tscript", "calls"]   # DESKS and AGENTS are gone; the diagram and app are Chrome tabs, not Vizier tabs
     labels = await c.js("[...document.querySelectorAll('header .tab:not([hidden])')].map(t=>t.textContent)")
-    ok("Tab visits SETTINGS, Speaker Script and back to CALLS (no QC / APPROVAL / SCRIPT / Eagle Script tab)",
-       seen == want and labels == ["Calls", "SETTINGS", "Speaker Script"], " > ".join(seen) + f"; tabs {labels}")
+    ok("Tab visits SETTINGS, VSLs and back to CALLS; the tabs are exactly VSLs, Calls, SETTINGS",
+       seen == want and labels == ["VSLs", "Calls", "SETTINGS"], " > ".join(seen) + f"; tabs {labels}")
 
     # ---- every tab to the bottom: wheel, then keys with the selection on screen
 
@@ -305,20 +304,8 @@ async def drive(c: CDP, out: Path, talk: bool, state: Path):
         back = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
         ok(f"SETTINGS {r['k']}: changes and changes back", before != after and back == before, f"{before!r} -> {after!r} -> {back!r}")
 
-    # ---- Alt+E / Alt+M: the keys in the page, then the native shortcut (needs the talk link)
-    for k, name in (("e", "ears"), ("m", "mouth")):
-        a = await c.js(f"window.vizierTalk.state.{name}")
-        await c.key(k, code=f"Key{k.upper()}", alt=True); await asyncio.sleep(0.4)
-        b = await c.js(f"window.vizierTalk.state.{name}")
-        await c.shot(out, f"alt-{k}")
-        await c.key(k, code=f"Key{k.upper()}", alt=True); await asyncio.sleep(0.4)
-        z = await c.js(f"window.vizierTalk.state.{name}")
-        ok(f"Alt+{k.upper()} flips {name.capitalize()} (key in the page) and flips it back", a != b and z == a, f"{a} -> {b} -> {z}")
-        if talk:
-            await c.js(f"window.__TAURI__.core.invoke('smoke_key', {{key: 'alt+{k}'}})"); await asyncio.sleep(0.5)
-            b2 = await c.js(f"window.vizierTalk.state.{name}")
-            await c.js(f"window.__TAURI__.core.invoke('smoke_key', {{key: 'alt+{k}'}})"); await asyncio.sleep(0.5)
-            ok(f"Alt+{k.upper()} global shortcut flips {name.capitalize()}", b2 != a and await c.js(f"window.vizierTalk.state.{name}") == a)
+    # No Alt+E / Alt+M step: the Ears / Voice / MIC pill is gone (the user 2026-12-06); the Windows tray Eagle mode icon is the
+    # mode switch, and the keys only ask the gateway for a mode, which this harness has no gateway to answer.
 
     # ---- Alt+V: hide, then back
     m1 = await c.js("window.__TAURI__.core.invoke('smoke_key', {key: 'alt+v'})"); await asyncio.sleep(0.6)

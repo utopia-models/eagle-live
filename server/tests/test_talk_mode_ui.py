@@ -37,6 +37,7 @@ def test_the_state_is_polled_and_the_start_state_is_the_gateways():
     assert "await readMode(\"start\")" in TALK
 
 
-def test_mode_is_in_settings_and_the_pill():
+def test_mode_is_in_settings_and_on_body():
+    """No pill (the user 2026-12-06, UTO-8666): the mode is a SETTINGS row and a data attribute on <body> for headless checks."""
     assert 'k: "mode"' in INDEX and "setMode(" in INDEX
-    assert "data-mode" in TALK
+    assert "d.talkMode = state.mode" in TALK
