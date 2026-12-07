@@ -45,6 +45,8 @@
   #qnav button { padding:3px 11px; font:700 13px system-ui; background:#1d2a3a; color:#cfe3ff; border:1px solid #2f6aa0; border-radius:6px; cursor:pointer; }
   #qnext { background:#1f6f3a !important; border-color:#6fbf7a !important; color:#fff !important; }
   #jobhdr .vslk { display:inline-block; font:800 11px system-ui; letter-spacing:.14em; color:#101a14; background:#6fbf7a; border-radius:3px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
+  #jobhdr .jtag { font:600 12px system-ui; color:#7fa88a; }   /* the job tag is secondary: the position number is the big one */
+  #qpos .qn { font:800 20px system-ui; color:#fff; } #qpos .qw { font:700 12px system-ui; letter-spacing:.06em; text-transform:uppercase; color:#e8d58a; margin-left:4px; } #qpos .qw-recorded { color:#6fbf7a; } #qpos .qw-redo { color:#ff8a65; }
   #jobhdr .mvp { font:600 14px system-ui; color:#e8d58a; white-space:normal; overflow:hidden; max-height:2.6em; margin-top:3px; }
   #jobhdr .mvp .vslk { background:#e8d58a; }
   /* the prompter's line-by-line look (the #text p / p.cur of the SCRIPT view, restored): one short line per row; the line he is on
@@ -776,7 +778,7 @@ function drawHdr(d) {
   // Never a section heading ("# 1 Hook"): no label means the job name, else nothing but the chip.
   const h = $("jobhdr"), lb = (d.label && d.label.label) || d.job || "";
   const redo = d.redo ? ` \u00b7 REDO: ${String(d.redo).replace(/^Redo:\s*/i, "")}` : "";
-  const html = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo)}` : "";
+  const html = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo).replace(/(\s\u00b7\s)(#\w+)$/, '$1<span class="jtag">$2</span>')}` : "";
   if (html === hdrHtml) return; hdrHtml = html;   // an unchanged header is not rebuilt (the press path touches the DOM as little as it can)
   h.innerHTML = html;
   h.title = (d.source ? d.source + " \u00b7 " : "") + "the VSL being recorded";
@@ -850,7 +852,7 @@ function showScript(d) {
 // it also sends the outbox. A press picks the next script from the LOCAL order, draws it in the same task and posts one message to the worker
 // ({cid, id}: the server de-duplicates by cid). Ra owns content and order (REDO last, otherwise newest posted first); this laptop owns the cursor.
 // The script on screen is PINNED: a delta never swaps it (a newer text only shows "newer script ready"); Next reads the order's head at the moment of the press.
-// Header: "N done · M left (+K new)" against a base locked when the session opens (the first pull after 3 h away).
+// Header: "4 of 82" + To record / Recorded / Redo: his place among every script not yet sent (playlist-style position, as YouTube / Spotify show "3 / 81"); a new script just grows the total.
 const LQ = { rows: new Map(), order: [], rev: -1, cur: null, shownRow: null, shown: new Set(), hist: [], base: null, ready: false, newer: false, seenAt: 0 };
 let outbox = [], cidN = 0, qw = null;
 let LOCAL = !!(window.indexedDB && window.Worker);   // the local-first path owns the screen from the first tick: the file-reading pollers stay quiet (false again if the worker cannot start)
@@ -882,7 +884,9 @@ function drawLocal() {   // the queue strip, from memory
   const it = LQ.shownRow || LQ.rows.get(LQ.cur), live = LQ.rows.get(LQ.cur) || it, m = (it && it.meta) || {}, t = m.table, c = counts();
   queueN = LQ.rows.size; $("qnav").hidden = !LQ.rows.size && !it;
   $("qlabel").textContent = [m.label, it && it.state === "held" ? `HELD: ${m.held || "incomplete"}` : t ? `table ${t.probed}/${t.rows} rows on screen, ${t.actions} actions` : ""].filter(Boolean).join(" · ");
-  $("qpos").textContent = `${c.n} done · ${c.m} left${c.k ? ` (+${c.k} new)` : ""}${live && live.state === "recorded" ? " · ✓ recorded, waiting to send" : live && live.state === "redo" ? " · REDO" : ""}${LQ.newer ? " · newer script ready" : ""}${outbox.length ? ` · queued ${outbox.length}` : ""}`;
+  { const live2 = live || it, ids = LQ.order.filter(id => LQ.rows.has(id)), at = live2 ? ids.indexOf(live2.id) : -1;   // "4 of 82" = his place in every script not yet SENT (a recorded one stays until its VSL is sent)
+    const word = !live2 ? "" : live2.state === "recorded" ? "Recorded" : live2.state === "redo" ? "Redo" : live2.state === "held" ? "Held" : "To record";
+    $("qpos").innerHTML = `<span class="qn">${at >= 0 ? at + 1 : "\u2013"} of ${ids.length}</span>${word ? ` <span class="qw qw-${esc(word.toLowerCase().replace(" ", ""))}">${word}</span>` : ""}${LQ.newer ? " \u00b7 newer script ready" : ""}${outbox.length ? ` \u00b7 queued ${outbox.length}` : ""}`; }
 }
 function showLocal(row) {   // the cursor lands on a row: its drawn script goes on screen and stays there
   if (!row || !row.view) return false;
@@ -890,22 +894,18 @@ function showLocal(row) {   // the cursor lands on a row: its drawn script goes 
   LQ.cur = row.id; LQ.shownRow = row; LQ.newer = false; LQ.ready = true; LQ.shown.add(row.id);
   showScript(row.view); performance.mark("vz:script drawn"); drawLocal(); performance.mark("vz:strip drawn"); return true;
 }
-function nextHead() {   // the head of the order at THIS moment, skipping what is already on screen / passed; one he has already been to waits behind every new one
-  let first = null;
-  for (const id of LQ.order) {
-    const r = LQ.rows.get(id); if (!r || !r.view || r.state === "recorded" || id === LQ.cur) continue;
-    if (!LQ.shown.has(id)) return r;
-    first = first || r;
-  }
-  return first;
+function stepFrom(step) {   // the neighbour of the script on screen in the list's own (stable) order: nothing is skipped
+  const ids = LQ.order.filter(id => LQ.rows.has(id) && LQ.rows.get(id).view), at = ids.indexOf(LQ.cur);
+  const i = at < 0 ? (step < 0 ? ids.length - 1 : 0) : at + step;
+  return i >= 0 && i < ids.length ? LQ.rows.get(ids[i]) : null;
 }
+function nextHead() { return stepFrom(1); }   // a cold start (nothing on screen) lands on the first
 function queueGo(step) {
   performance.mark("vz:go " + (LQ.ready ? "local" : "remote") + (qw ? "" : " noworker"));
   if (!qw || !LQ.ready) return queueGoRemote(step);
   let hit = null;
-  if (step < 0) { while (LQ.hist.length && !hit) { const r = LQ.rows.get(LQ.hist.pop()); if (r && r.view && r.id !== LQ.cur) hit = r; } }
-  else hit = nextHead();
-  if (!hit) { $("qpos").textContent = step < 0 ? "nothing before this" : "none left"; return; }
+  hit = stepFrom(step);
+  if (!hit) { $("qpos").textContent = step < 0 ? "first script" : "last script"; return; }
   const t0 = performance.now();
   if (step > 0 && LQ.cur) LQ.hist.push(LQ.cur);
   const e = { cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN };

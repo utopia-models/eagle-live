@@ -26,19 +26,17 @@ def test_a_press_does_not_change_the_etag_and_since_sends_only_what_changed(vz):
     run(v, f)
 
 
-def test_posted_order_fail_to_tail_pass_leaves(vz):
+def test_order_is_stable_by_entry_recording_never_moves_a_row(vz):
     v, _ = vz
     async def f(c):
-        its = [{**items(n)[0], "meta": {"posted": f"2026-12-06T0{n}:00:00Z"}} for n in (1, 2, 3)]
-        head = await put(c, its)
-        assert [i["id"] for i in head["items"]] == ["job-3", "job-2", "job-1"]       # newest posted first
+        head = await put(c, [items(n)[0] for n in (1, 2, 3)])
+        assert [i["id"] for i in head["items"]] == ["job-1", "job-2", "job-3"]
         await c.post("/queue/mark", json={"id": "job-3", "state": "redo", "reason": "x"})
         await c.post("/queue/mark", json={"id": "job-2", "state": "recorded"})
         q = await (await c.get("/queue")).json()
-        assert [i["id"] for i in q["items"]] == ["job-1", "job-3", "job-2"]           # active, redo at the tail, passed last
-        late = [{**items(4)[0], "meta": {"posted": "2026-12-06T09:00:00Z"}}]
-        q = await put(c, late)
-        assert [i["id"] for i in q["items"]][:2] == ["job-4", "job-1"]                # a new hunt is the head, ahead of everything
+        assert [i["id"] for i in q["items"]] == ["job-1", "job-2", "job-3"]           # no re-sort
+        q = await put(c, [items(4)[0]])
+        assert [i["id"] for i in q["items"]] == ["job-1", "job-2", "job-3", "job-4"]  # a new script goes to the end
     run(v, f)
 
 
