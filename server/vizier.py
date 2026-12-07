@@ -3,8 +3,8 @@
 
 Vizier does no listening, no speech-to-text and no language-model work. It shows what is posted to it: the live
 call transcript (ME / THEM lines), short bullets to say next, a status line, and a teleprompter script. Whatever
-does the listening and the thinking (an agent, a LiveKit room, a script, a person with curl) posts to this API, and
-every window on /feed redraws. The full contract is docs/openapi.yaml; connectors/ has a LiveKit and an MCP client.
+does the listening and the thinking (an agent, a script, a person with curl) posts to this API, and
+every window on /feed redraws. The full contract is docs/openapi.yaml; connectors/ has an MCP client.
 
   HTTP  GET  /health                         server state (the desktop app polls it); "ui": {commit, hash} of app/ui
         GET  /ui/<file>  the app's page (app/ui/*), read from disk on every request: UI changes need no app rebuild
@@ -18,7 +18,7 @@ every window on /feed redraws. The full contract is docs/openapi.yaml; connector
         GET  /prompter/scripts · /prompter/context · /prompter/note    POST /prompter/note {"text"}
         POST /prompter/record {"take"} | {"stop": true}   copy a camera stream into a take file (ffmpeg, optional)
         GET  /buildlog    tail of a plain-text log      GET /openapi.yaml
-        GET  /settings · POST /settings {"voice"} | {"wake"}   the voice agent's settings (VIZIER_VOICE_URL)
+        GET  /settings                                       the read-only SETTINGS rows ({"call_live"})
         GET  /desks · POST /desks/open {"id"}   desks to open (VIZIER_DESKS_CMD, VIZIER_DESK_OPEN_CMD)
         GET  /agents      the team's liveness (VIZIER_AGENTS_DIR)
         GET  /speaker-script  his spoken beats, read-only, no highlight (VIZIER_SPEAKER_SCRIPT); both tabs mark edited lines
@@ -109,17 +109,6 @@ BUILD_LOG = Path(os.environ.get("VIZIER_BUILD_LOG", DATA / "build-log.md"))
 MAX_LINES = int(os.environ.get("VIZIER_MAX_LINES", "5000"))   # a call keeps at most this many lines in memory
 # The agent's own settings, desks and team (the deployment's issue 13798: "Scout == Vizier", every setting in Vizier). All optional:
 # unset = the panel says it is not configured, never a made-up value.
-VOICE_URL = os.environ.get("VIZIER_VOICE_URL", "").rstrip("/")      # the voice agent's control API (GET /health, GET
-                                                                     # /voices, POST /voice, POST /address)
-# The agent's mode switch (Live / Listen only / Idle), held by the voice gateway and read back, never kept here. The URL and the
-# bearer token stay on this server (the laptop never holds the token); the app reaches it through /talk/mode.
-SWITCH_URL = os.environ.get("VIZIER_SWITCH_URL", "").rstrip("/")     # the gateway's switch endpoint, e.g. http://100.x.y.z:8831
-SWITCH_TOKEN = os.environ.get("VIZIER_SWITCH_TOKEN", "")
-if not SWITCH_TOKEN and os.environ.get("VIZIER_SWITCH_TOKEN_FILE"):
-    try:
-        SWITCH_TOKEN = Path(os.environ["VIZIER_SWITCH_TOKEN_FILE"]).expanduser().read_text().strip()
-    except OSError:
-        SWITCH_TOKEN = ""
 DESKS_CMD = os.environ.get("VIZIER_DESKS_CMD", "")      # prints a JSON list [{"id", "name", "agent"?, "detail"?}]
 DESK_OPEN_CMD = os.environ.get("VIZIER_DESK_OPEN_CMD", "")   # opens one desk; "{id}" is replaced by the desk's id
 AGENTS_DIR = os.environ.get("VIZIER_AGENTS_DIR", "")    # one <agent>.json per agent (its liveness), read on each GET
@@ -814,261 +803,6 @@ async def cursor_events(req):
     return resp
 
 
-async def talk_log(req):
-    """POST {"src","ears","mouth"}: the app says who flipped Ears/Voice (hotkey, click, key, restore on start): an audit
-    line in DATA/talk-switch.log, so a switch that changed 'by itself' can be traced."""
-    b = await body(req)
-    with open(DATA / "talk-switch.log", "a") as f:
-        f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {b.get('src','?')} ears={b.get('ears')} mouth={b.get('mouth')}\n")
-    return web.json_response({"ok": True})
-
-
-SWITCH_FILE = DATA / "talk-switch.json"   # the Ears/Voice switches, kept across restarts (absent = both ON, the default)
-
-
-def switch_state() -> dict:
-    out = {"ears": True, "mouth": True}
-    try:
-        d = json.loads(SWITCH_FILE.read_text())
-        for k in out:
-            if isinstance(d.get(k), bool):
-                out[k] = d[k]
-    except (OSError, ValueError, AttributeError):
-        pass
-    return out
-
-
-async def talk_switch(req):
-    """GET: {"ears","mouth"} as last set (both true when never set). POST {"ears"?: bool, "mouth"?: bool}: set and keep them
-    in DATA/talk-switch.json, so a restart of the app or this server comes back with the same Voice/Ears state (the
-    deployment's issue 97: a redeploy turned Voice ON again while a take was being recorded)."""
-    if req.method == "POST":
-        b = await body(req)
-        st = switch_state()
-        for k in st:
-            if isinstance(b.get(k), bool):
-                st[k] = b[k]
-        SWITCH_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = SWITCH_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(st))
-        os.replace(tmp, SWITCH_FILE)
-        return web.json_response(st)
-    return web.json_response(switch_state())
-
-
-MODE_LABELS = {"conversation": "Live", "recording": "Listen only", "idle": "Idle"}
-MODE_ASKS = {**{k: k for k in MODE_LABELS}, "live": "conversation", "listen": "recording", "listen only": "recording"}
-
-
-async def _switch(method: str, payload: dict | None = None) -> tuple[int, dict]:
-    import aiohttp
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as c:
-            async with c.request(method, SWITCH_URL + "/switch", json=payload,
-                                 headers={"Authorization": "Bearer " + SWITCH_TOKEN}) as r:
-                try:
-                    return r.status, await r.json(content_type=None)
-                except ValueError:
-                    return r.status, {"error": (await r.text())[:200]}
-    except Exception as e:  # noqa: BLE001 - an unreachable gateway is a status, not a traceback
-        return 0, {"error": f"{type(e).__name__}: {e}"[:200]}
-
-
-def _mode_view(st: int, d: dict, error: str = "") -> dict:
-    """The gateway's own words, as the app reads them. Only what the gateway said: no mode it did not report."""
-    mode = d.get("mode") if st == 200 and d.get("mode") in MODE_LABELS else None
-    if error:
-        err = error
-    elif mode:
-        err = ""
-    elif st:
-        err = d.get("error") or f"HTTP {st}"
-    else:
-        err = d.get("error") or "unreachable"
-    out = {"configured": True, "ok": bool(mode) and not error, "mode": mode, "label": MODE_LABELS.get(mode, ""),
-           "ears": d.get("ears") if mode and isinstance(d.get("ears"), bool) else None,
-           "mouth": d.get("mouth") if mode and isinstance(d.get("mouth"), bool) else None,
-           "room": d.get("room") if mode else None, "state": d.get("state") if mode else None, "error": err}
-    return out
-
-
-async def talk_mode(req):
-    """The agent's mode, one control: GET reads the gateway's /switch; POST {"mode": "conversation"|"recording"|"idle"} (or
-    "live" / "listen only") asks it, then READS IT BACK. ok is true only when the read-back is the mode asked for; anything
-    else (a refusal, a wrong read-back, an unreachable gateway) is ok false with the error, and the app shows that error and
-    never a state it did not read (Tyler 2026-12-03)."""
-    if not SWITCH_URL or not SWITCH_TOKEN:
-        if req.method == "POST":
-            await body(req)
-        return web.json_response({"configured": False, "ok": False, "mode": None, "error":
-                                  "VIZIER_SWITCH_URL and VIZIER_SWITCH_TOKEN (or _FILE) are not set"})
-    if req.method == "POST":
-        b = await body(req)
-        ask = MODE_ASKS.get(str(b.get("mode", "")).strip().lower())
-        if not ask:
-            return web.json_response({**_mode_view(0, {}, "mode must be conversation, recording or idle"), "ok": False}, status=400)
-        st, d = await _switch("POST", {"mode": ask})
-        refused = "" if st == 200 else (d.get("error") or (f"HTTP {st}" if st else "unreachable"))
-        st2, d2 = await _switch("GET")                       # the read-back: the answer to the POST is not trusted
-        err = refused or ("" if st2 == 200 and d2.get("mode") == ask else
-                          f"asked {MODE_LABELS[ask]}, the gateway reports {MODE_LABELS.get(d2.get('mode'), 'nothing')}")
-        v = _mode_view(st2, d2, err)
-        log_event({"t": time.time(), "ev": "talk_mode", "ask": ask, "ok": v["ok"], "mode": v["mode"], "error": err,
-                   "src": str(b.get("src", ""))[:40]})
-        return web.json_response(v, status=200 if v["ok"] else 502)
-    st, d = await _switch("GET")
-    return web.json_response(_mode_view(st, d))
-
-
-async def talk_loopback(req):
-    """POST: the app's loopback check (vizierTalk.loopback()): per audio output, whether this machine's
-    mic hears it and how far echo cancellation brings it down. Kept in DATA/talk-loopback.json; GET returns the last."""
-    f = DATA / "talk-loopback.json"
-    if req.method == "POST":
-        b = await body(req)
-        f.write_text(json.dumps(b, indent=1))
-        return web.json_response({"ok": True})
-    try:
-        return web.json_response(json.loads(f.read_text()))
-    except (OSError, ValueError):
-        return web.json_response({"error": "no loopback report yet: run vizierTalk.loopback() in the app"}, status=404)
-
-
-LOOPBACK_RUN = {"n": 0}   # bumped by POST /talk/loopback/run; the app polls it and runs the loopback check when it changes
-
-
-async def talk_loopback_run(req):
-    """POST: ask the app to run vizierTalk.loopback() now (it polls GET; nothing to reload). GET: {"n": N}."""
-    if req.method == "POST":
-        LOOPBACK_RUN["n"] += 1
-    return web.json_response(dict(LOOPBACK_RUN))
-
-
-# ---------- device self-check (the deployment's issue 14085) ----------
-# The app checks the laptop's devices (talk.js selfCheck: playback, mic, heard) on joining the room, on every device
-# change (a Bluetooth mic pairing adds a "Hands-Free" output that the OS can make the default) and on every entry to
-# the agent's conversation mode, fixes what it can, and POSTs {"trigger", "rows": [{"check", "pass", "fixed"?, "how",
-# ...}]}. This server adds the floor row (VIZIER_FLOOR, the shared floor record both voice rooms read; unset = no floor
-# row), appends every row to DATA/talk-selfcheck.jsonl, and when a row failed with no fix, speaks ONE line through the
-# voice agent (VIZIER_VOICE_URL POST /say), never the same line twice within SELFCHECK_SAY_GAP_S. GET returns the last run.
-FLOOR = os.environ.get("VIZIER_FLOOR", "")
-FLOOR_OTHER = os.environ.get("VIZIER_FLOOR_OTHER", "")       # the other room's name in the floor record's last_said
-SELFCHECK_SAY_GAP_S = float(os.environ.get("VIZIER_SELFCHECK_SAY_GAP_S", "600"))
-SELFCHECK = {"last": None, "said": {}, "run": 0}
-
-
-def floor_row(now: float | None = None) -> dict | None:
-    """The floor check: the shared floor record parses, and the other room's last_said is empty or carries a time
-    (the echo filter's input). None when VIZIER_FLOOR is unset."""
-    if not FLOOR:
-        return None
-    now = time.time() if now is None else now
-    try:
-        rec = json.loads(Path(FLOOR).read_text())
-    except (OSError, ValueError) as e:
-        return {"check": "floor", "pass": False, "fixed": False, "code": "floor_unreadable",
-                "how": f"floor record unreadable: {type(e).__name__}"}
-    other = ((rec.get("last_said") or {}).get(FLOOR_OTHER) or {}) if FLOOR_OTHER else {}
-    t = other.get("t")
-    row = {"check": "floor", "holder": rec.get("holder"), "how": "read"}
-    if other and not isinstance(t, (int, float)):
-        return {**row, "pass": False, "fixed": False, "code": "floor_no_time",
-                "how": f"last_said[{FLOOR_OTHER}] has no time"}
-    if isinstance(t, (int, float)):
-        row["other_said_age_s"] = round(now - t, 1)
-    return {**row, "pass": True}
-
-
-# What the agent says for an unfixed failure: a fixed table keyed by the row's `code` (the endpoint is open like
-# /talk/log, so no client text is ever spoken).
-SELFCHECK_SAY = {
-    "no_speaker_output": "no laptop speaker output exists, only a headset",
-    "sink_failed": "I could not move my voice to the laptop speakers",
-    "not_heard": "the mic did not hear my voice from the speakers; check the laptop volume",
-    "no_dji": "the DJI mic is not connected",
-    "dji_switch_failed": "I could not switch to the DJI mic",
-    "mic_silent": "the mic is silent",
-    "floor_unreadable": "the floor record is unreadable",
-    "floor_no_time": "the floor record is missing the other room's last line",
-}
-SELFCHECK_CHECKS = {"playback", "heard", "mic", "floor"}
-
-
-def selfcheck_line(rows: list) -> str:
-    """One sentence for every failure that has no fix ('' = nothing to say)."""
-    bad = [SELFCHECK_SAY.get(str(r.get("code")), f"the {r['check']} check failed") for r in rows
-           if r.get("pass") is False and not r.get("fixed") and r.get("check") in SELFCHECK_CHECKS]
-    return ("Self-check: " + "; ".join(dict.fromkeys(bad)) + ".") if bad else ""
-
-
-async def talk_selfcheck(req):
-    """POST {"trigger", "rows": [...]} from the app; GET: the last run."""
-    if req.method == "GET":
-        return web.json_response(SELFCHECK["last"] or {"error": "no self-check yet"}, status=200 if SELFCHECK["last"] else 404)
-    b = await body(req)
-    rows = [r for r in (b.get("rows") or []) if isinstance(r, dict) and r.get("check") in SELFCHECK_CHECKS][:16]
-    fr = floor_row()
-    if fr:
-        rows.append(fr)
-    now = time.time()
-    run = {"t": now, "trigger": str(b.get("trigger") or "?"), "rows": rows}
-    with open(DATA / "talk-selfcheck.jsonl", "a") as f:
-        for r in rows:
-            f.write(json.dumps({"t": now, "trigger": run["trigger"], **r}) + "\n")
-    line = selfcheck_line(rows)
-    run["said"] = None
-    if line and VOICE_URL and now - SELFCHECK["said"].get(line, 0) >= SELFCHECK_SAY_GAP_S:
-        SELFCHECK["said"][line] = now
-        st, out = await _voice("POST", "/say", {"say": line})
-        run["said"] = {"text": line, "status": st, "spoken": out.get("spoken", st == 200)}
-    SELFCHECK["last"] = run
-    return web.json_response({"ok": True, "rows": len(rows), "said": run["said"]})
-
-
-async def talk_selfcheck_run(req):
-    """POST: ask the app to run its self-check now (it polls GET {"n"}, like /talk/loopback/run)."""
-    if req.method == "POST":
-        SELFCHECK["run"] += 1
-    return web.json_response({"n": SELFCHECK["run"]})
-
-
-TALK = {"seq": 0, "lines": [], "partial": None}   # the live conversation with the agent, newest last (TALK mode in the app)
-TALK_KEEP = 300
-
-
-async def talk_transcript(req):
-    """POST {"rows":[{"ch":"me"|"agent","text","final":bool}]}: a forwarder next to the speech gateway sends what was heard
-    (ch me) and what the agent said (ch agent). A final row is appended with a seq; a non-final row replaces the one live
-    partial and is cleared by the next final from the same side. GET ?since=<seq> returns {seq, lines:[newer than since],
-    partial:{ch,text}|null}; the app polls it. Nothing is stored beyond the last TALK_KEEP lines, in memory."""
-    if req.method == "POST":
-        b = await body(req)
-        for r in b.get("rows") or []:
-            if not isinstance(r, dict):
-                continue
-            ch = "me" if r.get("ch") == "me" else "agent"
-            text = str(r.get("text") or "").strip()[:2000]
-            if not text:
-                continue
-            if r.get("final"):
-                TALK["seq"] += 1
-                TALK["lines"].append({"seq": TALK["seq"], "ch": ch, "text": text, "t": time.time()})
-                del TALK["lines"][:-TALK_KEEP]
-                if TALK["partial"] and TALK["partial"]["ch"] == ch:
-                    TALK["partial"] = None
-            else:
-                TALK["partial"] = {"ch": ch, "text": text, "t": time.time()}
-        return web.json_response({"ok": True, "seq": TALK["seq"]})
-    try:
-        since = int(req.query.get("since", "0"))
-    except ValueError:
-        since = 0
-    p = TALK["partial"]
-    if p and time.time() - p["t"] > 30:   # a partial whose final never came is not live any more
-        p = TALK["partial"] = None
-    return web.json_response({"seq": TALK["seq"], "lines": [x for x in TALK["lines"] if x["seq"] > since], "partial": p})
-
-
 GOTO = {"part": 0, "line": 0, "seq": 0}   # a jump request for the app (POST /prompter/goto), polled by the app
 
 
@@ -1235,54 +969,13 @@ async def handoff(req):
 
 
 # ---------- the agent's settings, desks and team (the deployment's issue 13798) ----------
-# The app's SETTINGS panel reads GET /settings and changes a value with POST /settings {"voice": "next"|"prev"|<name>}
-# or {"wake": {"on"?: bool, "call_n"?: int}}; this server forwards to the voice agent (VIZIER_VOICE_URL). Ears and Voice
-# are the app's own LiveKit attributes (talk.js), so the panel flips them there, not here. DESKS lists VIZIER_DESKS_CMD's
+# The app's SETTINGS panel reads GET /settings. DESKS lists VIZIER_DESKS_CMD's
 # output and POST /desks/open {"id"} runs VIZIER_DESK_OPEN_CMD for a listed id only. AGENTS summarizes every JSON
 # file in VIZIER_AGENTS_DIR: {agent, health, at, reasons, doing} from its `liveness` block (or the top level).
 
-async def _voice(method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
-    import aiohttp
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as c:
-            async with c.request(method, VOICE_URL + path, json=payload) as r:
-                try:
-                    return r.status, await r.json(content_type=None)
-                except ValueError:
-                    return r.status, {"error": (await r.text())[:200]}
-    except Exception as e:  # noqa: BLE001 - an unreachable agent is a status, not a traceback
-        return 0, {"error": f"{type(e).__name__}: {e}"[:200]}
-
-
 async def settings(req):
-    if not VOICE_URL:
-        if req.method == "POST":
-            await body(req)
-        return web.json_response({"configured": False, "error": "VIZIER_VOICE_URL is not set"})
-    if req.method == "POST":
-        b = await body(req)
-        if "voice" in b:
-            v = str(b["voice"])
-            st, out = await _voice("POST", "/voice", {"step": v} if v in ("next", "prev") else {"name": v})
-        elif isinstance(b.get("wake"), dict):
-            w = {k: b["wake"][k] for k in ("on", "call_n") if k in b["wake"]}
-            st, out = await _voice("POST", "/address", w)
-        else:
-            raise web.HTTPBadRequest(text=json.dumps({"error": "body: {voice} or {wake}"}), content_type="application/json")
-        log_event({"t": time.time(), "ev": "setting", "body": b, "status": st})
-        return web.json_response({"ok": 200 <= st < 300, "status": st, **out}, status=200 if 200 <= st < 300 else 502)
-    (hs, h), (vs, v) = await asyncio.gather(_voice("GET", "/health"), _voice("GET", "/voices"))
-    if hs != 200:
-        return web.json_response({"configured": True, "reachable": False, "error": h.get("error") or f"HTTP {hs}"})
-    voices = [{k: x.get(k) for k in ("name", "accent", "provider")} for x in (v.get("voices") or [])] if vs == 200 else []
-    return web.json_response({
-        "configured": True, "reachable": True, "room": h.get("room"),
-        "ears": h.get("ears"), "mouth": h.get("mouth"),
-        "voice": v.get("voice") if vs == 200 else None, "voices": voices,
-        "wake": h.get("address_rules"), "call_live": (h.get("address") or {}).get("call_live"),
-        "say": (h.get("address") or {}).get("say"),
-        "clients": [{"identity": c.get("identity"), "ears": c.get("ears"), "mouth": c.get("mouth")}
-                    for c in (h.get("clients") or []) if isinstance(c, dict)]})
+    """GET: the read-only rows of the SETTINGS panel. call_live is the call state this server already holds."""
+    return web.json_response({"call_live": bool(CALLS["active"])})
 
 
 async def _run_json(cmd: str, timeout: float = 10) -> object:
@@ -2528,21 +2221,6 @@ def make_app() -> web.Application:
     r.add_get("/prompter/position", prompter_position)
     r.add_post("/prompter/position", prompter_position)
     r.add_get("/prompter/goto", prompter_goto)
-    r.add_post("/talk/log", talk_log)
-    r.add_get("/talk/switch", talk_switch)
-    r.add_post("/talk/switch", talk_switch)
-    r.add_get("/talk/mode", talk_mode)
-    r.add_post("/talk/mode", talk_mode)
-    r.add_get("/talk/loopback", talk_loopback)
-    r.add_post("/talk/loopback", talk_loopback)
-    r.add_get("/talk/loopback/run", talk_loopback_run)
-    r.add_post("/talk/loopback/run", talk_loopback_run)
-    r.add_get("/talk/selfcheck", talk_selfcheck)
-    r.add_post("/talk/selfcheck", talk_selfcheck)
-    r.add_get("/talk/selfcheck/run", talk_selfcheck_run)
-    r.add_post("/talk/selfcheck/run", talk_selfcheck_run)
-    r.add_get("/talk/transcript", talk_transcript)
-    r.add_post("/talk/transcript", talk_transcript)
     r.add_get("/qc", qc)
     r.add_get("/calls/state", calls_state)
     r.add_post("/calls/transcript", calls_transcript)
@@ -2555,7 +2233,6 @@ def make_app() -> web.Application:
     r.add_get("/feed", feed)
     r.add_get("/buildlog", buildlog)
     r.add_get("/settings", settings)
-    r.add_post("/settings", settings)
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)
     r.add_get("/agents", agents)

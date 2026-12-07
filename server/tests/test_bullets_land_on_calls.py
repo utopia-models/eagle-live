@@ -1,6 +1,6 @@
 """UTO-8666 (the user 2026-12-06): Vizier has three tabs, VSLs / Calls / SETTINGS. POST /bullets (MCP post_bullets) and
 POST /lines (MCP post_line) land in the Calls tab's store (GET /calls/state), the Clear button's POST /calls/clear works
-without the write secret, the dead #m-call view is gone and the Ears / Voice / MIC pill is not drawn."""
+without the write secret, the dead #m-call view is gone and ."""
 import asyncio, importlib, os, re, sys
 from pathlib import Path
 
@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "server"))
 SECRET = "s3cret-for-tests"
 H = {"X-Vizier-Write": SECRET}
 HTML = (ROOT / "app" / "ui" / "app.html").read_text()
-TALK = (ROOT / "app" / "ui" / "talk.js").read_text()
 
 
 @pytest.fixture
@@ -94,10 +93,6 @@ def test_queue_bar_and_take_header_only_on_vsls():
 def test_dead_call_view_is_gone():
     assert 'id="m-call"' not in HTML and 'id="sugs"' not in HTML and 'id="tab-call"' not in HTML and '"call", "calls"' not in HTML
 
-
-def test_no_ears_voice_mic_pill():
-    assert "vizier-talk" not in TALK and "MIC OFF" not in TALK and "data-onair" not in TALK and "function pill" not in TALK
-    assert "export async function toggle" in TALK and "window.vizierTalk = {" in TALK   # the audio link and its hotkeys stay
 
 
 def test_capture_exclusion_untouched():

@@ -1,4 +1,4 @@
-"""the reader 2026-11-22 7:34 AM: "It shouldn't be listening to me and doing the arrows for me. I will talk and I will press Down."
+"""the reader 2026-11-22 7:34 AM: "It shouldn't be listening to me and doing the arrows for me. I will speak and I will press Down."
 The prompter position (GET /state current_line_index) moves ONLY on the reader's own key reports (POST /prompter/position, which
 the app sends from its Up / Down / Left / Right / Home / wheel handlers). Speech events, me and them, whose text equals the
 current and the later script lines never move it, over every transcript path the server has."""
@@ -50,9 +50,6 @@ def test_speech_events_never_move_the_prompter(vz):
                 await c.post("/lines", json={"ch": ch, "text": text, "final": False})   # an interim
                 await c.post("/lines", json={"ch": ch, "text": text, "final": True})
         await c.post("/lines", json={"lines": [{"ch": "me", "text": t, "final": True} for t in LINES]})
-        for ch in ("me", "agent"):
-            await c.post("/talk/transcript", json={"rows": [{"ch": ch, "text": t, "final": True} for t in LINES]})
-        await c.post("/talk/log", json={"rows": [{"ch": "me", "text": t} for t in LINES]})
         after = await (await c.get("/state")).json()
         return before, after
     before, after = run(vz, f)

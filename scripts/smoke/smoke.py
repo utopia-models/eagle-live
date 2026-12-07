@@ -2,7 +2,7 @@
 """smoke.py: drive a BUILT vizier.exe on a real Windows box, the way its user does, before it is staged.
 
     python3 scripts/smoke/smoke.py --exe <vizier.exe> --host <ssh host of the Windows box> [--out DIR]
-        [--script FILE] [--talk-url ws://127.0.0.1:17880 --livekit-key K --livekit-secret S]
+        [--script FILE]
 
 What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0 only when every step passes):
   1. Starts a Vizier server here (server/vizier.py, a temp VIZIER_DATA) holding a real script (--script), 25 desks and
@@ -13,7 +13,7 @@ What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0
      user's own Vizier keeps running and keeps its keys), and `smoke_key` presses Alt+V / Alt+R through
      the same code the shortcuts run (main.rs hotkey()).
   3. Over the DevTools protocol, with real key and mouse-wheel input (Input.dispatchKeyEvent / dispatchMouseEvent):
-     the page links to the server (and to LiveKit when --talk-url is given); the default view is VSLs; Tab visits
+     the page links to the server; the default view is VSLs; Tab visits
      CALLS, SETTINGS and VSLs in that order and comes back to CALLS; VSLs shows
      his spoken lines read-only (no highlight, no scroll by itself); it shows no 'changed HH:MM' marks; every tab scrolls to its bottom by wheel (and
      the lists by arrow keys, the selected row always fully on screen); every SETTINGS row that can change
@@ -21,7 +21,7 @@ What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0
   4. Stops the smoke instance and its task, whatever happened.
 Needs: ssh to the box (Windows OpenSSH, PowerShell), python3 with aiohttp here (server/requirements.txt).
 """
-import argparse, asyncio, base64, hashlib, hmac, json, os, re, shlex, socket, subprocess, sys, tempfile, time
+import argparse, asyncio, base64, json, os, re, shlex, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import aiohttp
@@ -29,7 +29,6 @@ import aiohttp
 REPO = Path(__file__).resolve().parents[2]
 RESULTS = []
 FIX = {}   # the smoke server's fixture env (file paths the steps edit)
-AUDIO_SECS, ROOM, AUDIO_ONLY = 5, "vizier-smoke", False
 
 
 def free_port():
@@ -50,16 +49,6 @@ def ssh(host, cmd, timeout=60):
 def ps(host, script, timeout=60):
     enc = base64.b64encode(script.encode("utf-16-le")).decode()
     return ssh(host, f"powershell -NoProfile -NonInteractive -EncodedCommand {enc}", timeout)
-
-
-def jwt(key, secret, room, ident, ttl=1800):   # a LiveKit join token (HS256), stdlib only
-    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-    now = int(time.time())
-    body = {"iss": key, "sub": ident, "nbf": now - 10, "exp": now + ttl, "name": ident,
-            "video": {"roomJoin": True, "room": room, "canPublish": True, "canSubscribe": True, "canPublishData": True,
-                      "canUpdateOwnMetadata": True}}
-    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()) + "." + b64(json.dumps(body).encode())
-    return head + "." + b64(hmac.new(secret.encode(), head.encode(), hashlib.sha256).digest())
 
 
 def fixture(d: Path, script: Path):
@@ -139,36 +128,6 @@ async def until(fn, secs=10, step=0.2):
     return v
 
 
-# The laptop mic as the room gets it: the Ears track itself (after the WebRTC processing the app asks for) and, beside it,
-# the same mic with every processing step off. 20 ms frames -> RMS dBFS (p10 = the floor between words, where a buzz
-# lives), and the share of energy under 300 Hz (mains hum and fan buzz) from an FFT.
-AUDIO_JS = """(async (secs) => {
-  const st = window.vizierTalk.state, pub = st.mic, track = pub && pub.track && pub.track.mediaStreamTrack;
-  const raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const ac = new AudioContext(); await ac.resume();
-  const meter = (stream) => { const a = ac.createAnalyser(); a.fftSize = 2048; ac.createMediaStreamSource(stream).connect(a);
-    return { a, frames: [], low: 0, all: 0, peakHz: {} }; };
-  const m = { ears: track ? meter(new MediaStream([track])) : null, raw: meter(raw) };
-  const t = new Float32Array(2048), f = new Float32Array(1024), binHz = ac.sampleRate / 2048, end = performance.now() + secs * 1000;
-  while (performance.now() < end) {
-    for (const k in m) { const x = m[k]; if (!x) continue;
-      x.a.getFloatTimeDomainData(t); let e = 0; for (const v of t) e += v * v; x.frames.push(Math.sqrt(e / t.length));
-      x.a.getFloatFrequencyData(f); let best = 0;
-      for (let i = 1; i < f.length; i++) { const p = Math.pow(10, f[i] / 10); x.all += p; if (i * binHz < 300) x.low += p; if (f[i] > f[best]) best = i; }
-      const hz = Math.round(best * binHz / 10) * 10; x.peakHz[hz] = (x.peakHz[hz] || 0) + 1; }
-    await new Promise(r => setTimeout(r, 20));
-  }
-  raw.getTracks().forEach(x => x.stop()); await ac.close();
-  const db = v => Math.round(20 * Math.log10(Math.max(v, 1e-9)) * 10) / 10;
-  const out = { sampleRate: ac.sampleRate, settings: track ? track.getSettings() : null };
-  for (const k in m) { const x = m[k]; if (!x) { out[k] = null; continue; }
-    const s = x.frames.slice().sort((p, q) => p - q), rms = Math.sqrt(x.frames.reduce((p, v) => p + v * v, 0) / x.frames.length);
-    out[k] = { rms_db: db(rms), floor_p10_db: db(s[Math.floor(s.length * .1)]), p50_db: db(s[Math.floor(s.length * .5)]),
-      under300Hz_pct: Math.round(100 * x.low / Math.max(x.all, 1e-30)),
-      peakHz: Object.entries(x.peakHz).sort((p, q) => q[1] - p[1]).slice(0, 3).map(e => +e[0]) }; }
-  return out;
-})"""
-
 MODE = "document.body.dataset.mode + '/' + (window.vizierPanels ? '' : '') + (document.querySelector('header .tab.on')||{}).id"
 
 
@@ -195,32 +154,16 @@ async def sel_visible(c, pid):
                       "const bottom=Math.min(a.bottom,...lg.map(x=>x.top));return {i:+r.dataset.i,top:b.top,bottom:b.bottom,ptop:a.top,pbottom:bottom,in:b.top>=a.top-1&&b.bottom<=bottom+1}})()")
 
 
-async def drive(c: CDP, out: Path, talk: bool, state: Path):
+async def drive(c: CDP, out: Path, state: Path):
     await c.call("Page.enable"); await c.call("Runtime.enable"); await c.call("Log.enable")
-    ok("the page loaded", await until(lambda: c.js("!!window.vizierPanels && !!window.vizierTalk"), 20))
+    ok("the page loaded", await until(lambda: c.js("!!window.vizierPanels"), 20))
     ok("the page linked to the server (feed)", await until(lambda: c.js("document.getElementById('dot').classList.contains('on')"), 15))
     got = await until(lambda: c.js("document.querySelectorAll('#p-tscript .row').length > 0"), 15)
     why = "" if got else await c.js("fetch(SERVER + '/speaker-script').then(r => r.status + ' ' + r.headers.get('access-control-allow-origin')).catch(e => 'fetch error: ' + e)")
     ok("the script reached the page", got, f"{await c.js('document.querySelectorAll(\"#p-tscript .row\").length')} lines; mode {await c.js('mode')}; origin {await c.js('location.origin')} {why}")
     ok("the default view is Speaker Script", await c.js("document.body.dataset.mode") == "tscript" and await c.js("document.getElementById('tab-tscript').classList.contains('on')"),
        await c.js("document.body.dataset.mode"))
-    if talk:
-        ok("the talk link joined LiveKit", await until(lambda: c.js("!!window.vizierTalk.state.room"), 20),
-           str(await c.js("window.vizierTalk.state.status")))
     await c.shot(out, "start")
-    if talk and AUDIO_SECS:
-        await until(lambda: c.js("!!window.vizierTalk.state.mic"), 8)
-        print("AUDIO-DEVICES " + json.dumps(await c.js("(async()=>{const st=vizierTalk.state;const d=await navigator.mediaDevices.enumerateDevices();"
-              "return {status:st.status,room:st.room&&st.room.name,me:st.room&&st.room.localParticipant.identity,mic:!!st.mic,"
-              "devices:d.map(x=>x.kind+':'+x.label)}})()")), flush=True)
-        print(f"AUDIO-HOLD {AUDIO_SECS}s: Ears and Voice on, in room {ROOM}", flush=True)
-        r = await c.js(f"{AUDIO_JS}({AUDIO_SECS})")
-        print("AUDIO " + json.dumps(r), flush=True)
-        ok("audio: the Ears track is the processed mic (echo cancellation, noise suppression, auto gain on)",
-           r.get("ears") and all((r.get("settings") or {}).get(k) is not False for k in ("echoCancellation", "noiseSuppression", "autoGainControl")),
-           f"ears {r.get('ears')} raw {r.get('raw')} settings {r.get('settings')}")
-        if AUDIO_ONLY:
-            return
 
     # ---- Tab: CALLS -> SETTINGS -> VSLs -> CALLS (the tabs are exactly VSLs, Calls, SETTINGS: UTO-8666)
     await c.js("window.vizierPanels.goTab('calls')"); await asyncio.sleep(0.25)
@@ -289,23 +232,14 @@ async def drive(c: CDP, out: Path, talk: bool, state: Path):
     rows = await c.js("window.vizierPanels.settingRows().map(r=>({k:r.k,ro:!!r.ro}))")
     for i, r in enumerate(rows):
         if r["ro"]: continue
-        if r["k"] in ("ears", "mouth") and not talk:
-            ok(f"SETTINGS {r['k']}: changes (needs the talk link; run with --talk-url)", True, "skipped: no talk link"); continue
-        if r["k"] == "voice" and not await c.js("((window.vizierPanels.panel.settings.data||{}).voices||[]).length"):
-            ok("SETTINGS voice: changes", True, "skipped: no voice agent on the smoke server"); continue
-        if r["k"].startswith("wake") and not await c.js("!!(window.vizierPanels.panel.settings.data||{}).wake"):
-            ok(f"SETTINGS {r['k']}: changes", True, "skipped: no voice agent on the smoke server"); continue
         await c.js(f"window.vizierPanels.panel.settings.sel = {i}; drawSettings()")
         before = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
         await c.key("ArrowRight"); await asyncio.sleep(0.5)
         after = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
         await c.shot(out, f"settings-{r['k']}")
-        await c.key("ArrowLeft" if r["k"] in ("voice", "wake_call") else "ArrowRight"); await asyncio.sleep(0.5)
+        await c.key("ArrowRight"); await asyncio.sleep(0.5)
         back = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
         ok(f"SETTINGS {r['k']}: changes and changes back", before != after and back == before, f"{before!r} -> {after!r} -> {back!r}")
-
-    # No Alt+E / Alt+M step: the Ears / Voice / MIC pill is gone (the user 2026-12-06); the Windows tray Eagle mode icon is the
-    # mode switch, and the keys only ask the gateway for a mode, which this harness has no gateway to answer.
 
     # ---- Alt+V: hide, then back
     m1 = await c.js("window.__TAURI__.core.invoke('smoke_key', {key: 'alt+v'})"); await asyncio.sleep(0.6)
@@ -331,13 +265,10 @@ async def run(a):
     tun = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", "-o", "ExitOnForwardFailure=yes", "-N",
                             "-R", f"127.0.0.1:{a.remote_port}:127.0.0.1:{sport}", "-L", f"127.0.0.1:{cport}:127.0.0.1:{cport}", a.host])
     d = r"C:\Users\Public\vizier\smoke"
-    talk = bool(a.talk_url and a.livekit_key and a.livekit_secret)
     # "ui": "bundled": the loader (app/ui/index.html) opens the exe's own app.html, never the page the live server serves
     cfg = {"server": f"http://127.0.0.1:{a.remote_port}", "ui": "bundled", "hideLabels": ["scout"]}
-    if talk:
-        cfg.update(talkUrl=a.talk_url, talkToken=jwt(a.livekit_key, a.livekit_secret, a.room, "vizier-smoke"))
     try:
-        r = ps(a.host, f"New-Item -ItemType Directory -Force '{d}' | Out-Null; Remove-Item '{d}\\talk.log' -ErrorAction SilentlyContinue; Stop-ScheduledTask vizier-smoke -ErrorAction SilentlyContinue; "
+        r = ps(a.host, f"New-Item -ItemType Directory -Force '{d}' | Out-Null; Stop-ScheduledTask vizier-smoke -ErrorAction SilentlyContinue; "
                        f"Get-CimInstance Win32_Process -Filter \"name='vizier.exe'\" | Where-Object {{ $_.CommandLine -match '--smoke' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; 'ready'")
         if "ready" not in r.stdout: return ok("the Windows box is reachable", False, r.stderr.strip()[:200])
         (tmp / "smoke.json").write_text(json.dumps(cfg))
@@ -361,15 +292,12 @@ Register-ScheduledTask -TaskName vizier-smoke -Action $a -Settings $s -Principal
                 c = CDP(ws); pump = asyncio.ensure_future(c.pump())
                 await c.call("Runtime.evaluate", expression="window.__smokeErrors=[];addEventListener('error',e=>__smokeErrors.push(String(e.message)));addEventListener('unhandledrejection',e=>__smokeErrors.push(String(e.reason)))")
                 try:
-                    await drive(c, out, talk, state)
+                    await drive(c, out, state)
                 except Exception as e:  # noqa: BLE001
                     ok("the run finished", False, f"{type(e).__name__}: {e}")
                     try: await c.shot(out, "crash")
                     except Exception: pass  # noqa: BLE001,E701
                 for l in list(dict.fromkeys(c.log))[:15]: print("  page log:", l)
-                tl = ps(a.host, f"Get-Content '{d}\\talk.log' -Tail 30 -ErrorAction SilentlyContinue").stdout
-                ok("talk.log records the page's link (headless-readable)", "talk.js loaded" in tl and "feed linked" in tl
-                   and (not talk or f"joined room {a.room}" in tl), " | ".join(tl.strip().splitlines()[-4:])[:300])
                 pump.cancel()
     finally:
         ps(a.host, "Stop-ScheduledTask vizier-smoke -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \"name='vizier.exe'\" | "
@@ -385,14 +313,7 @@ def main():
     ap.add_argument("--script", default=str(Path(__file__).with_name("sample-script.md")))
     ap.add_argument("--user", default="", help="Windows user the app runs as (default: the vizier-app task's)")
     ap.add_argument("--cdp-port", type=int, default=9339); ap.add_argument("--remote-port", type=int, default=18799)
-    ap.add_argument("--talk-url", default=""); ap.add_argument("--room", default="vizier-smoke")
-    ap.add_argument("--livekit-key", default=os.environ.get("LIVEKIT_API_KEY", ""))
-    ap.add_argument("--livekit-secret", default=os.environ.get("LIVEKIT_API_SECRET", ""))
-    ap.add_argument("--audio-only", action="store_true", help="join, measure the mic, stop (an A/B of two builds)")
-    ap.add_argument("--audio-seconds", type=float, default=5, help="measure the laptop mic this long (needs the talk link); 0 = skip")
     a = ap.parse_args()
-    global AUDIO_SECS, ROOM, AUDIO_ONLY
-    AUDIO_SECS, ROOM, AUDIO_ONLY = a.audio_seconds, a.room, a.audio_only
     asyncio.run(run(a))
     bad = [r for r in RESULTS if not r[0]]
     print(f"\n{'PASS' if RESULTS and not bad else 'FAIL'}: {len(RESULTS) - len(bad)}/{len(RESULTS)} steps; screenshots in {a.out}")

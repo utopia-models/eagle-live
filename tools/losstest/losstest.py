@@ -132,7 +132,7 @@ PAGE_JS = r"""
       if (c !== last) { last = c; lt.dot.push({ t: performance.now(), c }); }
     }, 40);
   };
-  // not at DOMContentLoaded: the app's module script (talk.js) can hold that for tens of seconds on a bad link, long after the script text is on screen,
+  // not at DOMContentLoaded: the app's module scripts can hold that for tens of seconds on a bad link, long after the script text is on screen,
   // and a press in that window would go unobserved until it fired (a harness artifact that looked like a 4 s press)
   const iv = setInterval(() => { if (document.documentElement) { clearInterval(iv); start(); lt.started = true; } }, 2);
 })();

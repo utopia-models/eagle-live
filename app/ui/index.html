@@ -22,7 +22,7 @@
   const https = [cfg.server, saved].find(s => /^https:/.test(s || ""));   // an https server setting is the UI origin too
   const ui = (Q.get("ui") || cfg.ui || https || "https://ra.tail4016d7.ts.net:8448").replace(/\/+$/, "");
   if (ui === "bundled") { location.replace("app.html" + qs); return; }   // "ui": "bundled" (the smoke test): the exe's own copy, always
-  const log = m => { try { window.__TAURI__ && window.__TAURI__.core.invoke("talk_log", { line: new Date().toISOString() + " loader: " + m }); } catch {} };
+  const log = m => { try { console.log(new Date().toISOString() + " loader: " + m); } catch {} };
   const get = p => fetch(ui + p, { cache: "no-store", signal: AbortSignal.timeout(4000) });
   try {
     const h = await get("/health").then(r => r.json());
