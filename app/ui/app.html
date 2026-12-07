@@ -1022,6 +1022,18 @@ function applyDelta(d) {   // a pull from the worker: rows and order only. The c
   else drawLocal();
 }
 let spawnFails = 0;
+// Watchdog (2026-12-07: "the WebView went stale at 08:58 and kept showing the old list"): the worker pulls the queue every 1-6 s and
+// says "link" on each answer. No answer for 20 s = the worker is wedged or dead: a new one takes over from the page's own copy;
+// still none 60 s later = the page itself is stale: it reloads (the cache on screen comes back from IndexedDB, same script, same line).
+setInterval(() => {
+  if (!LOCAL || !qw) return;
+  const age = Date.now() - (link.ok || pageT0);
+  if (age > 80000 && Date.now() - lastReload > 60000) { try { sessionStorage.setItem("vz-reload", String(Date.now())); } catch {} console.log("[vizier] queue watchdog: no answer for " + Math.round(age / 1000) + " s, reloading"); location.reload(); }
+  else if (age > 20000 && Date.now() - lastRespawn > 20000) { lastRespawn = Date.now(); console.log("[vizier] queue watchdog: no answer for " + Math.round(age / 1000) + " s, new worker"); const old = qw; qw = null; try { old.terminate(); } catch {} startSync({ rows: [...LQ.rows.values()], q: LQ.rev >= 0 ? { rev: LQ.rev } : null }); }
+}, 5000);
+const pageT0 = Date.now(); let lastRespawn = 0, lastReload = (() => { try { return +sessionStorage.getItem("vz-reload") || 0; } catch { return 0; } })();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && qw) qw.postMessage({ t: "poke" }); });
+window.addEventListener("focus", () => { if (qw) qw.postMessage({ t: "poke" }); });
 function startSync(st) {   // after the page knows its server: the worker starts, the cache (if any) is on screen already
   let w;
   try { w = new Worker("qsync.js"); } catch { qw = null; LOCAL = false; return; }

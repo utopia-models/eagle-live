@@ -6,7 +6,7 @@
 //     (the recorder learns the line he is on; every move is sent, in flight up to 4 at a time).
 // Prior art: Replicache / Linear sync engine (client store + mutation queue + "since" pull), https://replicache.dev/ | copy.
 "use strict";
-let headSent = false, SERVER = "", rev = -1, etag = "", have = false, outbox = [], pulling = false, sending = false, fails = 0, goFails = 0, started = false;
+let pullAt = 0, headSent = false, SERVER = "", rev = -1, etag = "", have = false, outbox = [], pulling = false, sending = false, fails = 0, goFails = 0, started = false;
 let lastPos = "", lastPosAt = 0, posFlight = 0, posPending = null;
 const idbp = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 let dbp = null;
@@ -22,8 +22,10 @@ async function store(d) {   // rows + the order + rev in ONE transaction: the pa
   } catch (e) { /* storage is a cache: the page still has the delta */ }
 }
 const post = (path, body, ms) => fetch(SERVER + "/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(ms), cache: "no-store" });
+// a pull that never ends (IndexedDB or the body read wedged in a stale WebView) must not stop every later pull: after 30 s it is abandoned
+const hang = (p, ms) => Promise.race([p, new Promise(res => setTimeout(res, ms))]);
 async function pull() {
-  if (pulling) return; pulling = true;
+  if (pulling && Date.now() - pullAt < 30000) return; pulling = true; pullAt = Date.now();
   try {
     const first = !have && !headSent;   // nothing cached: the first 6 scripts come first (a small answer), the whole queue in the very next pull
     const r = await fetch(SERVER + "/queue?views=1" + (have && rev >= 0 ? "&since=" + rev : first ? "&limit=6" : ""), { headers: etag ? { "If-None-Match": etag } : {}, signal: AbortSignal.timeout(20000), cache: "no-store" });
@@ -32,8 +34,8 @@ async function pull() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const q = await r.json(); if (!q.items) return;
     const d = { rev: q.rev != null ? q.rev : q.seq, order: q.order || q.items.map(i => i.id), full: q.order ? !!q.full : true, items: q.items, current: q.current, pin: q.pin };
-    if (q.partial) { headSent = true; await store({ ...d, partial: true }); self.postMessage({ t: "delta", ...d, partial: true }); setTimeout(pull, 0); return; }
-    await store(d);
+    if (q.partial) { headSent = true; await hang(store({ ...d, partial: true }), 5000); self.postMessage({ t: "delta", ...d, partial: true }); setTimeout(pull, 0); return; }
+    await hang(store(d), 5000);
     rev = d.rev; have = true; etag = r.headers.get("ETag") || "";
     // the page applies a delta in its own tasks: 8 scripts per message, so a key press never waits behind 40 scripts being cloned in
     const CH = 8;
