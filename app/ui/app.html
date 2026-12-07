@@ -17,6 +17,18 @@
      vizier.json, see README) · http://127.0.0.1:8786. -->
 <style>
   :root { --type:18px; --bg:#000; --fg:#f4f4f4; --dim:#808a99; --hi:#ffd34d; --accent:#7cc4ff; --me:#9be59b; --line:#232833; --rec:#ff4d4d; }
+  /* bottom-mode bar: persistent pill bar at bottom with mode picker */
+  #modebar { position:fixed; bottom:0; left:0; right:0; height:32px; background:#0d0f12; border-top:1px solid var(--line); z-index:100; display:flex; align-items:center; justify-content:space-between; padding:0 14px; font:600 12px system-ui,sans-serif; color:#eef1f5; }
+  #modebar .mode-pill { display:flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; border:1px solid var(--dim); cursor:pointer; transition:background .2s; white-space:nowrap; }
+  #modebar .mode-pill.on { background:var(--hi); border-color:var(--hi); color:#000; }
+  #modebar .mode-pill:hover { background:var(--dim); }
+  #modebar .mode-pill.mode-calls.on { background:var(--accent); border-color:var(--accent); color:#000; }
+  #modebar .mode-pill.mode-call.on { background:var(--accent); border-color:var(--accent); color:#000; }
+  /* mode dropdown overlay */
+  #modeoverlay { position:fixed; bottom:32px; left:50%; transform:translateX(-50%); background:#151a21; border:1px solid var(--line); border-radius:8px; padding:8px 12px; z-index:200; min-width:200px; display:none; }
+  #modeoverlay.on { display:block; }
+  #modeoverlay .mode-option { padding:4px 8px; border-radius:4px; cursor:pointer; margin:2px 0; font:600 12px system-ui,sans-serif; color:#eef1f5; transition:background .2s; }
+  #modeoverlay .mode-option.on, #modeoverlay .mode-option:hover { background:var(--dim); }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -189,6 +201,16 @@
   <span id="hide" class="on" title="this window is excluded from every screen capture, stream and screen share (SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE); always on">hidden</span>
   <button id="gear" title="server URL. This window is excluded from every screen capture, stream and screen share (SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE), always">⚙</button>
 </header>
+<div id="modebar">
+  <div class="mode-pill mode-calls on" data-mode="calls">Calls</div>
+  <div class="mode-pill mode-set" data-mode="settings">Settings</div>
+  <div class="mode-pill mode-tscript on" data-mode="tscript">Speaker Script</div>
+</div>
+<div id="modeoverlay">
+  <div class="mode-option mode-option-calls on" data-target="calls">Calls</div>
+  <div class="mode-option mode-option-set" data-target="settings">Settings</div>
+  <div class="mode-option mode-option-tscript" data-target="tscript">Speaker Script</div>
+</div>
 <div id="clipbanner" hidden style="flex:0 0 auto;padding:6px 10px;background:#b3261e;color:#fff;font:700 14px system-ui"></div>   <!-- the clip player has no clip for the row (GET /player/banner): red, never a silent still screen -->
 <div id="jobhdr" title="the job, niche, one-shot system and take number (from the script's title line)"></div>
 <div id="cfg"><span>server</span><input id="srv" spellcheck="false"><button id="srv-save">save</button></div>
@@ -271,6 +293,13 @@ function refreshTabs() {
   for (const k of PANELS) $("tab-" + k).classList.toggle("on", mode === k);
   $("tab-rec").classList.toggle("on", mode === "rec" && rtab === "script");
   $("tab-ctx").classList.toggle("on", mode === "rec" && rtab === "context");
+  // update bottom mode bar pills
+  document.querySelectorAll("#modebar .mode-pill").forEach(p => {
+    p.classList.toggle("on", p.dataset.mode === mode);
+  });
+  document.querySelectorAll("#modeoverlay .mode-option").forEach(o => {
+    o.classList.toggle("on", o.dataset.target === mode);
+  });
 }
 const PANELS = ["settings", "tscript"];   // the deployment's issue 13798: Scout's panels beside CALLS (QC, APPROVAL removed 2026-11-22)
 const MODES = ["rec", "calls", ...PANELS, "qc", "approval"];   // qc/approval: stub sections, never reached by Tab
@@ -1230,6 +1259,13 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
   every(1000, pollHealth); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, inRec(coach)); every(2000, inRec(scripts)); every(5000, inRec(buildlog)); every(5000, inRec(context));
+})();
+
+// Bottom mode bar interaction
+(() => {
+  document.querySelectorAll("#modebar .mode-pill").forEach(p => {
+    p.onclick = () => { goTab(p.dataset.mode); };
+  });
 })();
 
 // Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
