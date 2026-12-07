@@ -5,7 +5,7 @@ info:
   license: { name: Apache-2.0, identifier: Apache-2.0 }
   description: |
     Vizier is a display. It does no listening, no speech-to-text and no language-model work: whatever does those
-    (an agent, a LiveKit room, a script) posts here, and every window connected to `GET /feed` (a WebSocket) redraws.
+    (an agent, a script) posts here, and every window connected to `GET /feed` (a WebSocket) redraws.
 
     **Auth.** When the server runs with `VIZIER_TOKEN` set, every POST needs `Authorization: Bearer <token>`.
     GETs are open; bind the server to loopback or put it behind your own proxy if the transcript is private.
@@ -316,7 +316,7 @@ components:
         text: { type: string }
         final: { type: boolean, default: true }
         t_audio_end: { type: number, description: epoch seconds the speech ended; the line then carries final_s }
-        source: { type: string, description: free-form, e.g. livekit:<participant> }
+        source: { type: string, description: free-form, e.g. mcp }
     Line:
       type: object
       properties:

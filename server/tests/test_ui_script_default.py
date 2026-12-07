@@ -1,5 +1,5 @@
 """Replay test (the user 2026-11-14): the Script / Context tabs, Tab to switch, arrows to step and the helper bar must not
-disappear again. TALK became the default mode and hid all of them; the default is the SCRIPT view now."""
+disappear again. the old default mode and hid all of them; the default is the SCRIPT view now."""
 import re
 from pathlib import Path
 
@@ -18,7 +18,7 @@ def test_script_and_context_tabs_exist():
 
 def test_helper_bar_lists_the_keys():
     bar = re.search(r'<div id="keylegend">(.*?)</div>', HTML, re.S).group(1)
-    for k in ("↑ ↓", "← →", "Tab", "Alt+E", "Alt+M"):
+    for k in ("↑ ↓", "← →", "Tab", "Alt+V"):
         assert k in bar, f"helper bar lost {k}"
 
 

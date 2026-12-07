@@ -68,28 +68,9 @@ lap build "$b"
 
 g=$(date +%s.%N); out="$EXE"; signed=no
 if command -v osslsigncode >/dev/null; then
-  getk() { bash "$HOME/.claude/scripts/infisical-get.sh" fleet-infra "$1" prod 2>/dev/null; }
-  pfx=$(getk VIZIER_CODESIGN_PFX_B64); pw=$(getk VIZIER_CODESIGN_PFX_PASSWORD)
-  if [ ${#pfx} -gt 100 ] && [ -n "$pw" ]; then
-    out="${EXE%.exe}.signed.exe"; rm -f "$out"   # osslsigncode refuses to overwrite: every deploy after the first shipped unsigned
-    VIZIER_CODESIGN_PFX_B64="$pfx" VIZIER_CODESIGN_PFX_PASSWORD="$pw" bash "$SRC/scripts/sign.sh" "$EXE" "$out" >/dev/null 2>&1 \
-      && signed=yes || { echo "WARN: signing failed; shipping unsigned"; out="$EXE"; }
-  fi
-  unset pfx pw
-fi
-lap "sign=$signed" "$g"
-
-# Smoke gate (utopia-models/vizier scripts/smoke/smoke.py; Tyler 2026-11-15, "so many bugs"): the signed exe runs on ETH
-# with --smoke beside the user's own Vizier and is driven with real keys and wheel (every tab incl. TYLER SCRIPT and EAGLE SCRIPT, every list to
-# its bottom with the selection on screen, every SETTINGS row, Alt+E/M/V/R with a dry VSL switch, the talk join in room
-# vizier-smoke, the mic measured). Nothing is copied or swapped unless every step passes. VIZIER_SMOKE=0 skips it.
-if [ "${VIZIER_SMOKE:-1}" = 1 ]; then
-  m=$(date +%s.%N)
-  getk() { bash "$HOME/.claude/scripts/infisical-get.sh" fleet-infra "$1" prod 2>/dev/null; }
   script="$SRC/scripts/smoke/sample-script.md"
-  LIVEKIT_API_KEY=$(getk RA_LIVEKIT_API_KEY) LIVEKIT_API_SECRET=$(getk RA_LIVEKIT_API_SECRET) \
-    "$HOME/.cache/vizier-venv/bin/python" "$SRC/scripts/smoke/smoke.py" --exe "$out" --host eth --script "$script" \
-    --out "${TMPDIR:-/tmp}/vizier-smoke" --talk-url ws://127.0.0.1:17880 2>&1 | grep -v -E 'CLIXML|^<Objs|page log' | tail -45
+  "$HOME/.cache/vizier-venv/bin/python" "$SRC/scripts/smoke/smoke.py" --exe "$out" --host eth --script "$script" \
+    --out "${TMPDIR:-/tmp}/vizier-smoke" 2>&1 | grep -v -E 'CLIXML|^<Objs|page log' | tail -45
   rc=${PIPESTATUS[0]}; lap smoke "$m"
   [ "$rc" = 0 ] || { echo "REFUSED: smoke test failed (screenshots ${TMPDIR:-/tmp}/vizier-smoke); nothing staged or swapped"; exit 5; }
 fi

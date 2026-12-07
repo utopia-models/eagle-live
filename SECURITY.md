@@ -15,12 +15,11 @@ Only the latest release receives fixes.
   the call ends or the server stops; the event log (`$VIZIER_LOG`) records timings and counts, not text. A script you
   post is written to `$VIZIER_DATA/posted-script.md`; take recordings go to `$VIZIER_TAKES`.
 - **No audio and no model keys.** The server never receives audio and never calls a language model, so it holds no
-  API keys. Whatever transcribes and thinks (your agent, a LiveKit transcriber) holds its own.
+  API keys. Whatever transcribes and thinks (your agent) holds its own.
 - **Network exposure**: the server binds `127.0.0.1` by default. Set `VIZIER_TOKEN` and every POST then needs
   `Authorization: Bearer <token>`; GETs (the transcript, the feed) stay open, so beyond localhost also put it behind
   something that authenticates (a VPN, a tailnet, an authenticating reverse proxy). CORS only admits the desktop
   app's origins plus any you add in `VIZIER_ALLOWED_ORIGINS`.
-- **LiveKit**: `publish.html` takes a join token, never an API secret; mint tokens on your own server.
 - **Signed releases**: `vizier.exe` is Authenticode-signed; verify it against [`signing/`](signing/) before running a
   binary from anywhere other than this repository's Releases page.
 

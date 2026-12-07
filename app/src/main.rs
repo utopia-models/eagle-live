@@ -135,7 +135,7 @@ fn place(w: &WebviewWindow) {
 /// `vizier.exe --smoke [--smoke-port=N] [--config=<file>]`: the app as the smoke test drives it (scripts/smoke/smoke.py).
 /// WebView2 opens a DevTools port (default 9339) so the harness drives the real page with real key and wheel events, in a
 /// profile of its own (%PUBLIC%\\vizier\\smoke\\webview), and no global shortcut is registered (the user's running Vizier
-/// holds them; the harness presses Alt+V / Alt+R / Alt+E / Alt+M through `smoke_key`, the same code the shortcuts run).
+/// holds them; the harness presses Alt+V / Alt+R through `smoke_key`, the same code the shortcuts run).
 fn smoke() -> bool {
     std::env::args().any(|a| a == "--smoke")
 }
@@ -162,7 +162,7 @@ fn main() {
     }
     let mut b = tauri::Builder::default();
     if !smoke() {
-        b = b.plugin(talk_shortcuts());
+        b = b.plugin(keyboard_shortcuts());
     }
     b.setup(|app| {
             let w = app.get_webview_window("main").expect("main window");
@@ -227,19 +227,15 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, talk_log])
+        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key])
         .run(tauri::generate_context!())
         .expect("error while running Vizier");
 }
 
-/// Alt+E toggles Ears and Alt+M toggles Voice in ui/talk.js, from any app (global shortcuts). Each press flips one
-/// switch; the page owns the state (with an agent mode switch configured it asks the gateway and reads it back, ui/talk.js). With neither a switch nor a talk room, a press does nothing.
 /// Alt+V (V for Vizier) pops the window up where it was, and the next Alt+V minimizes it again (park.rs;
 /// the deployment's issue 13798, the user's card 2026-11-15 2:09 PM: "Alt+V pops Vizier bottom-left, small"). Was Alt+V Alt+V.
-fn talk_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-    let ears = Shortcut::new(Some(Modifiers::ALT), Code::KeyE);
-    let mouth = Shortcut::new(Some(Modifiers::ALT), Code::KeyM);
     // Prompter lines from any app (a remote-desktop client in front swallows plain arrows): Alt+Down next line, Alt+Up previous.
     let down = Shortcut::new(Some(Modifiers::ALT), Code::ArrowDown);
     let up = Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp);
@@ -248,8 +244,8 @@ fn talk_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let vizier = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Vizier up / hide it
     let top = Shortcut::new(Some(Modifiers::ALT), Code::KeyT);      // Alt+T: exactly the Top button (the reader 2026-11-24, brought back)
         tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts([ears, mouth, down, up, vizier, top])
-        .expect("Alt+E / Alt+M / Alt+Up / Alt+Down / Alt+V / Alt+T")
+        .with_shortcuts([down, up, vizier, top])
+        .expect("Alt+Up / Alt+Down / Alt+V / Alt+T")
         .with_handler(move |app, sc, ev| {
             if ev.state() != ShortcutState::Pressed {
                 return;
@@ -258,7 +254,7 @@ fn talk_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             let name = if let Some(n) = plain { n }
                 else if sc == &vizier { "alt+v" } else if sc == &top { "alt+t" }
                 else if sc == &down { "down" } else if sc == &up { "up" }
-                else if sc == &ears { "alt+e" } else if sc == &mouth { "alt+m" } else { "" };
+                else { "" };
             hotkey(app, name);
         })
         .build()
@@ -266,7 +262,7 @@ fn talk_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 /// The plain keys (issue 17206, the reader 11-22: "If vizier is NOT minimized, all arrows and tabs and alt+keys works"):
 /// global while Vizier is visible, even with Chrome focused mid-demo; released to the OS while it is minimized.
-/// Alt+V (and Alt+E/M/Up/Down) stay registered always.
+/// Alt+V (and Alt+Up/Down) stay registered always.
 fn plain_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
     use tauri_plugin_global_shortcut::{Code, Shortcut};
     vec![
@@ -326,10 +322,6 @@ fn hotkey(app: &tauri::AppHandle, name: &str) {
         // Alt+T = a click on the Top button (line 1 lit, panel to the top), from any app.
         "alt+t" => { let _ = w.eval("var b=document.getElementById('topbtn');b&&b.click()"); }
         "down" | "up" => { let _ = w.eval(&format!("window.vizierStep&&window.vizierStep({})", if name == "down" { 1 } else { -1 })); }
-        "alt+e" | "alt+m" => {
-            let k = if name == "alt+e" { "ears" } else { "mouth" };
-            let _ = w.eval(&format!("window.vizierTalk&&window.vizierTalk.toggle('{k}','hotkey')"));
-        }
         _ => {}
     }
 }
@@ -348,7 +340,7 @@ fn smoke_key(app: tauri::AppHandle, w: WebviewWindow, key: String) -> Result<boo
 /// The page must keep running and painting while the window is on screen but not the foreground app (the reader is
 /// over a remote-desktop stream or a call; the keys are global). If WebView2 was left marked invisible (IsVisible false: hidden, not
 /// rendered, timers parked), a key's eval runs but nothing is drawn until some window change wakes it, which is what
-/// made Tab, Alt+E and Alt+M "take a while to register" while Alt+V (a native window change) was instant. Read first,
+/// made Tab and Alt+T "take a while to register" while Alt+V (a native window change) was instant. Read first,
 /// write only on drift (#12581).
 #[cfg(windows)]
 fn keep_rendering(w: &WebviewWindow) {
@@ -416,23 +408,6 @@ fn selftest_report(w: WebviewWindow, text: String) -> Result<(), String> {
     #[cfg(windows)]
     capture_preview(&w, dir.join("selftest.png"));
     std::fs::write(dir.join("selftest.txt"), format!("{text}\n{geo}\n")).map_err(|e| e.to_string())
-}
-
-/// `talk_log`: one line from ui/talk.js (every join attempt, join, failure, disconnect, and the feed link) appended to
-/// %PUBLIC%\\vizier\\talk.log (smoke runs: smoke\\talk.log), so why the app is or is not in its LiveKit room reads over ssh
-/// with no console. Kept under 1 MB: past that the file starts over.
-#[tauri::command]
-fn talk_log(line: String) -> Result<(), String> {
-    use std::io::Write;
-    let mut dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("vizier")).unwrap_or_else(|_| std::env::temp_dir());
-    if smoke() {
-        dir = dir.join("smoke");
-    }
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let f = dir.join("talk.log");
-    let fresh = std::fs::metadata(&f).map(|m| m.len() > 1_000_000).unwrap_or(false);
-    let mut o = std::fs::OpenOptions::new().create(true).append(!fresh).write(true).truncate(fresh).open(&f).map_err(|e| e.to_string())?;
-    writeln!(o, "{}", line.replace(['\r', '\n'], " ")).map_err(|e| e.to_string())
 }
 
 /// What the page shows, as WebView2 renders it, to a PNG (selftest.png). The window is excluded from every screen and window capture

@@ -65,7 +65,7 @@ def test_current_line_is_lit_no_next_marker_and_only_keys_and_clicks_move_the_cu
 
 
 def test_his_global_keys_are_registered():
-    for k in ("KeyE", "KeyM", "ArrowDown", "ArrowUp"):
+    for k in ("KeyV", "KeyT", "ArrowDown", "ArrowUp"):
         assert f"Code::{k}" in MAIN, k
-    for name in ('"alt+e"', '"alt+m"', '"down" | "up"'):
+    for name in ('"alt+v"', '"alt+t"', '"down" | "up"'):
         assert name in MAIN, name

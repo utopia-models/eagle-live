@@ -14,7 +14,7 @@ fn main() {
     // The app's own commands, declared so a capability can grant them (allow-<command>): the page the vizier server serves
     // (capabilities/remote.json, a remote origin) may call only what is declared here AND granted there.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["config", "talk_log", "selftest_report", "win_ctl", "smoke_key"]),
+        tauri_build::AppManifest::new().commands(&["config", "selftest_report", "win_ctl", "smoke_key"]),
     ))
     .expect("tauri-build")
 }

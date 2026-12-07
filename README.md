@@ -8,7 +8,7 @@ can say next. Between calls the same window is a teleprompter: a script that scr
 presenter-clicker keys and an API an agent uses to follow you and move the script.
 
 Vizier is **only a display**. It does no listening, no speech-to-text and no language-model work: it shows what is
-posted to its HTTP API. Your agent, a LiveKit room, a script or `curl` does the listening and the thinking, and posts
+posted to its HTTP API. Your agent, a script or `curl` does the listening and the thinking, and posts
 lines, bullets and scripts; every open window redraws at once. That keeps Vizier small, lets you choose your own
 speech-to-text and model, and lets any agent drive it.
 
@@ -18,8 +18,7 @@ speech-to-text and model, and lets any agent drive it.
  your call ─▶ (any transcriber) ─▶ POST /lines ───────┐
  your agent ─────────────────────▶ POST /bullets ─────┼─▶ Vizier server ─▶ WS /feed ─▶ desktop app / browser
  your agent ─────────────────────▶ POST /script ──────┘          ▲
- an MCP client (Claude Code, …) ─▶ connectors/mcp ───────────────┤
- a LiveKit room's transcription ─▶ connectors/livekit ───────────┘
+ an MCP client (Claude Code, …) ─▶ connectors/mcp ───────────────┘
 ```
 
 | folder | what it is |
@@ -27,8 +26,6 @@ speech-to-text and model, and lets any agent drive it.
 | [`server/`](server/) | the server: one Python (aiohttp) process with the display API, the feed WebSocket and a browser view |
 | [`app/`](app/) | the desktop app: one always-on-top Tauri window (Windows, macOS), hidden from screen capture |
 | [`connectors/mcp/`](connectors/mcp/) | an MCP server, so any MCP-capable agent drives the overlay with tools |
-| [`connectors/talk/`](connectors/talk/) | TALK mode feed: tails a voice gateway's `lines.jsonl` and posts it to `/talk/transcript` |
-| [`connectors/livekit/`](connectors/livekit/) | puts a LiveKit room's transcription on the overlay; a page that publishes both sides of a call into a room |
 | [`examples/`](examples/) | curl and Python examples |
 | [`docs/`](docs/) | the [OpenAPI spec](docs/openapi.yaml) of the API, and how the pieces fit |
 
@@ -103,15 +100,6 @@ Showing an item writes the Speaker Script file, so `/speaker-script`, `/state` a
 changes the screen. A recorder marks results with `POST /queue/mark {"id","state"}`: `recorded` is skipped by Next,
 `redo` comes up next. The owner of the take
 record adds `"take": {take_id, job, state, verdict, why}` to the same call; the header shows it as sent.
-
-## Transcribe a call with LiveKit
-
-1. Run a [LiveKit](https://livekit.io) server (self-hosted or cloud) and any transcriber that publishes LiveKit's
-   standard transcription (`lk.transcription` text streams): a LiveKit Agents worker, a Pipecat bot, or your own.
-2. Open [`connectors/livekit/publish.html`](connectors/livekit/publish.html) on the machine you take calls on. It
-   publishes your mic as track `me` and the call's audio (screen-share audio) as track `them`.
-3. Run [`connectors/livekit/vizier_livekit.py`](connectors/livekit/vizier_livekit.py): it joins the room listen-only
-   and posts every final line to Vizier on the right side.
 
 See [`docs/architecture.md`](docs/architecture.md).
 
@@ -191,18 +179,17 @@ drive over SSH.
 `curl -s 127.0.0.1:9340/json` lists the page and any CDP client reads the DOM, the computed type size and the window's size.
 
 **Smoke test (every build, before it is staged):** `python3 scripts/smoke/smoke.py --exe <vizier.exe> --host <windows
-ssh host> [--script FILE] [--talk-url ws://… --livekit-key K --livekit-secret S]`. It starts a throwaway server here
+ssh host> [--script FILE]`. It starts a throwaway server here
 (dry VSL switch: Alt+R never reaches OBS), runs the built exe on the Windows box with `--smoke` (WebView2 DevTools
 port, its own profile, no global shortcuts, so the user's running Vizier is untouched), and drives the real page with
-real key and wheel input: Tab through TALK, SETTINGS, DESKS, AGENTS and SCRIPT; every tab scrolled to its bottom with
-the selected row on screen; every SETTINGS row changed and changed back; Alt+E, Alt+M, Alt+V, Alt+R; and with a talk
-link, the laptop mic measured (the Ears track and the raw mic, RMS and the floor in dBFS). One screenshot per step;
+real key and wheel input: Tab through VSLs, Calls and SETTINGS; every tab scrolled to its bottom with
+the selected row on screen; every SETTINGS row changed and changed back; Alt+V, Alt+R. One screenshot per step;
 exit 0 only when every step passes.
 
 ### No speech-follow
 
 The prompter never listens. Nothing moves it but the reader's own keys (Up / Down, Left / Right, Home, the wheel, a clicker);
-speech, transcripts and ears events only show on the TALK / call tabs (`server/tests/test_no_speech_follow.py` replays them
+speech and transcripts only show on the call tab (`server/tests/test_no_speech_follow.py` replays them
 and holds the position still). The only automatic action is a take's own stop at the end of the last AI-voice line.
 
 ### Prompter keys
@@ -217,7 +204,7 @@ SCRIPT shows the spoken lines and nothing else: no coach note, no BUILD footer, 
 | mouse wheel / trackpad | scroll by hand; pauses the auto-scroll |
 | PageDown / PageUp, ↓ / ↑ | next / previous line, also while scrolling |
 | Alt+↓ / Alt+↑ | the same from any app (global shortcut); they scroll CONTEXT / DO NOT SAY too |
-| Tab | next panel: TALK → SETTINGS → DESKS → AGENTS → TALK. From SCRIPT / CONTEXT, back to TALK. S opens SCRIPT |
+| Tab | next panel: VSLs → Calls → SETTINGS → VSLs |
 | Tab, ↑, ↓ (plain) | global while Vizier is visible (no click needed, even with Chrome in front); released while Vizier is minimized (issue 17206). Alt+V always shows/hides |
 | `+` `=` `]` / `-` `_` `[` | faster / slower (×1.15) |
 | Ctrl + / Ctrl − | bigger / smaller type (SCRIPT and CONTEXT together) |
@@ -228,40 +215,17 @@ SCRIPT shows the spoken lines and nothing else: no coach note, no BUILD footer, 
 
 ### The agent's panels: SETTINGS, DESKS, AGENTS
 
-Tab cycles four panels: **TALK** (the live transcript), **SETTINGS**, **DESKS** and **AGENTS**. Every one works by keyboard
+The panels are **SETTINGS**, **DESKS** and **AGENTS**. Every one works by keyboard
 alone: ↑ ↓ pick a row, ← → change it (→ or Enter opens a desk). The arrows are global in the desktop app, so they reach the
 panel from any window.
 
 | panel | what it shows | what the keys change | server config |
 |---|---|---|---|
-| SETTINGS | the agent's voice, Ears, Voice, its wake rules (silent unless addressed; how many times its name is said in a call; outside a call once), whether a call is live | voice (previous / next in the agent's catalog), Ears, Voice, silent-unless-asked on/off, the in-call name count | `VIZIER_VOICE_URL`: the voice agent's control API (`GET /health`, `GET /voices`, `POST /voice {"step"\|"name"}`, `POST /address {"on","call_n"}`) |
+| SETTINGS | whether a call is live (read-only) | nothing | none |
 | DESKS | the desks the agent can put on this screen | → / Enter: the agent opens the picked desk | `VIZIER_DESKS_CMD` prints `[{"id","name","agent"?,"detail"?}]`; `VIZIER_DESK_OPEN_CMD` opens one (`{id}` is replaced; only a listed id ever reaches it) |
 | AGENTS | each agent's health, what it is doing, how fresh | ↑ ↓ scroll | `VIZIER_AGENTS_DIR`: one `<agent>.json` per agent; read from its `liveness` block (`health`, `healthAt`, `healthReasons`, `task`/`externalEvent`) |
 
 Nothing configured = the panel says so; it never shows a value it did not read.
-
-### Talk to an agent: Ears (Alt+E) and Voice (Alt+M)
-
-Vizier can put you in a [LiveKit](https://livekit.io) room with an agent, so you talk to it from the laptop. Add two keys to
-`config.json` (app config dir) or `vizier.json` beside the exe:
-
-```json
-{ "talkUrl": "wss://livekit.example.com", "talkToken": "<a join token for the agent's room>" }
-```
-
-A small pill shows **Ears ●  Voice ●** in the top-right corner. From any app, **Alt+E** turns Ears on (your mic goes
-into the room) and off again; **Alt+M** turns Voice on (you hear the agent's replies) and off. On a call: Ears on, Voice
-off. The switches are also this participant's LiveKit attributes (`ears`, `mouth` = `on`/`off`), so the agent side can
-read them with any LiveKit SDK. Vizier itself does no speech-to-text: an agent process in the room transcribes and
-answers. Without `talkUrl`/`talkToken` there is no pill and nothing joins. Code: `app/ui/talk.js`.
-
-**One mode control (optional).** If the agent's voice gateway has a mode switch (`GET/POST /switch`, bearer token), set
-`VIZIER_SWITCH_URL` and `VIZIER_SWITCH_TOKEN` (or `VIZIER_SWITCH_TOKEN_FILE`) on the Vizier server. Then the three modes
-**Live** (ears on, voice on), **Listen only** (ears on, voice off) and **Idle** (both off) are the gateway's, and Alt+E /
-Alt+M, the pill's `Mode:` chip and the SETTINGS `Mode` row only ask for one of them. The server posts it, **reads the mode
-back**, and the app shows what the gateway reports; a refused or unreachable switch shows its error and the old state.
-Alt+E: ears on goes Idle, off goes Listen only. Alt+M: voice on goes Listen only, off goes Live. The token never reaches
-the laptop. Code: `GET/POST /talk/mode` in `server/vizier.py`, `app/ui/mode.js`.
 
 ## Development
 

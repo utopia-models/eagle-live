@@ -6,8 +6,7 @@
 #   1. the foreground window covers its whole monitor (OBS full screen);
 #   2. Down x2 moves the speaker-script line by +2 (read back from GET /prompter/position, which the tab reports on each step);
 #   3. Up x1 moves it by -1;
-#   4. Alt+E twice and Alt+M twice each add talk.log lines (ears / voice toggled and toggled back).
-# Down / Up are Vizier's global shortcuts (Alt+K releases them); Alt+E / Alt+M are the ears / voice shortcuts.
+# Down / Up are Vizier's global shortcuts (Alt+K releases them).
 param([string]$Server = "http://127.0.0.1:8765")
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -28,15 +27,9 @@ $fail = 0
 function Say($ok, $m) { if ($ok) { "PASS $m" } else { "FAIL $m"; $script:fail = 1 } }
 function Tap($vk, [ushort[]]$mods = @()) { foreach ($m in $mods) { [KS]::Key($m, $false) }; [KS]::Key($vk, $false); [KS]::Key($vk, $true); foreach ($m in $mods) { [KS]::Key($m, $true) }; Start-Sleep -Milliseconds 700 }
 function Line { try { (Invoke-RestMethod "$Server/prompter/position").line } catch { -1 } }
-$talk = "$env:PUBLIC\vizier\talk.log"
-function TalkN { if (Test-Path $talk) { (Get-Content $talk).Count } else { 0 } }
 Say ([KS]::FgFullScreen()) "foreground window is full screen (OBS)"
 $a = Line; Tap 0x28; Tap 0x28; $b = Line
 Say (($a -ge 1) -and ($b -eq $a + 2)) "Down x2: line $a -> $b (want +2, with the speaker-script tab open)"
 Tap 0x26; $c = Line
 Say ($c -eq $b - 1) "Up: line $b -> $c (want -1)"
-$n = TalkN; Tap 0x45 @(0x12); Tap 0x45 @(0x12)
-Say ((TalkN) -gt $n) "Alt+E x2 reached the app (talk.log $n -> $(TalkN))"
-$n = TalkN; Tap 0x4D @(0x12); Tap 0x4D @(0x12)
-Say ((TalkN) -gt $n) "Alt+M x2 reached the app (talk.log $n -> $(TalkN))"
 exit $fail

@@ -4,5 +4,5 @@
   "description": "The one Vizier window on the bundled page (the loader and its fallback app.html): core IPC, the hide-from-capture toggle, dragging by its header (data-tauri-drag-region), and the app's own commands (build.rs app manifest).",
   "windows": ["main"],
   "permissions": ["core:default", "core:window:allow-set-content-protected", "core:window:allow-start-dragging", "core:window:deny-internal-toggle-maximize",
-                  "allow-config", "allow-talk-log", "allow-selftest-report", "allow-win-ctl", "allow-smoke-key"]
+                  "allow-config", "allow-selftest-report", "allow-win-ctl", "allow-smoke-key"]
 }

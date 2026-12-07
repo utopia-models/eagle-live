@@ -5,5 +5,5 @@
   "windows": ["main"],
   "remote": { "urls": ["https://ra.tail4016d7.ts.net:8448/*"] },
   "permissions": ["core:default", "core:window:allow-set-content-protected", "core:window:allow-start-dragging", "core:window:deny-internal-toggle-maximize",
-                  "allow-config", "allow-talk-log", "allow-selftest-report", "allow-win-ctl", "allow-smoke-key"]
+                  "allow-config", "allow-selftest-report", "allow-win-ctl", "allow-smoke-key"]
 }

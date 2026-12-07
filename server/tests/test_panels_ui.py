@@ -28,14 +28,8 @@ def test_tab_cycles_the_three_panels_and_qc_approval_are_gone():
         assert f'class="tab hs" id="tab-{k}"' not in HTML, k
 
 
-def test_settings_shows_the_live_transcript():
-    """The user 2026-11-22: the live transcript sits under SETTINGS, fed by the same GET /talk/transcript as TALK."""
-    sec = HTML[HTML.index('<section class="mode" id="m-settings">'):]
-    sec = sec[: sec.index("</section>")]
-    assert 'id="settalk"' in sec
-    poll = HTML[HTML.index("async function pollTalk()"):]
-    poll = poll[: poll.index("\n}\n")]
-    assert 'mode === "settings" ? "settalk"' in poll and "talk/transcript?since=" in poll
+def test_settings_has_no_voice_transcript_or_talk_link():
+    assert 'id="settalk"' not in HTML and "pollTalk" not in HTML and 'src="talk.js"' not in HTML and "vizierTalk" not in HTML
 
 
 def test_down_into_ai_voice_hands_off():
@@ -66,31 +60,17 @@ def test_global_arrows_drive_the_panels():
     assert "panelStep(d)" in step and "panelChange(d)" in part
 
 
-def test_every_setting_row_changes_by_keyboard():
-    rows = re.findall(r'\{ k: "(\w+)", label: "[^"]+",[^\n]*?(ro: true)?\s*\},?\n', HTML[HTML.index("function settingRows"):HTML.index("function drawSettings")])
-    editable = {k for k, ro in rows if not ro}
-    assert {"voice", "ears", "mouth", "wake_on", "wake_call"} <= editable, rows
-    change = HTML[HTML.index("async function changeSetting"):HTML.index("function drawDesks")]
-    for k in ("voice", "ears", "wake_on", "wake_call"):
-        assert f'"{k}"' in change, f"{k} has no keyboard change"
+def test_settings_has_no_voice_rows():
+    rows = HTML[HTML.index("function settingRows"):HTML.index("function drawSettings")]
+    for k in ("voice", "ears", "mouth", "wake_on", "wake_call", '"mode"'):
+        assert f'k: {k if k.startswith(chr(34)) else chr(34)+k+chr(34)}' not in rows, k
 
 
-def test_ears_mouth_answer_before_the_server_does():
-    """A press shows its result in the same frame; the server's answer only corrects it."""
-    talk = (Path(__file__).resolve().parents[2] / "app" / "ui" / "talk.js").read_text()
-    t = talk[talk.index("export async function toggle"):][:700]
-    assert t.index("pending[k] = true") < t.index("paint();") < t.index("await applyEars")
-
-
-def test_vizier_has_no_diagram_or_app_tab_and_no_user_visible_mouth():
-    """the reader 2026-11-22: the architecture diagram and the working app are plain Chrome tabs the take driver opens, not Vizier
-    tabs; and the word on screen is Voice, never Mouth."""
+def test_vizier_has_no_diagram_or_app_tab():
+    """the reader 2026-11-22: the architecture diagram and the working app are plain Chrome tabs the take driver opens, not Vizier tabs."""
     low = HTML.lower()
     assert "pvframe" not in low and "tab-pv" not in low and "<iframe" not in low and "preview" not in low
     assert "Mouth" not in HTML and "mouth</b>" not in HTML
-    talk = (Path(__file__).resolve().parents[2] / "app" / "ui" / "talk.js").read_text()
-    # No Ears / Voice / MIC pill (the user 2026-12-06, UTO-8666): the Windows tray Eagle mode icon is the mode switch.
-    assert ">Voice <b>" not in talk and ">Ears <b>" not in talk and "Mouth" not in talk.replace("applyMouth", "").replace("talkMouth", "")
 
 
 def _sections(md):

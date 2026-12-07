@@ -19,7 +19,7 @@ def ui(tmp_path, monkeypatch):
     d = tmp_path / "ui"
     d.mkdir()
     (d / "app.html").write_text("<!doctype html><p>v1</p>")
-    (d / "talk.js").write_text("export const x = 1;")
+    (d / "app.js").write_text("export const x = 1;")
     (d / "mode.mjs").write_text("export const y = 2;")
     (d / "s.css").write_text("p{}")
     (d / "package.json").write_text("{}")
@@ -35,7 +35,7 @@ def test_serves_ui_files_with_types_and_reads_disk_each_time(ui):
     v, d = ui
     async def f(c):
         out = {}
-        for name in ("app.html", "talk.js", "mode.mjs", "s.css"):
+        for name in ("app.html", "app.js", "mode.mjs", "s.css"):
             r = await c.get("/ui/" + name)
             out[name] = (r.status, r.headers["Content-Type"], r.headers.get("Cache-Control"), await r.text())
         (d / "app.html").write_text("<!doctype html><p>v2</p>")
@@ -43,7 +43,7 @@ def test_serves_ui_files_with_types_and_reads_disk_each_time(ui):
         return out
     o = run(v, f)
     assert o["app.html"][:3] == (200, "text/html; charset=utf-8", "no-cache") and "v1" in o["app.html"][3]
-    assert o["talk.js"][1].startswith("text/javascript") and o["mode.mjs"][1].startswith("text/javascript")
+    assert o["app.js"][1].startswith("text/javascript") and o["mode.mjs"][1].startswith("text/javascript")
     assert o["s.css"][1].startswith("text/css")
     assert "v2" in o["again"]
 
@@ -60,7 +60,7 @@ def test_health_names_the_ui_and_its_hash_moves(ui):
     v, d = ui
     async def f(c):
         a = (await (await c.get("/health")).json())["ui"]
-        (d / "talk.js").write_text("export const x = 22;")
+        (d / "app.js").write_text("export const x = 22;")
         b = (await (await c.get("/health")).json())["ui"]
         return a, b
     a, b = run(v, f)

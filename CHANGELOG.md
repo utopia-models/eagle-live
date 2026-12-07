@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- **All voice code.** Eagle's voice moved to a laptop LiveKit client and a tray icon, so Vizier no longer joins a room, listens or speaks. Deleted: `app/ui/talk.js`, `app/ui/mode.js`, `app/ui/backoff.js`, the bundled LiveKit client, `connectors/livekit/`, `connectors/talk/`, Alt+E / Alt+M and the `talk_log` command in the app, `/talk/*` and the voice settings proxy (`VIZIER_VOICE_URL`, `VIZIER_SWITCH_URL`) in the server, the live transcript under SETTINGS, and the Voice / Ears / Mode / wake rows (SETTINGS keeps one read-only row, `GET /settings` -> `{"call_live"}`). VSLs, Calls, Settings, Alt+V and the always-on-top window are unchanged.
+
 ### Changed
 
 - **The app's page is served by the server; a UI change needs no rebuild.** `GET /ui/<file>` serves `app/ui/*` from the server's checkout, read from disk on every request (html/js/mjs/css, one level, no path escape); `GET /health` carries `ui: {commit, hash}`. The bundled `app/ui/index.html` is now a loader: it checks `<ui>/health` (config `ui`, default `https://ra.tail4016d7.ts.net:8448`) and sends the window to `<ui>/ui/app.html`, or falls back to the bundled `app.html` (the real page, renamed from `index.html`). The page reloads itself when `/health` `ui.hash` changes and no take records. `app/capabilities/remote.json` grants that origin the same permissions as `default.json` (Tauri v2 remote API access), and `build.rs` declares the app's commands (`config`, `talk_log`, `selftest_report`, `win_ctl`, `smoke_key`) so a capability can grant them. `--selftest` now reaches the page through `config().selftest`. `scripts/deploy-app.sh` moved into the repo. Test: `server/tests/test_ui_served.py`.
