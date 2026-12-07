@@ -1603,8 +1603,8 @@ def publish_script_changed(it: dict, via: str) -> dict:
 async def queue_pin(req):
     """Single-script mode (Tyler 12-04 card): POST /queue/pin {"id": "<queue id>"} pins the queue to that one script: it goes on screen, every other
     item is dropped, and a producer that loads any other id is refused (409) until POST /queue/pin {"id": null} releases it."""
-    if not write_allowed(req):
-        return bad("writes need the X-Vizier-Write secret (group fleet-vizier-write)", 403)
+    if not (write_allowed(req) or (TOKEN and authorized(req))):   # the app's Pin button holds the display token, not the write secret
+        return bad("writes need the X-Vizier-Write secret (group fleet-vizier-write) or the display token", 403)
     b = await body(req)
     q = queue_load()
     if b.get("id") is None:

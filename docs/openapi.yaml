@@ -55,6 +55,13 @@ paths:
       responses:
         "200": { description: "the queue head plus ms and speaker (the /speaker-script view)" }
         "404": { description: no script that way }
+        "409": { description: "single-script pin mode: the queue is pinned to another script (the head's pinned)" }
+  /queue/pin:
+    post:
+      summary: 'Single-script pin mode for a recording session: {"id"} shows that script and keeps it on screen ({"id": null} unpins).'
+      responses:
+        "200": { description: "the queue head (pinned = the pinned id or null), plus speaker when pinning" }
+        "404": { description: no such script in the queue }
   /queue/mark:
     post:
       summary: 'The recorder''s result: {"id", "state": "ready"|"recorded"|"redo"}.'
