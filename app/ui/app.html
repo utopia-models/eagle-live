@@ -182,7 +182,7 @@
   #winctl button:hover { background:#2a3340; } #winctl #wclose:hover { background:#c42b1c; color:#fff; } #winctl #wpin.on { color:#ffd166; }
 </style></head>
 <body>
-<div id="winctl"><button id="wpin" title="always on top: off (click to keep Vizier above other windows)">&#128204;</button><button id="wmin" title="Minimize">&#8211;</button><button id="wmax" title="Maximize / restore">&#9633;</button><button id="wclose" title="Close Vizier">&#10005;</button></div>
+<div id="winctl"><button id="wpin" title="always on top: ON (Vizier stays above other windows)">&#128204;</button><button id="wmin" title="Minimize">&#8211;</button><button id="wmax" title="Maximize / restore">&#9633;</button><button id="wclose" title="Close Vizier">&#10005;</button></div>
 <header data-tauri-drag-region>
   <span id="dot" title="link to the vizier service"></span><b data-tauri-drag-region title="drag to move Vizier; its edges resize it">Vizier</b>
   <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
@@ -1289,7 +1289,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
 // Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
-  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (click to turn off)" : "off (click to keep Vizier above other windows)"); };
+  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Vizier stays above other windows)" : "off"); };
   document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
