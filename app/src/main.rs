@@ -64,12 +64,15 @@ fn saved_rect(w: &WebviewWindow) -> Option<(PhysicalPosition<i32>, PhysicalSize<
     on_screen.then(|| (PhysicalPosition::new(x, y), PhysicalSize::new(wd, ht)))
 }
 
-/// Always-on-top is the reader's choice: `ontop.flag` beside the executable holds "1" when it is on. Off by default.
+/// Always-on-top is ALWAYS on while Vizier is up (the reader 2026-12-07: "it is not at the front of the screen anymore ...
+/// whenever I click on the browser, it just goes behind the browser, which defeats the point of Vizier"). It used to be
+/// the pin button's choice (`ontop.flag` beside the exe, off by default), and one stray click turned it off. The flag is
+/// now only a way to switch it OFF on purpose: it must hold "0" (hand-written; the pin button no longer writes it).
 fn pin_file() -> Option<std::path::PathBuf> {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("ontop.flag")))
 }
 fn want_top() -> bool {
-    pin_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| t.trim() == "1").unwrap_or(false)
+    pin_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| t.trim() != "0").unwrap_or(true)
 }
 
 /// The window buttons of the page: minimize, maximize (toggle), close, pin (always-on-top toggle), pinstate.
@@ -83,14 +86,23 @@ fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
             Ok(false)
         }
         "close" => { app.exit(0); Ok(false) }
+        // The pin button no longer toggles: a click only re-asserts topmost (it cannot be turned off from the page).
         "pin" => {
-            let on = !want_top();
-            if let Some(f) = pin_file() { let _ = std::fs::write(f, if on { "1" } else { "0" }); }
-            w.set_always_on_top(on).map_err(|e| e.to_string())?;
-            Ok(on)
+            reassert_top(&w);
+            Ok(want_top())
         }
         _ => Ok(want_top()),
     }
+}
+
+/// Put the window back at the top of the topmost band (HWND_TOPMOST): another topmost window, or a click on the browser,
+/// must never leave Vizier behind it. Drop and set again so Windows re-stacks it above the others in the band.
+fn reassert_top(w: &WebviewWindow) {
+    if !want_top() || w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true) {
+        return;
+    }
+    let _ = w.set_always_on_top(false);
+    let _ = w.set_always_on_top(true);
 }
 
 fn remember_rect(w: &WebviewWindow) {
@@ -204,6 +216,8 @@ fn main() {
                     remember_rect(&pin)
                 }
                 WindowEvent::Focused(true) => { sync_plain_keys(&sync_app); exclude_all(&pin) }
+                // Another app took the focus (the browser): Vizier stays in front of it, re-asserted on every blur.
+                WindowEvent::Focused(false) => reassert_top(&pin),
                 WindowEvent::ScaleFactorChanged { .. } => {
                     if !pin.is_minimized().unwrap_or(false) {
                         place(&pin)
@@ -301,6 +315,7 @@ fn hotkey(app: &tauri::AppHandle, name: &str) {
                     let _ = w.show();
                     exclude_all(&w);
                     let _ = w.set_always_on_top(want_top());
+                    reassert_top(&w);
                     let _ = w.set_focus();
                 }
             }
