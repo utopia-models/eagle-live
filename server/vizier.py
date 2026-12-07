@@ -1526,8 +1526,8 @@ async def queue_put(req):
     return web.json_response(queue_head(q))
 
 
-# The record queue's order (Tyler 12-06, the one key): REDO last, otherwise newest posted first. A pass (state "recorded") leaves the active
-# order: the row stays (the feed keeps its text until the VSL is sent, fleet#11280) but sorts after every active and redo row and Next never lands on it.
+# The record queue's order (Tyler 12-07, "keep numbers"): when each script entered the queue; recording or a redo never re-sorts. The feed keeps a
+# recorded script's text until its VSL is sent (fleet#11280); only then does it leave and the later ones shift down by one.
 # `meta.posted` is when the job was posted (ISO UTC); a row with none (a clip, a client video) sorts after the hunts. meta.priority is no longer read.
 def posted_ts(it: dict) -> float:
     v = (it.get("meta") or {}).get("posted") if isinstance(it.get("meta"), dict) else None
@@ -1538,12 +1538,9 @@ def posted_ts(it: dict) -> float:
 
 
 def queue_key(it: dict) -> tuple:
-    st = it.get("state")
-    if st == "recorded":
-        return (2, -it.get("done_at", 0))
-    if st == "redo":
-        return (1, it.get("redo_at", 0))    # a fail goes to the BACK: the oldest fail first
-    return (0, -posted_ts(it))   # a stable sort: rows with the same (or no) posted keep their producer order
+    """Stable (Tyler 2026-12-07, "keep numbers"): by when the script entered the queue, oldest first, a new one at the END. A state change (recorded,
+    redo) never moves a row: the position is the one he sees as "4 of 82". A row leaves only when its VSL is sent (the feed stops posting it)."""
+    return (it.get("added_at", 0),)   # a stable sort: rows posted together keep their producer order
 
 
 def queue_order(items: list[dict]) -> list[dict]:
@@ -1553,7 +1550,7 @@ def queue_order(items: list[dict]) -> list[dict]:
 def queue_step(q: dict, step: int) -> dict | None:
     """Next / previous in the queue order for a client that holds no copy (the laptop app walks its own cache and only reports with /queue/go {id}).
     Active and redo rows only (a passed take is done); no wrap: past the end there is nothing left."""
-    items = [it for it in q["items"] if it.get("state") != "recorded" and spoken_complete(it["text"])]
+    items = [it for it in q["items"] if spoken_complete(it["text"])]   # a recorded script is still in the list (until sent): Next skips nothing
     pos = next((i for i, it in enumerate(items) if it["id"] == q["current"]), None)
     if step < 0:
         return items[pos - 1] if pos else None

@@ -101,28 +101,25 @@ def test_a_script_posted_over_the_queue_is_not_attributed_to_the_item(vz):
     run(v, f)
 
 
-def test_recorded_leaves_the_walk_redo_goes_last_and_survives_restart(vz):
+def test_recorded_keeps_its_place_next_skips_nothing_and_survives_restart(vz):
+    """Tyler 12-07 "keep numbers": a recorded or redo script keeps its place; Next/Previous step through every script in entry order."""
     v, _ = vz
     async def f(c):
         await put(c, items(1, 2, 3, 4))
         await go(c)
         await c.post("/queue/mark", json={"id": "job-1", "state": "recorded"})
         await c.post("/queue/mark", json={"id": "job-2", "state": "recorded"})
-        assert (await go(c))[1]["showing"]["id"] == "job-3"          # R5: a pass leaves the walk (the row stays for the feed, fleet#11280)
-        assert (await go(c, id="job-2"))[1]["showing"]["id"] == "job-2"   # but an id still reaches it
-        assert (await go(c, id="job-3"))[1]["showing"]["id"] == "job-3"
+        assert (await go(c))[1]["showing"]["id"] == "job-2"          # Next skips nothing: a recorded script is still in the list
         r = await (await c.post("/queue/mark", json={"id": "job-1", "state": "redo"})).json()
-        assert [i["id"] for i in r["items"]] == ["job-3", "job-4", "job-1", "job-2"]   # active, then redo (the tail), then passed
+        assert [i["id"] for i in r["items"]] == ["job-1", "job-2", "job-3", "job-4"]   # recording and redo never re-sort
+        assert (await go(c))[1]["showing"]["id"] == "job-3"
         assert (await go(c))[1]["showing"]["id"] == "job-4"
-        assert (await go(c))[1]["showing"]["id"] == "job-1"              # the fail comes last, after every new item
         assert (await go(c))[0] == 404                                    # past the end: nothing left, no wrap
-        for n in (3, 4):
-            await c.post("/queue/mark", json={"id": f"job-{n}", "state": "recorded"})
         assert (await c.post("/queue/mark", json={"id": "job-1", "state": "gone"})).status == 400
     run(v, f)
     async def again(c):
         head = await (await c.get("/queue")).json()
-        assert head["count"] == 4 and head["current"] == "job-1" and head["showing"]["id"] == "job-1"   # the last step is kept across a restart
+        assert head["count"] == 4 and head["current"] == "job-4" and head["showing"]["id"] == "job-4"   # the last step is kept across a restart
     run(importlib.reload(v), again)
 
 
@@ -134,7 +131,7 @@ def test_replace_syncs_one_source_and_keeps_the_screen(vz):
         await go(c)
         await c.post("/queue/mark", json={"id": "job-1", "state": "recorded"})
         head = await put(c, items(3), replace=True)   # job-1 is on screen: kept; job-2 expired: dropped
-        assert [i["id"] for i in head["items"]] == ["job-3", "other", "job-1"] and head["showing"]["id"] == "job-1"
+        assert [i["id"] for i in head["items"]] == ["job-1", "other", "job-3"] and head["showing"]["id"] == "job-1"
         seq = head["seq"]
         assert (await put(c, items(3), replace=True))["seq"] == seq          # nothing changed: no new seq
         changed = [{**items(1)[0], "text": script(1, " rewritten")}]

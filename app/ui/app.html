@@ -894,24 +894,17 @@ function showLocal(row) {   // the cursor lands on a row: its drawn script goes 
   LQ.cur = row.id; LQ.shownRow = row; LQ.newer = false; LQ.ready = true; LQ.shown.add(row.id);
   showScript(row.view); performance.mark("vz:script drawn"); drawLocal(); performance.mark("vz:strip drawn"); return true;
 }
-function nextHead() {   // the head of the order at THIS moment, skipping what is already on screen / passed; one he has already been to waits behind every new one
-  let first = null;
-  for (const id of LQ.order) {
-    const r = LQ.rows.get(id); if (!r || !r.view || r.state === "recorded" || id === LQ.cur) continue;
-    if (!LQ.shown.has(id)) return r;
-    first = first || r;
-  }
-  if (first) return first;
-  const cur = LQ.order.indexOf(LQ.cur);   // only recorded (not yet sent) scripts are left: Next walks on into them so he can still see them
-  for (let i = cur + 1; i < LQ.order.length; i++) { const r = LQ.rows.get(LQ.order[i]); if (r && r.view) return r; }
-  return null;
+function stepFrom(step) {   // the neighbour of the script on screen in the list's own (stable) order: nothing is skipped
+  const ids = LQ.order.filter(id => LQ.rows.has(id) && LQ.rows.get(id).view), at = ids.indexOf(LQ.cur);
+  const i = at < 0 ? (step < 0 ? ids.length - 1 : 0) : at + step;
+  return i >= 0 && i < ids.length ? LQ.rows.get(ids[i]) : null;
 }
+function nextHead() { return stepFrom(1); }   // a cold start (nothing on screen) lands on the first
 function queueGo(step) {
   performance.mark("vz:go " + (LQ.ready ? "local" : "remote") + (qw ? "" : " noworker"));
   if (!qw || !LQ.ready) return queueGoRemote(step);
   let hit = null;
-  if (step < 0) { while (LQ.hist.length && !hit) { const r = LQ.rows.get(LQ.hist.pop()); if (r && r.view && r.id !== LQ.cur) hit = r; } }
-  else hit = nextHead();
+  hit = stepFrom(step);
   if (!hit) { $("qpos").textContent = step < 0 ? "first script" : "last script"; return; }
   const t0 = performance.now();
   if (step > 0 && LQ.cur) LQ.hist.push(LQ.cur);

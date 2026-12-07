@@ -40,9 +40,8 @@ def test_metadata_only_script_is_not_ready():
     assert not vizier.spoken_complete("## 1 · x\nNote: Description line 1: github.com/a/b\nhttps://x.io/y\n<!-- a -->\n")
 
 
-def test_record_queue_order_is_redo_last_otherwise_newest_posted_first():
-    row = lambda i, posted=None, **k: {"id": i, "meta": {"posted": posted} if posted else {}, **k}
-    items = [row("old", "2026-12-05T10:00:00Z"), row("new", "2026-12-06T10:00:00Z"), row("failed", "2026-12-06T12:00:00Z", state="redo", redo_at=5),
-             row("failed-earlier", "2026-12-06T13:00:00Z", state="redo", redo_at=2), row("passed", "2026-12-06T14:00:00Z", state="recorded", done_at=1),
-             row("mid", "2026-12-06T01:00:00Z"), row("noposted")]
-    assert [i["id"] for i in vizier.queue_order(items)] == ["new", "mid", "old", "noposted", "failed-earlier", "failed", "passed"]
+def test_record_queue_order_is_stable_by_when_each_script_entered():
+    """Tyler 12-07 "keep numbers": recording or a redo never re-sorts; a new script goes at the end."""
+    row = lambda i, at, **k: {"id": i, "added_at": at, **k}
+    items = [row("c", 3, state="recorded", done_at=9), row("a", 1), row("d", 4, state="redo", redo_at=1), row("b", 2), row("e", 5)]
+    assert [i["id"] for i in vizier.queue_order(items)] == ["a", "b", "c", "d", "e"]
