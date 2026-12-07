@@ -788,15 +788,15 @@ async def cursor_events(req):
     q: asyncio.Queue = asyncio.Queue()
     CURSOR_SUBS.add(q)
     try:
-        await resp.write(f"id: {CURSOR['seq']}\nevent: cursor\ndata: {json.dumps(CURSOR)}\n\n".encode())
+        await asyncio.wait_for(resp.write(f"id: {CURSOR['seq']}\nevent: cursor\ndata: {json.dumps(CURSOR)}\n\n".encode()), SSE_WRITE_TIMEOUT)
         while True:
             try:
                 row = await asyncio.wait_for(q.get(), 15)
                 ev = row.get("_event", "cursor")   # script_changed rides the same stream (eagle#19887)
-                await resp.write(f"id: {row['seq']}\nevent: {ev}\ndata: {json.dumps(row)}\n\n".encode())
-            except asyncio.TimeoutError:
-                await resp.write(b": keepalive\n\n")
-    except (ConnectionResetError, asyncio.CancelledError):
+                await asyncio.wait_for(resp.write(f"id: {row['seq']}\nevent: {ev}\ndata: {json.dumps(row)}\n\n".encode()), SSE_WRITE_TIMEOUT)
+            except asyncio.TimeoutError:   # idle 15 s: a keepalive; a write that itself stalls 10 s (reader gone, buffer full) drops the stream
+                await asyncio.wait_for(resp.write(b": keepalive\n\n"), SSE_WRITE_TIMEOUT)
+    except (ConnectionResetError, asyncio.CancelledError, asyncio.TimeoutError):
         pass
     finally:
         CURSOR_SUBS.discard(q)
@@ -2007,6 +2007,11 @@ APP_ORIGINS = {"https://tauri.localhost", "http://tauri.localhost", "tauri://loc
                *filter(None, os.environ.get("VIZIER_ALLOWED_ORIGINS", "").split(","))}
 
 
+HANDLER_TIMEOUT = float(os.environ.get("VIZIER_HANDLER_TIMEOUT", "75"))
+STREAM_PATHS = {"/events", "/cursor", "/feed"}   # long by design: SSE, long-poll (own timeout, max 120 s), WebSocket
+SSE_WRITE_TIMEOUT = 10.0
+
+
 @web.middleware
 async def cors(req, handler):
     origin = req.headers.get("Origin")
@@ -2014,7 +2019,12 @@ async def cors(req, handler):
         resp = web.Response(status=204)
     else:
         try:
-            resp = await handler(req)
+            if req.path in STREAM_PATHS or req.headers.get("Upgrade", "").lower() == "websocket":
+                resp = await handler(req)
+            else:   # a handler (or a body read inside it) never holds a connection past HANDLER_TIMEOUT: Ra 12-07 had 125 stuck connections
+                resp = await asyncio.wait_for(handler(req), HANDLER_TIMEOUT)
+        except asyncio.TimeoutError:
+            resp = web.json_response({"ok": False, "error": f"handler timed out after {HANDLER_TIMEOUT:g} s"}, status=504)
         except web.HTTPException as e:   # 400/401/404 reach the app with CORS headers, so it can read the error
             resp = web.Response(status=e.status, text=e.text, content_type=e.content_type)
     if origin in APP_ORIGINS and not resp.prepared:
@@ -2035,7 +2045,9 @@ def main():
     # server took 29 s and 32 s because aiohttp's graceful shutdown waited on every open /feed WebSocket, whose handler
     # never ends on its own, and the laptop's tabs showed "failed to fetch" for the whole gap. close_feeds (on_shutdown)
     # closes them with 1001 Going Away, so the app reconnects to the new process; shutdown_timeout caps whatever is left.
-    web.run_app(make_app(), host=a.host, port=a.port, print=None, shutdown_timeout=1.0)
+    web.run_app(make_app(), host=a.host, port=a.port, print=None, shutdown_timeout=1.0,
+                # backlog 512 (the default 128 filled on Ra 12-07); an idle keep-alive socket closes after 15 s, not 75
+                backlog=512, keepalive_timeout=15)
 
 
 async def close_feeds(app: web.Application):
