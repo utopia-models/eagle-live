@@ -941,7 +941,7 @@ function showScript(d) {
 // it also sends the outbox. A press picks the next script from the LOCAL order, draws it in the same task and posts one message to the worker
 // ({cid, id}: the server de-duplicates by cid). Ra owns content and order (REDO last, otherwise newest posted first); this laptop owns the cursor.
 // The script on screen is PINNED: a delta never swaps it (a newer text only shows "newer script ready"); Next reads the order's head at the moment of the press.
-// Header: "N done · M left (+K new)" against a base locked when the session opens (the first pull after 6 h away).
+// Header: "N done · M left (+K new)" against a base locked when the session opens (the first pull after 3 h away).
 const LQ = { rows: new Map(), order: [], rev: -1, cur: null, shownRow: null, shown: new Set(), hist: [], base: null, ready: false, newer: false, seenAt: 0 };
 let outbox = [], cidN = 0, qw = null;
 let LOCAL = !!(window.indexedDB && window.Worker);   // the local-first path owns the screen from the first tick: the file-reading pollers stay quiet (false again if the worker cannot start)
@@ -958,7 +958,7 @@ function saveUiSoon() {   // the cursor, outbox and base: one small idle write, 
     base: LQ.base && { ids: [...LQ.base.ids], done: [...LQ.base.done], at: LQ.base.at } }, "ui"); } catch {} }, 250);
 }
 addEventListener("pagehide", () => { if (saveT) { clearTimeout(saveT); saveT = 0; saveUiSoon(); } });
-const SESSION_GAP = 6 * 3600 * 1000;
+const SESSION_GAP = 3 * 3600 * 1000;   // away longer than this: a new session (the base is locked afresh and the cursor starts at the head, the newest script)
 function lockBase() { LQ.base = { ids: new Set(LQ.order.filter(id => (LQ.rows.get(id) || {}).state !== "recorded")), done: new Set(), at: Date.now() }; saveUiSoon(); }
 window.vizierState = () => ({ ready: LQ.ready, rows: LQ.rows.size, order: LQ.order.length, rev: LQ.rev, local: LOCAL, worker: !!qw, outbox: outbox.length, cur: LQ.cur });   // headless checks (losstest prints it on a slow press)
 window.vizierResetBase = () => { lockBase(); drawLocal(); };
@@ -1047,7 +1047,7 @@ async function restoreLocal() {   // the last good queue from IndexedDB: a reloa
     outbox = u.outbox || []; LQ.shown = new Set(u.shown || []); LQ.hist = u.hist || [];
     if (u.base && Date.now() - u.seenAt < SESSION_GAP) LQ.base = { ids: new Set(u.base.ids), done: new Set(u.base.done), at: u.base.at };
     const row = LQ.rows.get(u.cur) || u.row;
-    if (row && row.view && Date.now() - u.seenAt < SESSION_GAP * 4) { LQ.cur = row.id; LQ.shownRow = u.row && u.row.id === row.id ? u.row : row; setMode(); showLocal(LQ.shownRow); }
+    if (row && row.view && Date.now() - u.seenAt < SESSION_GAP) { LQ.cur = row.id; LQ.shownRow = u.row && u.row.id === row.id ? u.row : row; setMode(); showLocal(LQ.shownRow); }
   }
   return st;
 }
