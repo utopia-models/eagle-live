@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utopia Vizier</title>
+<link rel="stylesheet" href="tokens.css">
+<script>
+/* back to v1 on "ui2": false or ?ui2=0 (the rollback key); ?v1=1 stops the flag from sending it straight back */
+(async () => { try {
+  const Q = new URLSearchParams(location.search); let on = Q.get("ui2");
+  if (on === null) { try { on = localStorage.getItem("vizier.ui2"); } catch {} }
+  if (on === null && window.__TAURI__) { const c = await window.__TAURI__.core.invoke("config"); if (c && c.ui2 !== undefined) on = String(c.ui2); }
+  if (on === "0" || on === "false") location.replace("app.html" + (location.search ? location.search + "&" : "?") + "ui2=0");
+} catch (e) { console.error(e); } })();
+</script>
+<!-- Vizier desktop page v2 (React + shadcn/ui). Built from app/web by `npm run build`; served flat like app.html (GET /ui/app2.html).
+     React renders the chrome (header, tabs, queue bar, panels, legend). The press path, queue, sync and panels are the SAME
+     script as app.html (app2core.js, extracted from app.html at build time), driving the same ids and globals the Rust side calls
+     (vizierStep, vizierPart, vizierTab, #topbtn). Opt-in: "ui2": true in vizier.json, or ?ui2=1. -->
+  <script type="module" crossorigin src="./app2.js"></script>
+  <link rel="stylesheet" crossorigin href="./app2.css">
+</head>
+<body>
+<div id="root" style="display:contents"></div>
+</body></html>

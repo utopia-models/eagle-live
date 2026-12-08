@@ -1,0 +1,4 @@
+node_modules
+dist
+public/app2core.js
+src/generated

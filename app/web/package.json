@@ -1,0 +1,30 @@
+{
+  "name": "vizier-desktop-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Vizier desktop page v2: React + shadcn/ui + Tailwind on Vite. Built flat into ../ui (app2.html, app2.js, app2.css, app2core.js). No service worker, no PWA plugin (vizier#14).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^25.0.1",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

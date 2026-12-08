@@ -1,6 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Utopia Vizier</title>
+<script id="ui2-redirect">
+/* The v2 page (React + shadcn, app/web) is opt-in: "ui2": true in vizier.json (the Tauri config command passes every key through), ?ui2=1, or localStorage vizier.ui2=1.
+   ?ui2=0 / "ui2": false stays here. The flag never touches the Rust side; a missing app2.html (an older server) stays here too. */
+(async () => { try {
+  const Q = new URLSearchParams(location.search); let on = Q.get("ui2");
+  if (on === null) { try { on = localStorage.getItem("vizier.ui2"); } catch {} }
+  if (on === null && window.__TAURI__) { const c = await window.__TAURI__.core.invoke("config"); if (c && c.ui2 !== undefined) on = String(c.ui2); }
+  if (on === "1" || on === "true") { const r = await fetch("app2.html", { method: "HEAD", cache: "no-store" }); if (r.ok) location.replace("app2.html" + location.search); }
+} catch (e) { console.error(e); } })();
+</script>
 <link rel="stylesheet" href="tokens.css">   <!-- the shared design tokens (design/tokens.css; the phone app uses the same values): the ONLY colour source -->
 <!-- served from the vizier checkout on Ra by GET /ui/app.html; a merge here is live with no app rebuild (gitops vizier-ra) -->
 <!-- Vizier desktop app UI. One page, three tabs over one live link to the vizier service (the user 2026-12-06):
@@ -218,6 +228,9 @@
   .keylegend b, #keylegend b { display:inline-block; margin-left:14px; padding:1px 7px; min-width:20px; text-align:center; border:1px solid var(--border); border-bottom-width:2px; border-radius:6px;
     background:var(--muted); color:var(--foreground); font:600 11px var(--font-mono); }
   .keylegend .note { margin-left:14px; color:var(--faint); }
+  .keylegend, #keylegend { white-space:nowrap; overflow:hidden; }   /* one line: a wrapped chip bar ate the script's last row (checked at 900 px) */
+  .keylegend b, #keylegend b { flex:none; }
+  @media (max-width:1100px) { .keylegend .note { display:none; } }
   .keylegend b:first-child, #keylegend b:first-child { margin-left:0; }
   /* the bottom bar is the shortcut chips (the legend). The old pill bar (Calls / Settings / Speaker Script) covered the legend and repeated the header tabs: hidden, its code kept for the phase-2 parity check */
   #modebar { display:none !important; }
