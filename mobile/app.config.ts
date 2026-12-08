@@ -1,10 +1,9 @@
 import type { ExpoConfig } from "expo/config";
 
-// Vizier: the script reader for Tyler's phone (UTO-10212). A SEPARATE Android app (not inside Eagle Eye). Gold on black.
+// Vizier: the script reader for Tyler's phone (UTO-10212). A SEPARATE Android app (not inside Eagle Eye). Amber on near-black (Radix sand + amber, shadcn tokens via NativeWind).
 // It reads the Vizier queue from Ra through the Eagle host (/api/vizier/*), the same two routes Eagle Eye uses:
 // the tailnet IP over http first (WireGuard encrypts it, no DNS to break), the public origin + Cloudflare Access service token as the fallback.
-const GOLD = "#e2b860";
-const INK = "#0a0a09";
+const INK = "#111110";
 
 const config: ExpoConfig = {
   name: "Vizier",

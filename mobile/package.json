@@ -3,8 +3,18 @@
   "version": "1.0.0",
   "main": "index.ts",
   "private": true,
-  "scripts": { "start": "expo start", "typecheck": "tsc --noEmit", "test": "tsx --test src/*.test.ts" },
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts"
+  },
   "dependencies": {
+    "@rn-primitives/portal": "^1.5.3",
+    "@rn-primitives/slot": "^1.5.2",
+    "@rn-primitives/switch": "^1.5.2",
+    "@rn-primitives/types": "^1.5.2",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-keep-awake": "~58.0.4",
@@ -13,8 +23,21 @@
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "lucide-react-native": "^1.88.0",
+    "nativewind": "^4.2.7",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "^5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-worklets": "0.13.0",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "3.4"
   },
-  "devDependencies": { "@types/react": "~19.3.0", "tsx": "^4.20.0", "typescript": "~6.0.3" }
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "babel-preset-expo": "^58.0.28",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3"
+  }
 }

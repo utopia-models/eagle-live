@@ -10,7 +10,7 @@ set -euo pipefail
 [ -z "${APK_BUILD_HELD:-}" ] && [ -x /usr/local/sbin/apk-build-run ] && exec /usr/local/sbin/apk-build-run "$0" "$@"
 SRC="${1:?mobile dir}"; OUT="${2:?out dir}"
 : "${VIZIER_KEYSTORE:?}" "${VIZIER_KEYSTORE_PASSWORD_FILE:?}"
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" ANDROID_SDK_ROOT="${ANDROID_HOME}" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
+ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/vizier-apk.XXXXXX")"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$OUT"
 rsync -a --exclude node_modules --exclude android --exclude ios --exclude .expo "$SRC/" "$W/"
