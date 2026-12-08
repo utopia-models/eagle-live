@@ -66,6 +66,18 @@ paths:
     post:
       summary: 'The recorder''s result: {"id", "state": "ready"|"recorded"|"redo"}.'
       responses: { "200": { description: the queue head } }
+  /api/vizier/sync:
+    post:
+      summary: 'The phone app''s offline outbox as one batch: {"device", "ops": [{"cid", "kind": "mark"|"take_log", ...}]}. Idempotent on cid; kind=mark is /queue/mark, kind=take_log is {script_id, sha, t_start, t_stop (epoch ms UTC), redo}.'
+      responses: { "200": { description: '{ok, results: [{cid, ok, dup?, error?}], rev, seq}' } }
+  /api/vizier/queue:
+    get:
+      summary: Same as GET /queue (same query: views, since, limit, ETag). The phone app's one prefix.
+      responses: { "200": { description: the queue } }
+  /api/vizier/take-log:
+    get:
+      summary: 'The phone take log rows (script id, sha, start/stop ms) with t_stop >= ?since; the take hub matches camera files to them by time.'
+      responses: { "200": { description: '{ok, rows}' } }
   /health:
     get:
       summary: Server state (the desktop app polls this every second)
