@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+google-services.json
+*.keystore
+*.p12
+*.jks
