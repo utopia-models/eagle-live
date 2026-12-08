@@ -2,13 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Utopia Vizier</title>
 <script id="ui2-redirect">
-/* The v2 page (React + shadcn, app/web) is opt-in: "ui2": true in vizier.json (the Tauri config command passes every key through), ?ui2=1, or localStorage vizier.ui2=1.
-   ?ui2=0 / "ui2": false stays here. The flag never touches the Rust side; a missing app2.html (an older server) stays here too. */
+/* The v2 page (React + shadcn, app/web) is the default since the real-window check on the EAGLE laptop (vizier PR "v2 default"). The way back is
+   "ui2": false in vizier.json (the Tauri config command passes every key through), ?ui2=0, or localStorage vizier.ui2=0: it stays on this page.
+   The flag never touches the Rust side; a missing app2.html (an older server) stays here too. */
 (async () => { try {
   const Q = new URLSearchParams(location.search); let on = Q.get("ui2");
   if (on === null) { try { on = localStorage.getItem("vizier.ui2"); } catch {} }
   if (on === null && window.__TAURI__) { const c = await window.__TAURI__.core.invoke("config"); if (c && c.ui2 !== undefined) on = String(c.ui2); }
-  if (on === "1" || on === "true") { const r = await fetch("app2.html", { method: "HEAD", cache: "no-store" }); if (r.ok) location.replace("app2.html" + location.search); }
+  if (on !== "0" && on !== "false") { const r = await fetch("app2.html", { method: "HEAD", cache: "no-store" }); if (r.ok) location.replace("app2.html" + location.search); }
 } catch (e) { console.error(e); } })();
 </script>
 <link rel="stylesheet" href="tokens.css">   <!-- the shared design tokens (design/tokens.css; the phone app uses the same values): the ONLY colour source -->

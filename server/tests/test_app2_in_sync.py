@@ -31,5 +31,10 @@ def test_app2_is_flat_and_registers_no_service_worker():
     assert "serviceWorker.register" not in (UI / "app2.js").read_text() + (UI / "app2core.js").read_text()
 
 
-def test_the_flag_is_opt_in():
-    assert 'id="ui2-redirect"' in HTML and 'on === "1" || on === "true"' in HTML
+def test_v2_is_the_default_and_ui2_false_is_the_way_back():
+    """cut over after the real-window check (always-on-top, Alt+V, taskbar restore, global keys) passed on the laptop; rollback = "ui2": false"""
+    assert 'id="ui2-redirect"' in HTML
+    assert 'if (on !== "0" && on !== "false") {' in HTML      # unset or anything else goes to app2.html
+    assert 'location.replace("app2.html"' in HTML
+    v2 = (UI / "app2.html").read_text()
+    assert 'on === "0" || on === "false"' in v2 and "app.html" in v2   # v2 hands an explicit 0 back to v1
