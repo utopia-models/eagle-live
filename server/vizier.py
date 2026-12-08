@@ -1671,15 +1671,15 @@ async def queue_go(req):
     return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
 
 
-async def queue_mark(req):
-    b = await body(req)
+def apply_mark(b: dict):
+    """Set one script's state (ready | recorded | redo, optional reason and take record). -> (queue, None) or (None, (error, status))."""
     state_ = b.get("state")
     if state_ not in QUEUE_STATES:
-        return bad("state is ready, recorded or redo")
+        return None, ("state is ready, recorded or redo", 400)
     q = queue_load()
     it = next((it for it in q["items"] if it["id"] == b.get("id")), None)
     if not it:
-        return bad("no such script in the queue", 404)
+        return None, ("no such script in the queue", 404)
     reason = " ".join(str(b.get("reason") or "").split())[:160] if state_ == "redo" else ""
     shown = take_shown(b.get("take")) if "take" in b else it.get("take")
     if it["state"] != state_ or (reason and it.get("redo") != reason) or shown != it.get("take"):
@@ -1698,7 +1698,97 @@ async def queue_mark(req):
             it.pop("take", None)
         q["items"] = queue_order(q["items"])
         queue_save(q)
-    return web.json_response(queue_head(q))
+    return q, None
+
+
+async def queue_mark(req):
+    q, err = apply_mark(await body(req))
+    return bad(*err) if err else web.json_response(queue_head(q))
+
+
+# ---------- PHONE SYNC: POST /api/vizier/sync (UTO-10212) ----------
+# The Vizier phone app (mobile/) holds the whole queue offline and sends what happened while it had no link as ONE batch:
+# {"device": "pixel-719", "ops": [{"cid", "kind": "mark" | "take_log", ...}]}. Each op is idempotent on its cid (a retried batch
+# answers every op again, applies none twice). kind=mark: {id, state, reason?} like POST /queue/mark. kind=take_log: {script_id, sha,
+# t_start, t_stop, redo?} with epoch-ms UTC times from the phone's clock; the row is appended to $VIZIER_DATA/take_log.jsonl, where the
+# take hub matches a camera file to it by time (then by transcript). GET /api/vizier/take-log?since=<ms> reads the rows back.
+# GET /api/vizier/queue is GET /queue (same query), so the phone has one prefix.
+SYNC_KINDS = ("mark", "take_log")
+SYNC_CIDS: dict = {}   # cid -> its result, bounded; take_log rows also survive a restart through take_log.jsonl
+
+
+def take_log_path() -> Path:
+    return DATA / "take_log.jsonl"
+
+
+def take_log_rows() -> list[dict]:
+    rows = []
+    try:
+        for line in take_log_path().read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return rows
+
+
+def sync_take_log(op: dict, device: str) -> dict:
+    try:
+        t0, t1 = int(op["t_start"]), int(op["t_stop"])
+    except (KeyError, TypeError, ValueError):
+        return {"ok": False, "error": "t_start and t_stop are epoch milliseconds"}
+    if t1 < t0 or not isinstance(op.get("script_id"), str):
+        return {"ok": False, "error": "script_id (string) and t_stop >= t_start are required"}
+    row = {"cid": op["cid"], "device": device, "script_id": op["script_id"][:96], "sha": str(op.get("sha") or "")[:64], "t_start": t0, "t_stop": t1,
+           "redo": bool(op.get("redo")), "received_at": int(time.time() * 1000)}
+    if any(r.get("cid") == row["cid"] for r in take_log_rows()):
+        return {"ok": True, "dup": True}
+    take_log_path().parent.mkdir(parents=True, exist_ok=True)
+    with take_log_path().open("a") as f:
+        f.write(json.dumps(row) + "\n")
+    return {"ok": True}
+
+
+async def api_sync(req):
+    b = await body(req)
+    ops = b.get("ops")
+    if not isinstance(ops, list) or len(ops) > 500:
+        return bad('send "ops": [{"cid", "kind", ...}] (at most 500)')
+    device = str(b.get("device") or "phone")[:40]
+    results = []
+    for op in ops:
+        cid = op.get("cid") if isinstance(op, dict) else None
+        if not (isinstance(cid, str) and 0 < len(cid) <= 64 and op.get("kind") in SYNC_KINDS):
+            results.append({"cid": cid, "ok": False, "error": "every op needs a cid (<= 64 chars) and kind mark or take_log"})
+            continue
+        if cid in SYNC_CIDS:
+            results.append({**SYNC_CIDS[cid], "cid": cid, "dup": True})
+            continue
+        if op["kind"] == "mark":
+            _, err = apply_mark(op)
+            res = {"ok": False, "error": err[0], "status": err[1]} if err else {"ok": True}
+        else:
+            res = sync_take_log(op, device)
+        if res["ok"] or res.get("status") == 404:   # a script that left the queue is final; a malformed op is the app's bug, also final
+            SYNC_CIDS[cid] = res
+            while len(SYNC_CIDS) > 2000:
+                SYNC_CIDS.pop(next(iter(SYNC_CIDS)))
+        results.append({"cid": cid, **res})
+    log_event({"t": time.time(), "ev": "phone_sync", "device": device, "ops": len(ops), "ok": sum(1 for r in results if r["ok"])})
+    q = queue_load()
+    return web.json_response({"ok": True, "results": results, "rev": q.get("rev", 0), "seq": q["seq"]})
+
+
+async def api_take_log(req):
+    if not authorized(req):
+        return bad("bad or missing bearer token", 401)
+    try:
+        since = int(req.query.get("since", "0"))
+    except ValueError:
+        return bad("since must be epoch milliseconds")
+    return web.json_response({"ok": True, "rows": [r for r in take_log_rows() if r["t_stop"] >= since]})
 
 
 # ---------- APPROVAL: GET /approval, POST /approve (the approver sees the gate evidence; Ready needs gates + approval) ----------
@@ -1913,7 +2003,7 @@ async def health(req):
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
                               "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
-                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since", "goto-ws"]})
+                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since", "goto-ws", "phone-sync"]})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------
@@ -2248,6 +2338,9 @@ def make_app() -> web.Application:
     r.add_get("/speaker-script", speaker_script)
     r.add_post("/speaker-script", write_script)
     r.add_get("/queue", queue_get)
+    r.add_get("/api/vizier/queue", queue_get)
+    r.add_post("/api/vizier/sync", api_sync)
+    r.add_get("/api/vizier/take-log", api_take_log)
     r.add_post("/queue", queue_put)
     r.add_post("/queue/go", queue_go)
     r.add_post("/queue/pin", queue_pin)
