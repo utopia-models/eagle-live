@@ -6,7 +6,7 @@
 #      EAGLE_ACCESS_ID / EAGLE_ACCESS_SECRET (Cloudflare Access service token baked in for the public fallback route; from Infisical, never committed).
 # Keystore and password live in Infisical (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64 / _PASSWORD); whoever runs this fetches them to a 0600 file first.
 set -euo pipefail
-SRC="${1:?mobile dir}"; OUT="${2:?out dir}"
+SRC="$(realpath "${1:?mobile dir}")"; mkdir -p "${2:?out dir}"; OUT="$(realpath "$2")"
 : "${VIZIER_KEYSTORE:?}" "${VIZIER_KEYSTORE_PASSWORD_FILE:?}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" ANDROID_SDK_ROOT="${ANDROID_HOME}" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/vizier-apk.XXXXXX")"; trap 'rm -rf "$W"' EXIT
