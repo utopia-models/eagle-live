@@ -1,0 +1,22 @@
+/* Vizier shared design tokens (Tyler 12-08: "Calm copy", BIGVU reader + Voice Memos record button).
+   ONE colour source for the desktop page (app/ui/app.html, served as /ui/tokens.css) and the phone app (mobile/tailwind.config.js uses the
+   same values). Variable names are shadcn/ui's (https://ui.shadcn.com/docs/theming) so the React + shadcn page of phase 2 reads them as is.
+   Values are the Radix Colors dark scales (sand, amber, red, green; MIT, @radix-ui/colors). design/tokens.css is the source;
+   app/ui/tokens.css is its served copy (server/tests/test_tokens.py asserts they are byte-equal). One accent only: amber. */
+:root {
+  --background: #111110;            /* sand-1 */
+  --foreground: #eeeeec;            /* sand-12 */
+  --card: #222221;                  /* sand-3 */
+  --card-foreground: #eeeeec;
+  --muted: #2a2a28;                 /* sand-4 */
+  --muted-foreground: #b5b3ad;      /* sand-11 */
+  --border: #3b3a37;                /* sand-6 */
+  --faint: #6f6d66;                 /* sand-9 */
+  --primary: #ffc53d;               /* amber-9: the one accent */
+  --primary-foreground: #111110;
+  --destructive: #e5484d;           /* red-9: record */
+  --success: #30a46c;               /* green-9: ring and tint only */
+  --radius: 10px;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}

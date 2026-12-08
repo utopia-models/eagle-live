@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Utopia Vizier</title>
+<link rel="stylesheet" href="tokens.css">   <!-- the shared design tokens (design/tokens.css; the phone app uses the same values): the ONLY colour source -->
 <!-- served from the vizier checkout on Ra by GET /ui/app.html; a merge here is live with no app rebuild (gitops vizier-ra) -->
 <!-- Vizier desktop app UI. One page, three tabs over one live link to the vizier service (the user 2026-12-06):
      VSLs     = the speaker script: the queue bar (◀ n/m Next ▶ title), the VSL / TAKE header and the script. The queue bar
@@ -16,123 +17,123 @@
      Server URL, in order: ?server= · the gear (saved in localStorage) · the app's config (VIZIER_SERVER env or
      vizier.json, see README) · http://127.0.0.1:8786. -->
 <style>
-  :root { --type:18px; --bg:#000; --fg:#f4f4f4; --dim:#808a99; --hi:#ffd34d; --accent:#7cc4ff; --me:#9be59b; --line:#232833; --rec:#ff4d4d; }
+  :root { --type:18px; --bg:var(--background); --fg:var(--foreground); --dim:var(--muted-foreground); --hi:var(--primary); --accent:var(--primary); --me:var(--muted-foreground); --line:var(--border); --rec:var(--destructive); }
   /* bottom-mode bar: persistent pill bar at bottom with mode picker */
-  #modebar { position:fixed; bottom:0; left:0; right:0; height:32px; background:#0d0f12; border-top:1px solid var(--line); z-index:100; display:flex; align-items:center; justify-content:space-between; padding:0 14px; font:600 12px system-ui,sans-serif; color:#eef1f5; }
+  #modebar { position:fixed; bottom:0; left:0; right:0; height:32px; background:var(--background); border-top:1px solid var(--line); z-index:100; display:flex; align-items:center; justify-content:space-between; padding:0 14px; font:600 12px var(--font-sans),sans-serif; color:var(--foreground); }
   #modebar .mode-pill { display:flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; border:1px solid var(--dim); cursor:pointer; transition:background .2s; white-space:nowrap; }
-  #modebar .mode-pill.on { background:var(--hi); border-color:var(--hi); color:#000; }
+  #modebar .mode-pill.on { background:var(--hi); border-color:var(--hi); color:var(--background); }
   #modebar .mode-pill:hover { background:var(--dim); }
-  #modebar .mode-pill.mode-calls.on { background:var(--accent); border-color:var(--accent); color:#000; }
-  #modebar .mode-pill.mode-call.on { background:var(--accent); border-color:var(--accent); color:#000; }
+  #modebar .mode-pill.mode-calls.on { background:var(--accent); border-color:var(--accent); color:var(--background); }
+  #modebar .mode-pill.mode-call.on { background:var(--accent); border-color:var(--accent); color:var(--background); }
   /* mode dropdown overlay */
-  #modeoverlay { position:fixed; bottom:32px; left:50%; transform:translateX(-50%); background:#151a21; border:1px solid var(--line); border-radius:8px; padding:8px 12px; z-index:200; min-width:200px; display:none; }
+  #modeoverlay { position:fixed; bottom:32px; left:50%; transform:translateX(-50%); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; z-index:200; min-width:200px; display:none; }
   #modeoverlay.on { display:block; }
-  #modeoverlay .mode-option { padding:4px 8px; border-radius:4px; cursor:pointer; margin:2px 0; font:600 12px system-ui,sans-serif; color:#eef1f5; transition:background .2s; }
+  #modeoverlay .mode-option { padding:4px 8px; border-radius:4px; cursor:pointer; margin:2px 0; font:600 12px var(--font-sans),sans-serif; color:var(--foreground); transition:background .2s; }
   #modeoverlay .mode-option.on, #modeoverlay .mode-option:hover { background:var(--dim); }
   * { box-sizing:border-box; }
   html, body { height:100%; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.35 var(--font-sans);
          overflow:hidden; display:flex; flex-direction:column; user-select:none; }
   /* one row at the default (quarter-screen) width: 6 px gaps, 7 px tab padding, no 'hidden' badge (the gear's tooltip says it);
      padding-right keeps the window buttons (#winctl, fixed, top right, 160 px) clear. Before, the HUD wrapped to three lines (vizier#15). */
   header { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:6px 10px; padding-right:170px; border-bottom:1px solid var(--line);
-           font:500 14px system-ui; color:var(--dim); background:#07090c; }
+           font:500 14px var(--font-sans); color:var(--dim); background:var(--background); }
   header b { color:var(--fg); font-weight:600; }
   /* the header is the grab bar (data-tauri-drag-region, main.rs remembers where it lands); the tabs and buttons keep their clicks */
   header, header b, header .grow, #title { cursor:grab; } header:active { cursor:grabbing; } .tab, header button { cursor:pointer; }
-  #dot { width:9px; height:9px; border-radius:50%; background:#c44; display:inline-block; }
-  #dot.on { background:#3c3; }
-  #dot.amber { background:#e8b931; }
+  #dot { width:9px; height:9px; border-radius:50%; background:var(--destructive); display:inline-block; }
+  #dot.on { background:var(--success); }
+  #dot.amber { background:var(--primary); }
   .tab { white-space:nowrap; padding:2px 7px; border-radius:5px; border:1px solid transparent; cursor:pointer; letter-spacing:.04em; }
   #hide { display:none; }
-  .tab.on { color:#000; background:var(--hi); font-weight:700; }
+  .tab.on { color:var(--background); background:var(--hi); font-weight:700; }
   .tab.calls.on { background:var(--me); }
   .tab.ctx.on { background:var(--hi); }
   .tab.set.on, .tab.desk.on, .tab.agt.on, .tab.ts.on { background:var(--accent); }
   /* SETTINGS / DESKS / AGENTS (the deployment's issue 13798): one list each, the selected row marked, arrows drive it */
-  #jobhdr { flex:0 0 auto; padding:6px 14px; background:#101a14; color:#cfeccf; border-bottom:1px solid #2c4a35; font:700 17px system-ui; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #jobhdr { flex:0 0 auto; padding:6px 14px; background:var(--card); color:var(--foreground); border-bottom:1px solid var(--border); font:700 17px var(--font-sans); letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #jobhdr:empty { display:none; }
   /* the VSL queue bar, the VSL / TAKE header and the Top button belong to VSLs: never on Calls or SETTINGS */
   body:not([data-mode="tscript"]) #qnav, body:not([data-mode="tscript"]) #jobhdr, body:not([data-mode="tscript"]) #topbtn { display:none !important; }
-  #qnav button { padding:3px 11px; font:700 13px system-ui; background:#1d2a3a; color:#cfe3ff; border:1px solid #2f6aa0; border-radius:6px; cursor:pointer; }
-  #qnext { background:#1f6f3a !important; border-color:#6fbf7a !important; color:#fff !important; }
-  #qpin.on { background:#ffd166 !important; border-color:#ffd166 !important; color:#101a14 !important; }
-  #jobhdr .vslk { display:inline-block; font:800 11px system-ui; letter-spacing:.14em; color:#101a14; background:#6fbf7a; border-radius:3px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
-  #jobhdr .jtag { font:600 12px system-ui; color:#7fa88a; }   /* the job tag is secondary: the position number is the big one */
-  #qpos .qn { font:800 20px system-ui; color:#fff; } #qpos .qw { font:700 12px system-ui; letter-spacing:.06em; text-transform:uppercase; color:#e8d58a; margin-left:4px; } #qpos .qw-recorded { color:#6fbf7a; } #qpos .qw-redo { color:#ff8a65; }
-  #jobhdr .mvp { font:600 14px system-ui; color:#e8d58a; white-space:normal; overflow:hidden; max-height:2.6em; margin-top:3px; }
-  #jobhdr .mvp .vslk { background:#e8d58a; }
+  #qnav button { padding:3px 11px; font:700 13px var(--font-sans); background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
+  #qnext { background:var(--success) !important; border-color:var(--success) !important; color:var(--foreground) !important; }
+  #qpin.on { background:var(--primary) !important; border-color:var(--primary) !important; color:var(--card) !important; }
+  #jobhdr .vslk { display:inline-block; font:800 11px var(--font-sans); letter-spacing:.14em; color:var(--card); background:var(--success); border-radius:3px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
+  #jobhdr .jtag { font:600 12px var(--font-sans); color:var(--faint); }   /* the job tag is secondary: the position number is the big one */
+  #qpos .qn { font:800 20px var(--font-sans); color:var(--foreground); } #qpos .qw { font:700 12px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--primary); margin-left:4px; } #qpos .qw-recorded { color:var(--success); } #qpos .qw-redo { color:var(--destructive); }
+  #jobhdr .mvp { font:600 14px var(--font-sans); color:var(--primary); white-space:normal; overflow:hidden; max-height:2.6em; margin-top:3px; }
+  #jobhdr .mvp .vslk { background:var(--primary); }
   /* the prompter's line-by-line look (the #text p / p.cur of the SCRIPT view, restored): one short line per row; the line he is on
      is INDENTED and highlighted with the arrow, the next line is dimmed, the lines already said are faded */
-  .row.you .v { font-weight:700; color:#fff; line-height:1.3; }
-  .row.ai .v { font-weight:400; font-size:20px; color:#6f7785; }
-  .row.hand .v { font-weight:800; color:#ffb347; }
+  .row.you .v { font-weight:700; color:var(--foreground); line-height:1.3; }
+  .row.ai .v { font-weight:400; font-size:20px; color:var(--faint); }
+  .row.hand .v { font-weight:800; color:var(--primary); }
   .panel .row.done { opacity:.28; }
   .panel .row.next { opacity:.6; }
   .panel .row.later { opacity:.4; }
-  .panel .row.cur { margin-left:36px; opacity:1; background:#1b2a3a; border-color:var(--hi); }
+  .panel .row.cur { margin-left:36px; opacity:1; background:var(--muted); border-color:var(--hi); }
   .panel .row.cur .v { color:var(--hi); font-weight:800; }
-  .msg.ysay { font-size:22px; font-weight:900; color:#fff; letter-spacing:.03em; }
-  .msg.aisay { font-size:18px; font-weight:700; color:#6f7785; letter-spacing:.03em; }
-  .msg.handsay { font-size:22px; font-weight:900; color:#ffb347; border-top:2px solid #ffb347; padding-top:8px; }
+  .msg.ysay { font-size:22px; font-weight:900; color:var(--foreground); letter-spacing:.03em; }
+  .msg.aisay { font-size:18px; font-weight:700; color:var(--faint); letter-spacing:.03em; }
+  .msg.handsay { font-size:22px; font-weight:900; color:var(--primary); border-top:2px solid var(--primary); padding-top:8px; }
   #p-tscript::after { content:""; display:block; height:100%; }   /* room under the last rows so every row can reach the top */
   .panel { flex:1; min-height:0; overflow-y:auto; padding:14px 28px 46px; scroll-padding:10px 0 50px; }   /* scrollIntoView clears the fixed key legend */
-  .panel .row { display:flex; align-items:baseline; gap:18px; padding:10px 14px; border-radius:8px; border:1px solid transparent; font:500 24px/1.3 system-ui; }
+  .panel .row { display:flex; align-items:baseline; gap:18px; padding:10px 14px; border-radius:8px; border:1px solid transparent; font:500 24px/1.3 var(--font-sans); }
   .panel .row .lm { flex:0 0 74px; color:var(--hi); font-weight:700; }
-  .panel .row.sel { border-color:var(--hi); background:#14181f; }
+  .panel .row.sel { border-color:var(--hi); background:var(--card); }
   .panel .row .k { flex:0 0 260px; color:var(--dim); font-size:18px; letter-spacing:.04em; }
   .panel .row .v { flex:1; min-width:0; }
-  .panel .row .h { flex:0 0 auto; color:var(--dim); font:600 13px system-ui; letter-spacing:.04em; }
-  .panel .row .v .on { color:#3ddc84; } .panel .row .v .off { color:#c0392b; }
+  .panel .row .h { flex:0 0 auto; color:var(--dim); font:600 13px var(--font-sans); letter-spacing:.04em; }
+  .panel .row .v .on { color:var(--success); } .panel .row .v .off { color:var(--destructive); }
   .panel .row.ro .v { color:var(--dim); }
-  .panel .msg { color:var(--dim); font:500 18px system-ui; padding:6px 14px; }
+  .panel .msg { color:var(--dim); font:500 18px var(--font-sans); padding:6px 14px; }
   .panel .err { color:var(--rec); }
-  .panel .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:10px; background:#5b6472; }
-  .panel .dot.green { background:#3ddc84; } .panel .dot.amber, .panel .dot.yellow { background:#ffd34d; } .panel .dot.red { background:#ff4d4d; }
+  .panel .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:10px; background:var(--faint); }
+  .panel .dot.green { background:var(--success); } .panel .dot.amber, .panel .dot.yellow { background:var(--primary); } .panel .dot.red { background:var(--destructive); }
   #rtabs { display:none !important; }   /* the one row of tabs is the header: VSLs / Calls / SETTINGS */
   /* SETTINGS: a raw transcript, large, newest at the bottom */
   .tab.pinned { border-color:var(--fg); }
   #rec { color:var(--rec); font-weight:700; }
   .grow { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  button { background:#1d2a3a; color:var(--fg); border:1px solid #2f4560; border-radius:6px; padding:3px 9px; font:13px system-ui; cursor:pointer; }
-  button.on { background:#5a1d1d; border-color:#a04040; }
-  #cfg { display:none; gap:6px; padding:6px 12px; background:#101418; border-bottom:1px solid var(--line); font:13px system-ui; }
+  button { background:var(--muted); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:3px 9px; font:13px var(--font-sans); cursor:pointer; }
+  button.on { background:var(--muted); border-color:var(--destructive); }
+  #cfg { display:none; gap:6px; padding:6px 12px; background:var(--background); border-bottom:1px solid var(--line); font:13px var(--font-sans); }
   #cfg.open { display:flex; }
-  #cfg input { flex:1; background:#000; color:var(--fg); border:1px solid #2f4560; border-radius:5px; padding:3px 6px; font:13px ui-monospace, monospace; }
+  #cfg input { flex:1; background:var(--background); color:var(--fg); border:1px solid var(--border); border-radius:5px; padding:3px 6px; font:13px var(--font-mono); }
   .mode { flex:1; min-height:0; display:none; flex-direction:column; }
   .mode.on { display:flex; }
   /* RECORD */
   #prompt { flex:1; min-height:0; position:relative; }
-  #text { position:absolute; inset:0; overflow:hidden; padding:0 28px 0 30px; font:500 var(--type)/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #text { position:absolute; inset:0; overflow:hidden; padding:0 28px 0 30px; font:500 var(--type)/1.4 var(--font-sans); }
   #text p { margin:0 0 .3em; opacity:.45; }
   #text p.cur { opacity:1; color:var(--hi); }
-  #text p.cue { font-size:.55em; font-style:italic; letter-spacing:.04em; opacity:.4; color:#7fb2ff; }
+  #text p.cue { font-size:.55em; font-style:italic; letter-spacing:.04em; opacity:.4; color:var(--primary); }
   #text p.cue::before { content:"ON SCREEN  "; font-style:normal; font-weight:700; }
-  #text .mark { font-size:.5em; font-weight:700; color:#7fb2ff; letter-spacing:.04em; vertical-align:middle; opacity:.8; }
-  #text p.cue.cur { opacity:.55; color:#7fb2ff; }
+  #text .mark { font-size:.5em; font-weight:700; color:var(--primary); letter-spacing:.04em; vertical-align:middle; opacity:.8; }
+  #text p.cue.cur { opacity:.55; color:var(--primary); }
   #text .padtop { height:10%; }
   #text .pad { height:75%; }
   /* the reading line (READ_AT, a third of the way down), marked by an arrow in the margin: the current line is the one on it */
   #readline { position:absolute; left:0; right:0; top:calc(10% + .7em); height:0; font-size:var(--type); pointer-events:none; }
   #readline::before { content:""; position:absolute; left:6px; top:-6px; border:6px solid transparent; border-left:11px solid var(--hi); }
   #spd { font:600 12px ui-monospace, monospace; color:var(--dim); white-space:nowrap; }   /* one line: a wrapped HUD tripled the header's height */
-  #spd.play { color:#3c3; }
+  #spd.play { color:var(--success); }
   #spd, #gear, #cfg { display:none !important; }   /* the user 2026-11-16: no speed HUD, no server-config row on screen */
-  #coach { flex:0 0 auto; padding:10px 20px; background:#13202e; color:#9fd3ff; font:600 21px/1.32 system-ui;
-           border-top:2px solid #2f6aa0; white-space:pre-line; max-height:34%; overflow:hidden; }
-  #coach b { color:#fff; }
-  #keys { font:500 12px system-ui; color:var(--dim); }
+  #coach { flex:0 0 auto; padding:10px 20px; background:var(--card); color:var(--muted-foreground); font:600 21px/1.32 var(--font-sans);
+           border-top:2px solid var(--border); white-space:pre-line; max-height:34%; overflow:hidden; }
+  #coach b { color:var(--foreground); }
+  #keys { font:500 12px var(--font-sans); color:var(--dim); }
   /* RECORD tabs: SCRIPT is the prompter; CONTEXT and DO NOT SAY are for reading while preparing */
-  .keylegend { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:5px 14px; background:#0d0f12; border-top:1px solid var(--line); font:600 12px system-ui; color:var(--dim); letter-spacing:.02em; text-align:center; }
+  .keylegend { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:5px 14px; background:var(--background); border-top:1px solid var(--line); font:600 12px var(--font-sans); color:var(--dim); letter-spacing:.02em; text-align:center; }
   .keylegend b { color:var(--fg); }
-  #keylegend { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:5px 14px; background:#0d0f12; border-top:1px solid var(--line); font:600 12px system-ui; color:var(--dim); letter-spacing:.02em; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }   /* one line (23 px): the rest of the window is script */
+  #keylegend { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:5px 14px; background:var(--background); border-top:1px solid var(--line); font:600 12px var(--font-sans); color:var(--dim); letter-spacing:.02em; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }   /* one line (23 px): the rest of the window is script */
   #keylegend b { color:var(--fg); }
-  #rtabs { flex:0 0 auto; display:none; gap:4px; padding:6px 14px 0; border-bottom:1px solid var(--line); font:600 13px system-ui; letter-spacing:.06em; }
+  #rtabs { flex:0 0 auto; display:none; gap:4px; padding:6px 14px 0; border-bottom:1px solid var(--line); font:600 13px var(--font-sans); letter-spacing:.06em; }
   #rtabs.on { display:flex; }
   #rtabs span { padding:5px 12px; color:var(--dim); cursor:pointer; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; }
-  #rtabs span.on { color:var(--fg); background:#11161d; border-color:var(--line); }
+  #rtabs span.on { color:var(--fg); background:var(--card); border-color:var(--line); }
   #rtabs span[hidden] { display:none; }
-  #doc { flex:1; min-height:0; overflow-y:auto; padding:10px 30px 46px; font:400 var(--type)/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; user-select:text; display:none; }
+  #doc { flex:1; min-height:0; overflow-y:auto; padding:10px 30px 46px; font:400 var(--type)/1.4 var(--font-sans); user-select:text; display:none; }
   #doc.on { display:block; }
   #doc h1 { font-size:1.2em; margin:0 0 .5em; color:var(--hi); }
   #doc h2 { font-size:1.1em; margin:1.1em 0 .35em; color:var(--accent); }
@@ -141,59 +142,102 @@
   #doc p { margin:0 0 .6em; }
   #doc ul, #doc ol { margin:0 0 .6em; padding-left:1.3em; }
   #doc li { margin:.15em 0; }
-  #doc code { font:.9em ui-monospace, monospace; background:#161b22; padding:0 4px; border-radius:4px; }
-  #doc b { color:#fff; }
+  #doc code { font:.9em var(--font-mono); background:var(--muted); padding:0 4px; border-radius:4px; }
+  #doc b { color:var(--foreground); }
   /* BUILD: the tail of the server's build log (GET /buildlog), newest first; click to expand; hidden when empty */
-  #build { flex:0 0 auto; display:none; padding:6px 14px 8px; background:#0b0f0b; border-top:1px solid #24402a;
-           font:14px/1.35 system-ui; color:var(--dim); cursor:pointer; max-height:40%; overflow:hidden; }
+  #build { flex:0 0 auto; display:none; padding:6px 14px 8px; background:var(--background); border-top:1px solid var(--border);
+           font:14px/1.35 var(--font-sans); color:var(--dim); cursor:pointer; max-height:40%; overflow:hidden; }
   #build.on { display:block; }
   /* SCRIPT shows only the spoken lines: no coach bar, no build log, no part heading, no ON SCREEN cues */
   body[data-mode="rec"] #coach, body[data-mode="rec"] #build, body[data-mode="rec"] #title, body[data-mode="rec"] #text p.cue { display:none !important; }
-  #build .h { font:600 11px system-ui; letter-spacing:.08em; color:#6fbf7a; margin-bottom:3px; }
+  #build .h { font:600 11px var(--font-sans); letter-spacing:.08em; color:var(--success); margin-bottom:3px; }
   #build div.l { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #build div.l:first-of-type { color:var(--fg); }
   #build.open div.l { white-space:normal; }
-  #doing div.l { padding:2px 0; font-size:15px; } #doing .t { color:#6fbf7a; font:13px ui-monospace, monospace; margin-right:10px; }
-  #build .t { color:#6fbf7a; font:12px ui-monospace, monospace; margin-right:8px; }
+  #doing div.l { padding:2px 0; font-size:15px; } #doing .t { color:var(--success); font:13px var(--font-mono); margin-right:10px; }
+  #build .t { color:var(--success); font:12px var(--font-mono); margin-right:8px; }
   /* CALLS: the live call copilot. Left: the transcript (ME / THEM). Right: cards, newest on top. Prompter-size type. */
   #m-calls { padding:0; }
-  #callshd { flex:0 0 auto; display:flex; align-items:center; gap:14px; padding:10px 28px; border-bottom:1px solid var(--line); font:600 22px system-ui; }
+  #callshd { flex:0 0 auto; display:flex; align-items:center; gap:14px; padding:10px 28px; border-bottom:1px solid var(--line); font:600 22px var(--font-sans); }
   #callstitle { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  #callslive { display:inline-flex; align-items:center; gap:8px; font:600 14px system-ui; color:var(--dim); letter-spacing:.06em; }
-  #callslive i { width:12px; height:12px; border-radius:50%; background:#5a6270; display:inline-block; }
-  #callslive.on { color:#3c3; } #callslive.on i { background:#3c3; box-shadow:0 0 8px #3c3; }
-  #callsclear { padding:4px 14px; font:700 14px system-ui; background:#1d2a3a; color:#cfe3ff; border:1px solid #2f6aa0; border-radius:6px; cursor:pointer; }
+  #callslive { display:inline-flex; align-items:center; gap:8px; font:600 14px var(--font-sans); color:var(--dim); letter-spacing:.06em; }
+  #callslive i { width:12px; height:12px; border-radius:50%; background:var(--faint); display:inline-block; }
+  #callslive.on { color:var(--success); } #callslive.on i { background:var(--success); box-shadow:0 0 8px var(--success); }
+  #callsclear { padding:4px 14px; font:700 14px var(--font-sans); background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
   #callsbody { flex:1; min-height:0; display:flex; }
   #callstr, #callscards { flex:1 1 0; min-width:0; overflow-y:auto; padding:16px 28px 24px; user-select:text; }
   #callstr { display:flex; flex-direction:column; border-right:1px solid var(--line); }
   #callstr .sp { flex:1 0 0; }
-  #callstr .ln { margin:0 0 .5em; font:500 26px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #callstr .ln { margin:0 0 .5em; font:500 26px/1.35 var(--font-sans); }
   #callstr .ln.me { color:var(--me); } #callstr .ln.them { color:var(--fg); }
-  #callstr .ln i { font:700 .5em system-ui; font-style:normal; letter-spacing:.1em; opacity:.7; margin-right:.9em; vertical-align:.2em; }
+  #callstr .ln i { font:700 .5em var(--font-sans); font-style:normal; letter-spacing:.1em; opacity:.7; margin-right:.9em; vertical-align:.2em; }
   #callstr .ln.partial { opacity:.45; }
-  #callscards .card { border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:12px 16px; margin-bottom:14px; background:#0b0e13; position:relative; }
+  #callscards .card { border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:12px 16px; margin-bottom:14px; background:var(--card); position:relative; }
   #callscards .card:first-child { border-left-color:var(--hi); }
-  #callscards .card time { position:absolute; top:8px; right:12px; font:500 12px ui-monospace, monospace; color:var(--dim); }
-  #callscards .card div { margin:0 0 .35em; font:500 22px/1.3 system-ui, sans-serif; color:var(--dim); }
+  #callscards .card time { position:absolute; top:8px; right:12px; font:500 12px var(--font-mono); color:var(--dim); }
+  #callscards .card div { margin:0 0 .35em; font:500 22px/1.3 var(--font-sans); color:var(--dim); }
   #callscards .card div.say { font-size:30px; color:var(--fg); font-weight:600; white-space:pre-line; }   /* a bullets card: one bullet per line */
-  #callscards .card b { display:block; font:700 12px system-ui; letter-spacing:.14em; color:var(--accent); }
+  #callscards .card b { display:block; font:700 12px var(--font-sans); letter-spacing:.14em; color:var(--accent); }
   #callscards .card div.say b { color:var(--hi); }
-  #callstr .none, #callscards .none { color:var(--dim); font:500 20px system-ui; }
+  #callstr .none, #callscards .none { color:var(--dim); font:500 20px var(--font-sans); }
   #winctl { position:fixed; top:0; right:0; z-index:2147483647; display:flex; height:32px; }
-  #winctl button { width:40px; height:32px; border:0; background:transparent; color:#cfe3ff; font:15px system-ui; cursor:pointer; padding:0; }
-  #winctl button:hover { background:#2a3340; } #winctl #wclose:hover { background:#c42b1c; color:#fff; } #winctl #wpin.on { color:#ffd166; }
+  #winctl button { width:40px; height:32px; border:0; background:transparent; color:var(--foreground); font:15px var(--font-sans); cursor:pointer; padding:0; }
+  #winctl button:hover { background:var(--muted); } #winctl #wclose:hover { background:var(--destructive); color:var(--foreground); } #winctl #wpin.on { color:var(--primary); }
+
+  /* ---- Calm copy (Tyler 12-08): Inter or the system face, Lucide icons, one amber accent, a red ring for recording, key-cap chips in the bottom bar.
+     Colours come only from tokens.css. These rules sit last so they win; the structure, ids and sizes above are unchanged. ---- */
+  .ic { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:-.14em; flex:none; }
+  body { font-family:var(--font-sans); -webkit-font-smoothing:antialiased; }
+  header { background:var(--background); border-bottom-color:var(--border); }
+  .tab { border-radius:999px; padding:2px 11px; color:var(--muted-foreground); font-weight:600; letter-spacing:.02em; }
+  .tab:hover { background:var(--muted); }
+  .tab.on, .tab.calls.on, .tab.ctx.on, .tab.set.on, .tab.desk.on, .tab.agt.on, .tab.ts.on { background:var(--primary); color:var(--primary-foreground); font-weight:700; }
+  button, #qnav button, #topbtn { display:inline-flex; align-items:center; gap:5px; background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:999px; padding:3px 12px; font:600 13px var(--font-sans); cursor:pointer; }
+  button:hover, #qnav button:hover, #topbtn:hover { border-color:var(--faint); }
+  #qnext { background:var(--primary) !important; border-color:var(--primary) !important; color:var(--primary-foreground) !important; }
+  #qpin.on { background:var(--primary) !important; border-color:var(--primary) !important; color:var(--primary-foreground) !important; }
+  #dot { background:var(--destructive); } #dot.on { background:var(--success); } #dot.amber { background:var(--primary); }
+  #jobhdr { background:var(--background); color:var(--foreground); border-bottom:1px solid var(--border); }
+  #jobhdr .vslk { background:var(--primary); color:var(--primary-foreground); border-radius:999px; padding:1px 8px; }
+  #jobhdr .mvp .vslk { background:var(--primary); }
+  #jobhdr .jtag { color:var(--faint); }
+  #qpos .qn { color:var(--foreground); } #qpos .qw { color:var(--primary); } #qpos .qw-recorded { color:var(--success); } #qpos .qw-redo { color:var(--destructive); }
+  .panel .row { border-radius:var(--radius); }
+  .panel .row.cur { background:var(--card); border-color:var(--primary); }
+  .panel .row.cur .v { color:var(--primary); }
+  .panel .row.sel { background:var(--card); border-color:var(--primary); }
+  .row.hand .v, .msg.handsay { color:var(--primary); border-color:var(--primary); }
+  #text p { opacity:.45; } #text p.cur { color:var(--primary); }
+  #readline::before { border-left-color:var(--primary); }
+  /* recording: the red ring, as on the phone's record button (a ring with a red centre; ring pulses nowhere: calm) */
+  .panel .row .v .on.rec { color:var(--foreground); }
+  .panel .row .v .on.rec::before { content:""; display:inline-block; width:14px; height:14px; margin-right:10px; vertical-align:-1px; box-sizing:border-box; border-radius:50%;
+    border:2px solid var(--foreground); background:radial-gradient(circle, var(--destructive) 0 52%, transparent 56%); }
+  /* the bottom bar: shortcut key-cap chips (Raycast action bar pattern) */
+  .keylegend, #keylegend { display:flex; align-items:center; justify-content:center; gap:6px; background:var(--background); border-top:1px solid var(--border); color:var(--faint); font:500 12px var(--font-sans); letter-spacing:0; }
+  .keylegend b, #keylegend b { display:inline-block; margin-left:14px; padding:1px 7px; min-width:20px; text-align:center; border:1px solid var(--border); border-bottom-width:2px; border-radius:6px;
+    background:var(--muted); color:var(--foreground); font:600 11px var(--font-mono); }
+  .keylegend .note { margin-left:14px; color:var(--faint); }
+  .keylegend b:first-child, #keylegend b:first-child { margin-left:0; }
+  /* the bottom bar is the shortcut chips (the legend). The old pill bar (Calls / Settings / Speaker Script) covered the legend and repeated the header tabs: hidden, its code kept for the phase-2 parity check */
+  #modebar { display:none !important; }
+  #callscards .card { background:var(--card); border-left-color:var(--primary); border-radius:var(--radius); }
+  #winctl button { background:transparent; border:0; border-radius:0; color:var(--muted-foreground); padding:0; display:flex; align-items:center; justify-content:center; width:40px; height:32px; }
+  #winctl button .ic { width:15px; height:15px; }
+  #winctl button:hover { background:var(--muted); color:var(--foreground); } #winctl #wclose:hover { background:var(--destructive); color:var(--foreground); }
+  #winctl #wpin.on { color:var(--primary); }
 </style></head>
 <body>
-<div id="winctl"><button id="wpin" title="always on top: ON (Vizier stays above other windows)">&#128204;</button><button id="wmin" title="Minimize">&#8211;</button><button id="wmax" title="Maximize / restore">&#9633;</button><button id="wclose" title="Close Vizier">&#10005;</button></div>
+<div id="winctl"><button id="wpin" title="always on top: ON (Vizier stays above other windows)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="wmin" title="Minimize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="wmax" title="Maximize / restore"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button id="wclose" title="Close Vizier"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <header data-tauri-drag-region>
   <span id="dot" title="link to the vizier service"></span><b data-tauri-drag-region title="drag to move Vizier; its edges resize it">Vizier</b>
   <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
   <span class="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
   <span class="tab set" id="tab-settings" title="SETTINGS: every Eagle setting; arrows change them">SETTINGS</span>
-  <button id="topbtn" title="back to line 1, lit" style="padding:3px 11px;font:700 13px system-ui;background:#1d2a3a;color:#cfe3ff;border:1px solid #2f6aa0;border-radius:6px;cursor:pointer">&#8679; Top</button>   <!-- in the header row, never fixed (vizier#76 self-test); VSLs only -->
+  <button id="topbtn" title="back to line 1, lit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/></svg> Top</button>   <!-- in the header row, never fixed (vizier#76 self-test); VSLs only -->
   <span id="tab-qc" hidden></span><span id="tab-approval" hidden></span>   <!-- QC and APPROVAL removed (the user 2026-11-22: "fix or remove"); the gate runs before Vizier, not in it -->
   <span id="tab-rec" hidden></span><span id="tab-ctx" hidden></span>   <!-- the teleprompter is gone: inert stubs so old refs stay null-safe -->
-  <span id="qnav" hidden style="white-space:nowrap"><button id="qprev" title="the script before (Left)">&#9664;</button> <b id="qpos" title="place in the script queue"></b> <button id="qnext" title="the next script (Right)">Next &#9654;</button> <button id="qpin" title="pin this one script for the recording session: Next then steps its lines">&#128204; Pin</button> <span id="qlabel" style="opacity:.8"></span></span>
+  <span id="qnav" hidden style="white-space:nowrap"><button id="qprev" title="the script before (Left)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button> <b id="qpos" title="place in the script queue"></b> <button id="qnext" title="the next script (Right)">Next <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button> <button id="qpin" title="pin this one script for the recording session: Next then steps its lines"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg> Pin</button> <span id="qlabel" style="opacity:.8"></span></span>
   <span class="grow" data-tauri-drag-region><span id="rec"></span> <span id="title" data-tauri-drag-region>connecting…</span></span>
   <span id="spd"></span>
   <span id="media"></span>
@@ -211,13 +255,13 @@
   <div class="mode-option mode-option-set" data-target="settings">Settings</div>
   <div class="mode-option mode-option-tscript" data-target="tscript">Speaker Script</div>
 </div>
-<div id="clipbanner" hidden style="flex:0 0 auto;padding:6px 10px;background:#b3261e;color:#fff;font:700 14px system-ui"></div>   <!-- the clip player has no clip for the row (GET /player/banner): red, never a silent still screen -->
+<div id="clipbanner" hidden style="flex:0 0 auto;padding:6px 10px;background:var(--destructive);color:var(--foreground);font:700 14px var(--font-sans)"></div>   <!-- the clip player has no clip for the row (GET /player/banner): red, never a silent still screen -->
 <div id="jobhdr" title="the job, niche, one-shot system and take number (from the script's title line)"></div>
 <div id="cfg"><span>server</span><input id="srv" spellcheck="false"><button id="srv-save">save</button></div>
 <audio id="callaudio" autoplay></audio>
 
 <section class="mode" id="m-rec" hidden style="display:none !important">
-  <div id="keylegend"><b>↑ ↓</b> scroll &nbsp;·&nbsp; <b>← →</b> part &nbsp;·&nbsp; <b>Tab</b> VSLs / Calls / Settings &nbsp;·&nbsp; <b>Alt+V</b> show / hide</div>
+  <div id="keylegend"><b>↑ ↓</b> scroll <b>← →</b> part <b>Tab</b> VSLs / Calls / Settings <b>Alt+V</b> show / hide</div>
   <nav id="rtabs"><span data-t="script" class="on">SCRIPT</span><span data-t="context" hidden>CONTEXT</span><span data-t="notes" hidden>DO NOT SAY</span></nav>
   <div id="prompt"><div id="text"></div><div id="readline"></div></div>
   <div id="doc"></div>
@@ -228,11 +272,11 @@
   <div id="callsbody"><div id="callstr"><div class="sp"></div></div><div id="callscards"></div></div>
 </section>
 <section class="mode" id="m-settings"><div class="panel" id="p-settings"></div>
-  <div id="keylegend-s" class="keylegend"><b>Tab</b> next panel &nbsp;·&nbsp; <b>↑ ↓</b> pick a setting &nbsp;·&nbsp; <b>← →</b> change it &nbsp;·&nbsp; <b>Alt+V</b> show / hide</div></section>
+  <div id="keylegend-s" class="keylegend"><b>Tab</b> next panel <b>↑ ↓</b> pick a setting <b>← →</b> change it <b>Alt+V</b> show / hide</div></section>
 <section class="mode" id="m-tscript"><div class="panel" id="p-tscript"></div>
-  <div class="keylegend"><b>Tab</b> next panel &nbsp;·&nbsp; <b>↑ ↓</b> step a line &nbsp;·&nbsp; <b>← →</b> script &nbsp;·&nbsp; the arrow marks the line ahead &nbsp;·&nbsp; nothing moves but by your keys</div></section>
+  <div class="keylegend"><b>Tab</b> next panel <b>↑ ↓</b> step a line <b>← →</b> script <b>Alt+V</b> show / hide <span class="note">the arrow marks the line ahead · nothing moves but by your keys</span></div></section>
 <section class="mode" id="m-qc"><div class="panel" id="p-qc"></div>
-  <div class="keylegend"><b>Tab</b> next panel &nbsp;·&nbsp; <b>↑ ↓</b> scroll &nbsp;·&nbsp; read-only: the QA checklist and the last vsl_qa verdict</div></section>
+  <div class="keylegend"><b>Tab</b> next panel <b>↑ ↓</b> scroll <span class="note">read-only: the QA checklist and the last vsl_qa verdict</span></div></section>
 <section class="mode" id="m-approval"><div class="panel" id="p-approval"></div></section>
 <footer id="build" title="the build log the server follows; click to show more"></footer>
 
@@ -735,7 +779,7 @@ const vslS = { on: false, busy: null, error: "", configured: true, local: 0 };
 function vslLabel() {
   if (!vslS.configured) return '<span>not configured on this server</span>';
   const s = vslS.busy === "saving" ? ' <span style="color:var(--dim)">· saving the last take…</span>' : vslS.busy === "starting" ? ' <span style="color:var(--dim)">· starting…</span>' : "";
-  return (vslS.on ? '<span class="on">Recording</span>' : '<span class="off">Not recording</span>') + s + (vslS.error ? ` <span style="color:var(--rec)">· ${esc(vslS.error)}</span>` : "");
+  return (vslS.on ? '<span class="on rec">Recording</span>' : '<span class="off">Not recording</span>') + s + (vslS.error ? ` <span style="color:var(--rec)">· ${esc(vslS.error)}</span>` : "");
 }
 function vslPaint() {   // issue 14552: no REC pill; the SETTINGS row is the only place the state is written
   if (mode === "settings") drawSettings();
@@ -864,11 +908,12 @@ const lite = () => !!(health.caps && health.caps.includes("queue-lite"));   // o
 const keep = (k, v) => { try { localStorage.setItem("vizier.last." + k, JSON.stringify(v)); } catch {} };
 const kept = k => { try { return JSON.parse(localStorage.getItem("vizier.last." + k)); } catch { return null; } };
 // Single-script pin mode (a recording session): one script stays on screen; Next / Right and Left step ITS lines, never another script.
+const ICON_PIN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`, ICON_NEXT = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;   // Lucide (ISC)
 function setPinned(p) {
   queuePinned = p || null;
   $("qpin").classList.toggle("on", !!queuePinned);
-  $("qpin").textContent = queuePinned ? "\u{1F4CC} Pinned" : "\u{1F4CC} Pin";
-  $("qnext").innerHTML = queuePinned ? "Next line &#9654;" : "Next &#9654;";
+  $("qpin").innerHTML = ICON_PIN + (queuePinned ? " Pinned" : " Pin");
+  $("qnext").innerHTML = (queuePinned ? "Next line " : "Next ") + ICON_NEXT;
   $("qnext").title = queuePinned ? "the next line of the pinned script (Right)" : "the next script (Right)";
   $("qprev").title = queuePinned ? "the line before (Left)" : "the script before (Left)";
 }
