@@ -8,7 +8,7 @@
 set -euo pipefail
 # one APK build at a time on nova, capped (12-08 load 90): re-exec through the shared wrapper (fleet lib/_infra/scripts/apk-build-run)
 [ -z "${APK_BUILD_HELD:-}" ] && [ -x /usr/local/sbin/apk-build-run ] && exec /usr/local/sbin/apk-build-run "$0" "$@"
-SRC="${1:?mobile dir}"; OUT="${2:?out dir}"
+SRC="$(realpath "${1:?mobile dir}")"; mkdir -p "${2:?out dir}"; OUT="$(realpath "$2")"
 : "${VIZIER_KEYSTORE:?}" "${VIZIER_KEYSTORE_PASSWORD_FILE:?}"
 ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/vizier-apk.XXXXXX")"; trap 'rm -rf "$W"' EXIT
