@@ -1,1 +1,19 @@
-{ "extends": "expo/tsconfig.base", "compilerOptions": { "strict": true, "allowImportingTsExtensions": true, "noEmit": true }, "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts"], "exclude": ["node_modules", "android", "src/*.test.ts"] }
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "nativewind-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "android",
+    "src/*.test.ts"
+  ]
+}

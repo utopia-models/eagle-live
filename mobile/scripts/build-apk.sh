@@ -6,9 +6,11 @@
 #      EAGLE_ACCESS_ID / EAGLE_ACCESS_SECRET (Cloudflare Access service token baked in for the public fallback route; from Infisical, never committed).
 # Keystore and password live in Infisical (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64 / _PASSWORD); whoever runs this fetches them to a 0600 file first.
 set -euo pipefail
+# one APK build at a time on nova, capped (12-08 load 90): re-exec through the shared wrapper (fleet lib/_infra/scripts/apk-build-run)
+[ -z "${APK_BUILD_HELD:-}" ] && [ -x /usr/local/sbin/apk-build-run ] && exec /usr/local/sbin/apk-build-run "$0" "$@"
 SRC="$(realpath "${1:?mobile dir}")"; mkdir -p "${2:?out dir}"; OUT="$(realpath "$2")"
 : "${VIZIER_KEYSTORE:?}" "${VIZIER_KEYSTORE_PASSWORD_FILE:?}"
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" ANDROID_SDK_ROOT="${ANDROID_HOME}" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
+ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/vizier-apk.XXXXXX")"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$OUT"
 rsync -a --exclude node_modules --exclude android --exclude ios --exclude .expo "$SRC/" "$W/"
@@ -17,7 +19,7 @@ P="$(cat "$VIZIER_KEYSTORE_PASSWORD_FILE")"
 npm ci --no-audit --no-fund --loglevel=error
 CI=1 npx expo prebuild -p android --clean --no-install >/dev/null
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-(cd android && ./gradlew --no-daemon -q assembleRelease \
+(cd android && ./gradlew --no-daemon --max-workers=4 -q assembleRelease \
   -Pandroid.injected.signing.store.file="$VIZIER_KEYSTORE" -Pandroid.injected.signing.store.password="$P" \
   -Pandroid.injected.signing.key.alias=vizier -Pandroid.injected.signing.key.password="$P" \
   -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -PreactNativeArchitectures="${ABIS:-arm64-v8a}")
