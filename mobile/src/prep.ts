@@ -9,7 +9,12 @@ export type PackFull = {
   process?: { themes?: Theme[]; tests?: Sourced[]; dont_say?: Sourced[] };
 };
 export type Card = { id: string; tier?: "main" | "more"; hook: string; number: string; exact?: string; beat?: string; outcome: string };
-export type NextInterview = { summary: string; start: string; end: string; venue: string | null; minutes_until: number; live: boolean };
+export type NextInterview = { summary: string; start: string; end: string; venue: string | null; minutes_until: number; live: boolean; requested?: boolean };
+
+export const NO_PACK_LINE = "No prep pack yet; Eagle builds one";
+/** What a next-interview card does on tap: a matched pack opens; with none it still answers (event details + the no-pack line) and files the request once. */
+export const nextTap = (n: NextInterview): { action: "open"; venue: string } | { action: "details"; line: string; file: boolean } =>
+  n.venue ? { action: "open", venue: n.venue } : { action: "details", line: NO_PACK_LINE, file: !n.requested };
 
 /** A claim shows only with an https source; anything else (a local scratch path, nothing) is dropped, never shown as a bare claim. */
 export const web = (s?: string): string | null => (s && /^https?:\/\//.test(s) ? s : null);
