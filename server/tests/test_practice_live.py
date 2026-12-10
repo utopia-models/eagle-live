@@ -122,3 +122,22 @@ def test_audio_answer_is_async_202_then_card_lands_in_the_run(vz):
         return first, got
     (st, j), got = run(v, f)
     assert st == 202 and j["pending"] and got["answers"][0]["length_s"] == 20.0 and got["status"] == "done"
+
+
+def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
+    v, tmp, mp = vz
+    import practice_live as pl
+    calls = {"n": 0}
+    async def flaky():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return []
+        raise TimeoutError("busy box")
+    mp.setattr(pl, "_read_events", flaky)
+    mp.setenv("VIZIER_CAL_CMD", "x")
+    pl._CAL.update(t=0, events=None, ok_t=0.0)
+    assert asyncio.run(pl.capture_block()) is None            # good read
+    pl._CAL["t"] = 0                                          # cache expired, the refresh times out: the last good read stands
+    assert asyncio.run(pl.capture_block()) is None
+    pl._CAL.update(t=0, ok_t=0.0)                             # no good read in 15 min: refuse
+    assert "calendar unreadable" in asyncio.run(pl.capture_block())

@@ -56,7 +56,7 @@ def load_pack(venue: str) -> dict | None:
 
 # ---------- policy: never capture during an "AI interview" event ----------
 
-_CAL: dict = {"t": 0.0, "events": None, "err": ""}
+_CAL: dict = {"t": 0.0, "events": None, "err": "", "ok_t": 0.0}
 
 
 def _cal_cmd() -> list[str] | None:
@@ -79,7 +79,7 @@ async def _read_events() -> list[dict]:
     cmd = [a.replace("{start}", (now - dt.timedelta(hours=12)).isoformat()).replace("{end}", (now + dt.timedelta(hours=12)).isoformat())
            for a in cmd]
     p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await asyncio.wait_for(p.communicate(), 25)
+    out, _ = await asyncio.wait_for(p.communicate(), 60)
     if p.returncode != 0:
         raise RuntimeError(f"calendar command exit {p.returncode}")
     return json.loads(out)
@@ -108,11 +108,13 @@ async def capture_block(what: str = "capture") -> str | None:
     if not (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()):
         return None
     now = time.time()
-    if _CAL["events"] is None or now - _CAL["t"] > 20:
+    if _CAL["events"] is None or now - _CAL["t"] > 60:   # the events list covers +-12 h, so a recent read still answers "is one on now"
         try:
-            _CAL.update(events=await _read_events(), err="")
+            _CAL.update(events=await _read_events(), err="", ok_t=now)
         except Exception as e:   # noqa: BLE001
-            _CAL.update(events=None, err=f"{type(e).__name__}: {e}"[:200])
+            _CAL["err"] = f"{type(e).__name__}: {e}"[:200]
+            if now - _CAL.get("ok_t", 0) > 900:   # no good read in 15 min: unknown calendar = no capture
+                _CAL["events"] = None
         _CAL["t"] = now
     if _CAL["events"] is None:
         msg = f"{what} refused: calendar unreadable ({_CAL['err']})"
