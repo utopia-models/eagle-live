@@ -21,7 +21,8 @@ def test_every_pack_has_ten_questions_with_story_source_and_url():
         assert len(d["questions"]) >= 10, f
         ids = {s["id"] for s in d["stories"]}
         for q in d["questions"]:
-            assert q["story"] in ids and q["source"] and q["url"] and q["answer_points"], (f.name, q["id"])
+            assert q["story"] in ids and q["source"] and q["answer_points"], (f.name, q["id"])
+            assert str(q.get("url", "https://")).startswith("https://"), (f.name, q["id"], "a source url is a web link or absent")
     assert {p.stem for p in (Path(__file__).resolve().parents[1] / "prep").glob("*.json")} >= {"alignerr", "terac", "micro1", "mercor", "braintrust"}
 
 
@@ -147,6 +148,18 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
         await pl.capture_block(); await asyncio.sleep(0.1)
         assert "calendar unreadable" in await pl.capture_block()
     asyncio.run(go())
+
+
+def test_every_pack_has_story_cards_for_its_stories_and_no_local_sources():
+    for f in (Path(__file__).resolve().parents[1] / "prep").glob("*.json"):
+        d = json.loads(f.read_text())
+        assert {c["id"] for c in d["cards"]} == {s["id"] for s in d["stories"]}, f.name
+        for c in d["cards"]:
+            assert c["hook"] and c["number"] and c["outcome"] and len(c["hook"].split()) <= 4, (f.name, c["id"])
+            assert "placeholder" not in json.dumps(c).lower()
+        assert all(u.startswith("https://") for u in d["sources"]), f.name
+        assert all(q["story"] in {c["id"] for c in d["cards"]} for q in d["questions"])
+    assert "the moment the database is actually down" in json.loads((Path(__file__).resolve().parents[1] / "prep" / "mercor.json").read_text())["cards"][1]["outcome"]
 
 
 def test_every_pack_has_process_themes_covering_questions_and_sourced_claims():

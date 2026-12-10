@@ -8,7 +8,8 @@ import { Button } from "../components/ui/button";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call } from "../api";
-import { countdown, coverage, host, sourced, web, webSources, type NextInterview, type PackFull } from "../prep";
+import { getKv, setKv } from "../db";
+import { cardFor, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -22,6 +23,60 @@ const Sec = ({ title, children, className }: { title: string; children: React.Re
 const Link = ({ url, label }: { url: string; label?: string }) => (
   <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url)}><Text className="text-xs text-primary">{label ?? host(url)}</Text></Pressable>
 );
+// A story card: the 3-word hook, one rough number, one outcome line. Exact figures and the beat sit behind small toggles.
+function StoryCardView({ c, big }: { c: StoryCard; big?: boolean }) {
+  const [exact, setExact] = useState(false), [more, setMore] = useState(false);
+  return (
+    <View className="gap-1" accessibilityLabel={"Story card: " + c.hook}>
+      <Text className={cn("font-bold text-primary", big ? "text-2xl" : "text-lg")}>{c.hook}</Text>
+      <Text className="text-[15px] font-semibold">{c.number}</Text>
+      <Text className="text-[14px]">{c.outcome}</Text>
+      <View className="flex-row gap-4">
+        {!!c.exact && <Pressable accessibilityRole="button" accessibilityLabel="exact" onPress={() => setExact(e => !e)}><Text className="text-xs text-primary">{exact ? "hide exact" : "exact"}</Text></Pressable>}
+        {!!c.beat && <Pressable accessibilityRole="button" accessibilityLabel="details" onPress={() => setMore(m => !m)}><Text className="text-xs text-primary">{more ? "hide details" : "details"}</Text></Pressable>}
+      </View>
+      {exact && <Text className="text-[13px] text-muted-foreground">Exact: {c.exact}</Text>}
+      {more && <Text className="text-[13px] text-muted-foreground">{c.beat}</Text>}
+    </View>
+  );
+}
+
+// Drill = spaced retrieval: the question, he answers out loud, the card is revealed, he taps HIT or MISS. Misses come back first next session.
+function Drill({ p, back }: { p: PackFull; back: () => void }) {
+  const [st, setSt] = useState<DrillState | null>(null), [queue, setQueue] = useState<Question[]>([]), [i, setI] = useState(0), [show, setShow] = useState(false), [tally, setTally] = useState({ hit: 0, miss: 0 });
+  const key = "drill:" + p.venue;
+  useEffect(() => { getKv<DrillState>(key, {}).then(s => { setSt(s); setQueue(drillQueue(p.questions ?? [], s, Date.now())); }); }, [key]);
+  if (!st) return <View className="flex-1 p-4"><Text className="text-muted-foreground">Loading...</Text></View>;
+  const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined;
+  const tap = (hit: boolean) => { if (!q) return; const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
+  return (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+      <View className="flex-row items-center gap-3">
+        <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
+        <Text className="min-w-0 flex-1 text-lg font-semibold">Drill · {p.title}</Text>
+        {!done && <Text className="text-xs text-muted-foreground">{i + 1} of {queue.length}</Text>}
+      </View>
+      {done ? (
+        <Sec title="Session done" className="flex-none">
+          <Text className="text-[15px]">{queue.length ? `${tally.hit} hit, ${tally.miss} miss.${tally.miss ? " Misses come back first next session." : ""}` : "Nothing due. Hits return in 3, 7 and 14 days."}</Text>
+        </Sec>
+      ) : (
+        <Sec title="Say it out loud" className="flex-none">
+          <Text className="text-xl font-semibold">{q.q}</Text>
+          {!show
+            ? <Button className="mt-2 self-start" accessibilityLabel="Reveal card" onPress={() => setShow(true)}><Text className="text-sm font-semibold text-primary-foreground">Reveal card</Text></Button>
+            : <View className="mt-2 gap-3">
+                {c ? <StoryCardView c={c} big /> : <Text className="text-muted-foreground">No story card for this question.</Text>}
+                <View className="flex-row gap-3">
+                  <Button accessibilityLabel="HIT" className="flex-1" onPress={() => tap(true)}><Text className="text-sm font-bold text-primary-foreground">HIT</Text></Button>
+                  <Button variant="outline" accessibilityLabel="MISS" className="flex-1" onPress={() => tap(false)}><Text className="text-sm font-bold">MISS</Text></Button>
+                </View>
+              </View>}
+        </Sec>
+      )}
+    </ScrollView>
+  );
+}
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
 function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void }) {
@@ -60,15 +115,17 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 }
 
 function Card({ venue, back }: { venue: string; back: () => void }) {
-  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [open, setOpen] = useState<number | null>(null);
+  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false);
   useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
+  if (drill) return <Drill p={p} back={() => setDrill(false)} />;
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
+        {!!p.cards?.length && <Button accessibilityLabel="Drill" onPress={() => setDrill(true)}><Text className="text-sm font-semibold text-primary-foreground">Drill</Text></Button>}
       </View>
       <View className="flex-row flex-wrap gap-3">
         {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}
@@ -76,6 +133,11 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         {!!tests.length && <Sec title="What they test">{tests.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
         {!!dont.length && <Sec title="Don't say or do">{dont.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
       </View>
+      {!!p.cards?.length && (
+        <Sec title="Your story cards" className="flex-none">
+          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => <View key={c.id} className="min-w-[240px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} /></View>)}</View>
+        </Sec>
+      )}
       {!!cov.rows.length && (
         <Sec title="Question themes and your stories" className="flex-none">
           <View className="flex-row flex-wrap gap-x-4 gap-y-0.5">{cov.stories.map((s, i) => <Text key={s.id} className="text-[11px] text-muted-foreground">S{i + 1} {s.title}</Text>)}</View>
@@ -90,12 +152,16 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
       )}
       {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
       <Button variant="outline" accessibilityLabel="Read answers" className="self-start" onPress={() => setAnswers(a => !a)}><Text className="text-sm font-semibold">{answers ? "Hide answers" : "Read answers"}</Text></Button>
-      {answers && (p.questions ?? []).map((x, i) => (
-        <Pressable key={x.id} onPress={() => setOpen(open === i ? null : i)} className="rounded-2xl border border-border bg-card p-4">
-          <Text className="text-[15px] font-semibold">{i + 1}. {x.q}</Text>
-          {open === i && <View className="mt-2 gap-2"><Text className="text-[14px]">{x.a}</Text>{!!web(x.url) && <Link url={x.url!} label={"SOURCE · " + host(x.url!)} />}</View>}
-        </Pressable>
-      ))}
+      {answers && (p.questions ?? []).map((x, i) => {
+        const c = cardFor(p, x);
+        return (
+          <View key={x.id} className="gap-2 rounded-2xl border border-border bg-card p-4">
+            <Text className="text-[15px] font-semibold">{i + 1}. {x.q}</Text>
+            {c ? <StoryCardView c={c} /> : <Text className="text-xs text-muted-foreground">No story card for this question.</Text>}
+            {!!web(x.url) && <Link url={x.url!} label={"SOURCE · " + host(x.url!)} />}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }

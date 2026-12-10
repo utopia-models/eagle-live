@@ -396,5 +396,61 @@
     "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
    }
   ]
- }
+ },
+ "cards": [
+  {
+   "id": "s1",
+   "tier": "main",
+   "hook": "Minute to instant",
+   "number": "Almost a minute to well under a tenth of a second",
+   "exact": "55 s to 40 ms; 13 alert rules",
+   "beat": "The exporter was slow, so I polled in the background and served a cache.",
+   "outcome": "Dashboards and alerts ran on it reliably, my build end to end."
+  },
+  {
+   "id": "s2",
+   "tier": "main",
+   "hook": "Green but down",
+   "number": "It said healthy through real outages; the roll-up sat at zero",
+   "exact": "",
+   "beat": "I asked what each signal actually measured, then rebuilt it on a direct connection-status gauge.",
+   "outcome": "The alert now fires the moment the database is actually down."
+  },
+  {
+   "id": "s3",
+   "tier": "main",
+   "hook": "Trust, then verify",
+   "number": "Many agent runs, each isolated in its own unit and worktree",
+   "exact": "",
+   "beat": "I read the diff against the task, run the tests, then check the claim.",
+   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "tier": "main",
+   "hook": "Sole engineer, 24/7",
+   "number": "One engineer; an around-the-clock operations center depends on it",
+   "exact": "",
+   "beat": "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, tests in CI; I owned it end to end.",
+   "outcome": "The operators' alerting ran live with tests gating every change."
+  },
+  {
+   "id": "s5",
+   "tier": "more",
+   "hook": "Schema before merge",
+   "number": "It would have failed every insert",
+   "exact": "",
+   "beat": "I caught a trigger and column-type mismatch in review.",
+   "outcome": "Caught before it merged."
+  },
+  {
+   "id": "s6",
+   "tier": "more",
+   "hook": "Dashboards as code",
+   "number": "Roughly half a million active series",
+   "exact": "About 440,000 active series at 6,300 samples/s",
+   "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
+   "outcome": "Changes ship through git."
+  }
+ ]
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countdown, coverage, host, sourced, web, webSources, type PackFull } from "./prep.ts";
+import { cardFor, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
 
 const pack: PackFull = {
   venue: "x", title: "X", stories: [{ id: "s1", title: "A" }, { id: "s2", title: "B" }, { id: "s3", title: "C" }],
@@ -25,3 +25,20 @@ test("countdown reads in minutes, hours, days", () => {
   assert.equal(countdown(180), "in 3 h"); assert.equal(countdown(60 * 50), "in 2 d 2 h"); assert.equal(countdown(5, true), "in progress");
 });
 test("host strips scheme and www", () => { assert.equal(host("https://www.glassdoor.com/Interview/x"), "glassdoor.com"); });
+
+test("each question maps to the card of its story", () => {
+  const p: PackFull = { venue: "x", title: "X", cards: [{ id: "s1", hook: "H", number: "n", outcome: "o" }], questions: [{ id: "q1", q: "?", story: "s1" }, { id: "q2", q: "?", story: "s9" }] };
+  assert.equal(cardFor(p, p.questions![0])?.hook, "H"); assert.equal(cardFor(p, p.questions![1]), undefined);
+});
+test("drill: a miss comes back first next session, a hit in 3 then 7 then 14 days", () => {
+  const D = 86400000, qs = ["a", "b", "c", "d"].map(id => ({ id, q: id }));
+  let st = grade({}, "b", false, 0);
+  st = grade(st, "c", true, 0);
+  assert.equal(st.c.due, 3 * D);
+  assert.deepEqual(drillQueue(qs, st, 1000).map(q => q.id), ["b", "a", "d"]);   // miss, new, new; c is not due
+  assert.deepEqual(drillQueue(qs, st, 4 * D).map(q => q.id), ["b", "a", "d", "c"]);
+  st = grade(st, "c", true, 4 * D); assert.equal(st.c.due, 4 * D + 7 * D);
+  st = grade(st, "c", true, 20 * D); assert.equal(st.c.due, 20 * D + 14 * D);
+  st = grade(st, "c", true, 40 * D); assert.equal(st.c.step, 2);
+  st = grade(st, "c", false, 50 * D); assert.deepEqual(st.c, { due: 50 * D, step: 0, last: "miss" });
+});
