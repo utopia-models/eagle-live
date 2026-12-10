@@ -68,6 +68,14 @@ def _str(name, desc):
     return {name: {"type": "string", "description": desc}}
 
 
+_POSTCALL = {
+    **_str("summary", "what the call covered, a few sentences"),
+    "asks": {"type": "array", "items": {"type": "string"}, "description": "what they asked for or are waiting on"},
+    "followup_status": {"type": "string", "enum": ["none", "drafted", "sent", "scheduled", "needs-you"]},
+    **_str("followup_draft", "the follow-up message text"),
+    **_str("build", "one line on the build status, if something is being built"),
+}
+
 TOOLS = [
     {"name": "post_line",
      "description": "Show one transcript line on the Vizier overlay. ch is 'me' (the person using Vizier) or 'them' "
@@ -99,7 +107,23 @@ TOOLS = [
     {"name": "start_call",
      "description": "Open a new call on the overlay (ends any open one). Posting a line also opens one if none is.",
      "inputSchema": {"type": "object", "properties": {**_str("call_id", "optional id"), **_str("title", "optional title")}}},
-    {"name": "end_call", "description": "Close the open call.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "end_call",
+     "description": "Close the open call and fill the post-call panel: a summary, what they asked for, the follow-up status "
+                    "and a one-line build status. All optional; without asks the questions they asked stand in.",
+     "inputSchema": {"type": "object", "properties": _POSTCALL}},
+    {"name": "set_postcall",
+     "description": "Update the post-call panel after the call (e.g. the follow-up went out). A field left out keeps its value.",
+     "inputSchema": {"type": "object", "properties": _POSTCALL}},
+    {"name": "set_mode",
+     "description": "Set the overlay's mode. copilot: cards of what to say. listen: listen-only, transcript only; no card or "
+                    "bullet is kept or shown (for assessments that ban assistance). practice: a mock interviewer, cards "
+                    "show. brief: the pre-call brief fills the window. A clear badge shows the mode.",
+     "inputSchema": {"type": "object", "required": ["mode"], "properties": {
+         "mode": {"type": "string", "enum": ["copilot", "listen", "practice", "brief"]}}}},
+    {"name": "set_brief",
+     "description": "Load the pre-call brief: a scrollable markdown panel (who, company, thread, what they want, the user's "
+                    "relevant stories). Set it before the call; it stays through the call. Empty text clears it.",
+     "inputSchema": {"type": "object", "required": ["markdown"], "properties": _str("markdown", "the brief, markdown")}},
 ]
 
 
@@ -130,8 +154,17 @@ def call_tool(name: str, a: dict) -> str:
         r = http("POST", "/call/start", {k: a[k] for k in ("call_id", "title") if a.get(k)})
         return f"call {r['call_id']} open"
     if name == "end_call":
-        r = http("POST", "/call/end", {})
-        return f"call {r.get('call_id')} closed with {r.get('lines')} line(s)"
+        r = http("POST", "/call/end", {k: a[k] for k in _POSTCALL if a.get(k)})
+        return f"call {r.get('call_id')} closed with {r.get('lines')} line(s); post-call panel set"
+    if name == "set_postcall":
+        http("POST", "/calls/postcall", {k: a[k] for k in _POSTCALL if a.get(k)})
+        return "post-call panel updated"
+    if name == "set_mode":
+        r = http("POST", "/calls/mode", {"mode": a.get("mode")})
+        return f"mode: {r.get('mode')}"
+    if name == "set_brief":
+        r = http("POST", "/calls/brief", {"markdown": a.get("markdown", "")})
+        return f"brief set ({r.get('chars')} chars)"
     raise KeyError(name)
 
 

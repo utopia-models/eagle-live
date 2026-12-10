@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Call modes.** `POST /calls/mode` / MCP `set_mode`: copilot, listen-only, practice, brief, shown as a badge on the Calls tab (click cycles it). In listen-only a card or bullet is never kept, sent to /feed or drawn; the transcript is kept.
+- **Pre-call brief.** `POST /calls/brief` / MCP `set_brief`: a scrollable markdown panel, kept through the call.
+- **Cards.** The newest open card is large, older ones dim, a Used button clears one (`POST /calls/used`). A new card brings the Calls tab up whatever tab is open.
+- **After-call panel.** `POST /call/end` (MCP `end_call`) and `POST /calls/postcall` (MCP `set_postcall`): summary, what they asked, follow-up status and draft, build line.
+
 ### Removed
 
 - **All voice code.** Eagle's voice moved to a laptop LiveKit client and a tray icon, so Vizier no longer joins a room, listens or speaks. Deleted: `app/ui/talk.js`, `app/ui/mode.js`, `app/ui/backoff.js`, the bundled LiveKit client, `connectors/livekit/`, `connectors/talk/`, Alt+E / Alt+M and the `talk_log` command in the app, `/talk/*` and the voice settings proxy (`VIZIER_VOICE_URL`, `VIZIER_SWITCH_URL`) in the server, the live transcript under SETTINGS, and the Voice / Ears / Mode / wake rows (SETTINGS keeps one read-only row, `GET /settings` -> `{"call_live"}`). VSLs, Calls, Settings, Alt+V and the always-on-top window are unchanged.
