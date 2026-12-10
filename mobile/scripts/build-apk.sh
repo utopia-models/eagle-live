@@ -19,9 +19,10 @@ P="$(cat "$VIZIER_KEYSTORE_PASSWORD_FILE")"
 npm ci --no-audit --no-fund --loglevel=error
 CI=1 npx expo prebuild -p android --clean --no-install >/dev/null
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+# Signing secrets go in the copy's gradle.properties (0600, inside $W, removed by the EXIT trap), never on argv where `ps` shows them.
+( umask 077; printf '%s\n' "android.injected.signing.store.file=$VIZIER_KEYSTORE" "android.injected.signing.store.password=$P" \
+  "android.injected.signing.key.alias=vizier" "android.injected.signing.key.password=$P" >> android/gradle.properties )
 (cd android && ./gradlew --no-daemon --max-workers=4 -q assembleRelease \
-  -Pandroid.injected.signing.store.file="$VIZIER_KEYSTORE" -Pandroid.injected.signing.store.password="$P" \
-  -Pandroid.injected.signing.key.alias=vizier -Pandroid.injected.signing.key.password="$P" \
   -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -PreactNativeArchitectures="${ABIS:-arm64-v8a}")
 APK="android/app/build/outputs/apk/release/app-release.apk"
 VER="$(npx expo config --json --type public | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version')"
