@@ -20,7 +20,9 @@ npm ci --no-audit --no-fund --loglevel=error
 CI=1 npx expo prebuild -p android --clean --no-install >/dev/null
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 # Signing secrets go in the copy's gradle.properties (0600, inside $W, removed by the EXIT trap), never on argv where `ps` shows them.
-( umask 077; printf '%s\n' "android.injected.signing.store.file=$VIZIER_KEYSTORE" "android.injected.signing.store.password=$P" \
+# Start on a NEW line: prebuild's gradle.properties can end in "expo.inlineModules.watchedDirectories=[]" with no newline, and gluing the first secret onto it
+# made that value "[]android.injected..." (expo-modules-autolinking JSON.parse error in :expo:generateInlineModules, 12-10).
+( umask 077; printf '\n%s\n' "android.injected.signing.store.file=$VIZIER_KEYSTORE" "android.injected.signing.store.password=$P" \
   "android.injected.signing.key.alias=vizier" "android.injected.signing.key.password=$P" >> android/gradle.properties )
 (cd android && ./gradlew --no-daemon --max-workers=4 -q assembleRelease \
   -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -PreactNativeArchitectures="${ABIS:-arm64-v8a}")
