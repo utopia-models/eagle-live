@@ -1,0 +1,297 @@
+{
+ "venue": "braintrust",
+ "title": "Braintrust interview prep (AIR and client interviews)",
+ "interview": {
+  "when": "Thu 12-10 18:15 Cairo",
+  "role": "Freelance software engineer (Braintrust talent network vetting)",
+  "format": "AI interviewer AIR (conversational voice/video screen with adaptive follow-ups; notes allowed, pauses fine) and client interviews",
+  "rules": "Per Braintrust's AIR candidate guide: answers scored on transcript content, semantic rubric match; use STAR with measurable results; no charisma scoring. Try a mock interview first. Note: no published question list for freelance software engineers was found, questions are likely, not confirmed."
+ },
+ "stories": [
+  {
+   "id": "s1",
+   "title": "The 55-second scrape",
+   "source": "bank.yaml master-b02",
+   "summary": "I rebuilt a Prometheus exporter at Kratos that took 55 seconds per scrape so it polls in the background and serves a cache. Scrapes now take 40 ms (Python, Helm, Grafana, 13 alert rules)."
+  },
+  {
+   "id": "s2",
+   "title": "The health check that lied",
+   "source": "bank.yaml master-b03",
+   "summary": "A database check read green through real outages and a roll-up sat at 0% healthy. I rebuilt the check on a direct connection-status gauge so it reports true health."
+  },
+  {
+   "id": "s3",
+   "title": "My agent platform",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "summary": "I run AI coding agents each in its own systemd unit and git worktree, with attempt caps and LLM-judge evals. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "title": "Sole engineer on the 24/7 alerting app",
+   "source": "bank.yaml master-b04",
+   "summary": "I was the only engineer on the alerting app a 24/7 operations center uses: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, with CI tests."
+  },
+  {
+   "id": "s5",
+   "title": "The schema bug caught before merge",
+   "source": "bank.yaml master-b08",
+   "summary": "I designed four tasking-schema tables and caught, before merge, a trigger and column-type mismatch that would have failed every insert."
+  },
+  {
+   "id": "s6",
+   "title": "GitOps and Kubernetes migration",
+   "source": "bank.yaml master-b05",
+   "summary": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars on a stack of about 440,000 active series at 6,300 samples/s, and migrated services from Docker Compose to Kubernetes."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "Walk me through a project where you owned the design end to end and can give a measured result.",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "At Kratos a Prometheus exporter took 55 seconds per scrape.",
+    "I redesigned it to poll in the background and serve a cache.",
+    "Built end to end in Python with a Helm chart, Grafana dashboards and 13 alert rules.",
+    "Scrapes dropped from 55 s to 40 ms."
+   ],
+   "star": {
+    "situation": "A Prometheus exporter took 55 s per scrape.",
+    "task": "Make it fast enough to be useful for monitoring.",
+    "action": "Moved to background polling with a served cache; packaged with Helm, Grafana and 13 alert rules.",
+    "result": "55 s down to 40 ms."
+   },
+   "note": "Braintrust says AIR scores STAR answers with measurable results (blog). Questions below are likely, not a published list; no public question list for freelance software engineers was found."
+  },
+  {
+   "id": "q2",
+   "q": "Tell me about a time a bug was hard to find. How did you get to the root cause?",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A database check stayed green through real outages and a roll-up was stuck at 0% healthy.",
+    "I traced both to what they actually measured, not what they claimed.",
+    "I rebuilt the check on a direct connection-status gauge.",
+    "The signal now matches real health."
+   ],
+   "star": {
+    "situation": "Health signals were false: green during outages, roll-up at 0%.",
+    "task": "Find why and make them trustworthy.",
+    "action": "Traced each to what it measured; rebuilt the DB check on a direct connection-status gauge.",
+    "result": "Health now reflects reality."
+   },
+   "note": "Behavioral question inferred from the AIR candidate guide's STAR advice."
+  },
+  {
+   "id": "q3",
+   "q": "Can you give a more specific example of how you resolved it? (AIR-style follow-up)",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "The specific fix: replace an indirect check with a direct connection-status gauge.",
+    "I checked it against a real outage, not just a green dashboard.",
+    "The roll-up stuck at 0% was fixed separately from the DB check.",
+    "Result: no more false health signals."
+   ],
+   "star": {
+    "situation": "AIR probes for more detail after an answer.",
+    "task": "Add concrete evidence.",
+    "action": "Name the gauge, the check I replaced and the roll-up fix.",
+    "result": "False signals eliminated."
+   },
+   "note": "The blog quotes this follow-up: 'Can you provide a more specific example of how you resolved the data conflict?'"
+  },
+  {
+   "id": "q4",
+   "q": "How do you work with AI tools in your engineering workflow, and how do you check their output?",
+   "url": "https://www.usebraintrust.com/blog/braintrust-air-faq",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I send tasks to AI coding agents, each in its own systemd unit and git worktree.",
+    "Attempt caps and LLM-judge evals bound each run.",
+    "I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed.",
+    "Every claim gets checked against evidence."
+   ],
+   "star": {
+    "situation": "I run AI coding agents on real tasks.",
+    "task": "Keep their output trustworthy.",
+    "action": "Isolated units and worktrees, attempt caps, LLM-judge evals, and review of the diff.",
+    "result": "I catch false 'done' claims before they land."
+   },
+   "note": "AIR FAQ is Braintrust's own page on AIR; it does not list questions. Question inferred from Braintrust's AI-vetting focus."
+  },
+  {
+   "id": "q5",
+   "q": "Describe the largest system you built as the only engineer.",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I was sole engineer on the alerting app a 24/7 operations center uses.",
+    "Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak.",
+    "I wrote the CI tests myself.",
+    "It serves a live operations center."
+   ],
+   "star": {
+    "situation": "A 24/7 operations center needed an alerting app.",
+    "task": "Build and own it alone.",
+    "action": "Angular front end, FastAPI and WebSockets, PostgreSQL, Keycloak, CI tests.",
+    "result": "Delivered and used in a 24/7 setting."
+   },
+   "note": "Freelance vetting commonly asks about solo ownership; inferred, not a quoted question."
+  },
+  {
+   "id": "q6",
+   "q": "Tell me about a time you caught a problem before it reached production.",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "I designed four tasking-schema tables with integrity constraints.",
+    "Before merge I caught a trigger and column-type mismatch.",
+    "It would have failed every insert.",
+    "Fixed before anyone hit it."
+   ],
+   "star": {
+    "situation": "A new schema was about to merge.",
+    "task": "Make sure it works.",
+    "action": "Reviewed the trigger against the column types and found the mismatch.",
+    "result": "Caught before merge; every insert would have failed."
+   },
+   "note": "Behavioral, per AIR guide."
+  },
+  {
+   "id": "q7",
+   "q": "Have you worked with Kubernetes and infrastructure as code?",
+   "url": "https://dataford.io/interview-guides/braintrust/ai-engineer",
+   "story": "s6",
+   "source": "bank.yaml master-b05",
+   "answer_points": [
+    "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars.",
+    "The stack carries about 440,000 active series at 6,300 samples per second.",
+    "I migrated services from Docker Compose to Kubernetes.",
+    "Config is now in git, not clicked together."
+   ],
+   "star": {
+    "situation": "Monitoring config lived outside version control.",
+    "task": "Move it to GitOps and move services to Kubernetes.",
+    "action": "Helm, Grafana sidecars, Compose to Kubernetes.",
+    "result": "Reproducible setup on a ~440,000-series stack."
+   },
+   "note": "Source is a third-party Dataford guide for Braintrust's AI Engineer role (paywalled); closest public source for technical topics."
+  },
+  {
+   "id": "q8",
+   "q": "How do you handle performance problems in production systems?",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "I measure first; the exporter's cost was 55 s per scrape.",
+    "I removed work from the request path: background polling, cached reads.",
+    "I added Grafana dashboards and 13 alert rules to keep watch.",
+    "Result: 40 ms scrapes."
+   ],
+   "star": {
+    "situation": "A slow exporter hurt monitoring.",
+    "task": "Cut scrape time.",
+    "action": "Moved the work off the request path.",
+    "result": "55 s to 40 ms."
+   },
+   "note": "Inferred technical question; not a quoted one."
+  },
+  {
+   "id": "q9",
+   "q": "How do you make sure the monitoring and tests you write actually mean something?",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A green check can lie: mine read green through outages.",
+    "I ask what each metric measures before trusting it.",
+    "I rebuilt on a direct connection-status gauge.",
+    "I treat tests the same way: tests edited to pass prove nothing."
+   ],
+   "star": {
+    "situation": "Checks were green while the system was down.",
+    "task": "Make signals measure what they claim.",
+    "action": "Direct gauge; same suspicion applied to AI-written tests.",
+    "result": "Trustworthy signals."
+   },
+   "note": "Inferred."
+  },
+  {
+   "id": "q10",
+   "q": "What is your experience with Python, backend APIs and databases?",
+   "url": "https://dataford.io/interview-guides/braintrust/ai-engineer",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "FastAPI and PostgreSQL behind the alerting app, with WebSockets for live updates.",
+    "Keycloak for auth.",
+    "Python exporter with Helm and Grafana on the monitoring side.",
+    "Schema integrity: I caught a trigger and column-type mismatch before merge."
+   ],
+   "star": {
+    "situation": "A live operations center needed a backend.",
+    "task": "Own it.",
+    "action": "FastAPI, PostgreSQL, WebSockets, Keycloak, CI tests.",
+    "result": "Delivered as sole engineer."
+   },
+   "note": "Third-party Dataford guide; closest public source."
+  },
+  {
+   "id": "q11",
+   "q": "Why freelance, and how do you handle an unclear brief or changing requirements?",
+   "url": "https://www.glassdoor.co.in/Interview/Braintrust-Interview-E2603649-RVW102603777.htm",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I turn a task into something checkable first: a clear definition of done.",
+    "On my platform each task has attempt caps and evals, so scope stays bounded.",
+    "I check results against evidence, not claims.",
+    "I report what was proved and what was not."
+   ],
+   "star": {
+    "situation": "Client briefs are often loose.",
+    "task": "Deliver reliably.",
+    "action": "Define the check, bound the work, verify the result.",
+    "result": "Clear status the client can trust."
+   },
+   "note": "Glassdoor page is a Braintrust interview listing (AI Engineer, Feb 2026); the page could not be fetched (403) and no questions were read from it. Question is a generic freelance one, inferred."
+  },
+  {
+   "id": "q12",
+   "q": "Tell me about a time you learned a new tool quickly.",
+   "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+   "story": "s6",
+   "source": "bank.yaml master-b05",
+   "answer_points": [
+    "I moved services from Docker Compose to Kubernetes.",
+    "I adopted Helm and Grafana sidecars for GitOps.",
+    "I applied it on a stack of about 440,000 active series.",
+    "It now runs in production."
+   ],
+   "star": {
+    "situation": "New tooling was needed.",
+    "task": "Learn and apply it.",
+    "action": "Helm, sidecars, Kubernetes.",
+    "result": "Running at 6,300 samples/s."
+   },
+   "note": "Inferred."
+  }
+ ],
+ "sources": [
+  "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
+  "https://www.usebraintrust.com/blog/braintrust-air-faq",
+  "https://support.usebraintrust.com/hc/en-us/articles/25854800416663-Braintrust-AIR-FAQs",
+  "https://dataford.io/interview-guides/braintrust/ai-engineer",
+  "https://www.glassdoor.co.in/Interview/Braintrust-Interview-E2603649-RVW102603777.htm"
+ ]
+}

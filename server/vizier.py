@@ -51,6 +51,7 @@ from aiohttp import web
 
 import obsws
 import player
+import practice
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -86,6 +87,7 @@ def _config_arg() -> str | None:
 
 CONFIG_FILE = load_config(_config_arg()) if __name__ == "__main__" else None
 DATA = Path(os.environ.get("VIZIER_DATA", Path.home() / ".vizier"))
+practice.setup(DATA)
 LOG = Path(os.environ.get("VIZIER_LOG", DATA / "events.jsonl"))
 TOKEN = os.environ.get("VIZIER_TOKEN", "")
 SCRIPTS = Path(os.environ.get("VIZIER_SCRIPTS", DATA / "scripts.md"))
@@ -2102,6 +2104,11 @@ async def ui_file(req):
                         headers={"Cache-Control": "no-cache"})
 
 
+async def practice_page(_):
+    return web.Response(body=(UI_DIR / "practice.html").read_bytes(), content_type="text/html", charset="utf-8",
+                        headers={"Cache-Control": "no-cache"})
+
+
 async def openapi(_):
     return web.FileResponse(ROOT / "docs" / "openapi.yaml", headers={"Content-Type": "application/yaml"})
 
@@ -2350,6 +2357,9 @@ async def calls_state(req):
 async def calls_transcript(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
+    why = await practice.capture_block("capture")
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
     text = _calls_text(b.get("text"))
     if not text:
@@ -2380,9 +2390,17 @@ async def calls_card(req):
     return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 
 
+def _practice_set_mode(m: str) -> None:
+    CALLS["mode"] = m
+    _calls_save()
+
+
 async def calls_start(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
+    why = await practice.capture_block("capture")   # never capture during a calendar "AI interview" event
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
     keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
@@ -2498,7 +2516,7 @@ async def calls_postcall_set(req):
 
 
 def make_app() -> web.Application:
-    app = web.Application(middlewares=[cors])
+    app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
     app.on_shutdown.append(close_feeds)
     r = app.router
@@ -2522,6 +2540,8 @@ def make_app() -> web.Application:
     r.add_post("/prompter/position", prompter_position)
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
+    practice.register(r, set_mode=_practice_set_mode)
+    r.add_get("/practice", practice_page)
     r.add_get("/calls/state", calls_state)
     r.add_get("/calls/wait", calls_wait)
     r.add_post("/calls/transcript", calls_transcript)

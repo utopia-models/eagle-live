@@ -1,0 +1,303 @@
+{
+ "venue": "micro1",
+ "title": "micro1 interview prep (Zara AI interviewer)",
+ "interview": {
+  "when": "Thu 12-10 13:00 Cairo",
+  "role": "Software Engineer / AI trainer",
+  "format": "About 30 minutes with Zara, an AI avatar interviewer, with follow-ups on your answers; possibly a short coding task after. No time for your own questions.",
+  "rules": "Camera and mic on throughout; the platform watches movement and page activity; no outside help. Quiet, well-lit room."
+ },
+ "stories": [
+  {
+   "id": "s1",
+   "title": "The 55-second scrape",
+   "source": "bank.yaml master-b02",
+   "summary": "At Kratos a Prometheus exporter took 55 seconds per scrape. I rebuilt it to poll in the background and serve a cache, which cut it to 40 ms (Python, Helm, Grafana, 13 alert rules)."
+  },
+  {
+   "id": "s2",
+   "title": "The health check that lied",
+   "source": "bank.yaml master-b03",
+   "summary": "A database check read green through real outages and a roll-up sat stuck at 0%. I rebuilt the check on a direct connection-status gauge so it measures what it claims."
+  },
+  {
+   "id": "s3",
+   "title": "My agent platform",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "summary": "I run tasks through AI coding agents, each in its own systemd unit and git worktree, with attempt caps and LLM-judge evals. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "title": "Sole engineer on the 24/7 alerting app",
+   "source": "bank.yaml master-b04",
+   "summary": "I was the sole engineer on the alerting app a 24/7 operations center uses: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak and CI tests."
+  },
+  {
+   "id": "s5",
+   "title": "The schema bug caught before merge",
+   "source": "bank.yaml master-b08",
+   "summary": "I designed four tasking-schema tables and caught before merge a trigger and column-type mismatch that would have failed every insert."
+  },
+  {
+   "id": "s6",
+   "title": "GitOps and Kubernetes migration",
+   "source": "bank.yaml master-b05",
+   "summary": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars on about 440,000 active series at 6,300 samples/s, and migrated Docker Compose services to Kubernetes."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "Introduce yourself and pick one past experience to walk through.",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "I'm a software engineer at Kratos, working on ground-station observability.",
+    "The one I'd walk through: a Prometheus exporter that took 55 seconds per scrape.",
+    "I rebuilt it to poll in the background and serve a cache.",
+    "Result: 40 ms per scrape, with a Helm chart, Grafana dashboards and 13 alert rules."
+   ],
+   "star": {
+    "situation": "A Prometheus exporter took 55 seconds per scrape.",
+    "task": "Own the fix end to end.",
+    "action": "Moved polling to the background and served from a cache; packaged in Python and Helm with Grafana and 13 alert rules.",
+    "result": "Scrape dropped from 55 s to 40 ms."
+   }
+  },
+  {
+   "id": "q2",
+   "q": "Tell me about a hard bug you debugged.",
+   "url": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A DB check read green through real outages, and a roll-up sat at 0%.",
+    "I traced both to what they actually measured.",
+    "I rebuilt the check on a direct connection-status gauge.",
+    "Result: the health signal now matches reality."
+   ],
+   "star": {
+    "situation": "A database check stayed green during real outages and a roll-up was stuck at 0% healthy.",
+    "task": "Find why the signals were false.",
+    "action": "Traced each to what it measured and rebuilt on a direct connection-status gauge.",
+    "result": "False health signals were eliminated."
+   }
+  },
+  {
+   "id": "q3",
+   "q": "Describe how you use AI coding tools in day-to-day development.",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I send tasks to AI coding agents, each in its own systemd unit and git worktree.",
+    "Attempt caps and LLM-judge evals bound each run.",
+    "I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed.",
+    "Result: every claim is checked against evidence before it is accepted."
+   ],
+   "star": {
+    "situation": "I rely on AI coding agents daily.",
+    "task": "Keep their output trustworthy.",
+    "action": "Isolated each run in a systemd unit and worktree, capped attempts, added LLM-judge evals, and review the diff.",
+    "result": "Bad 'done' claims get caught before merge."
+   }
+  },
+  {
+   "id": "q4",
+   "q": "Trace a full-stack request from a browser action to the rendered result.",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "On the alerting app, the Angular UI sent a request to FastAPI.",
+    "FastAPI wrote to PostgreSQL first, behind Keycloak SSO.",
+    "Updates came back to every browser as versioned WebSocket messages.",
+    "Result: a 24/7 operations center saw changes in real time."
+   ],
+   "star": {
+    "situation": "The ops center needed live alert changes.",
+    "task": "Design the request path as sole engineer.",
+    "action": "Angular to FastAPI with Keycloak auth, database-first writes in PostgreSQL, versioned WebSocket updates, CI tests.",
+    "result": "Operators saw consistent real-time state."
+   }
+  },
+  {
+   "id": "q5",
+   "q": "How do you decide a backend design is correct before it ships?",
+   "url": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "I designed four tasking-schema tables with integrity constraints.",
+    "In review I found a trigger and column-type mismatch.",
+    "It would have failed every insert.",
+    "Result: caught before merge, nothing shipped broken."
+   ],
+   "star": {
+    "situation": "A new tasking schema was heading to merge.",
+    "task": "Make sure it works.",
+    "action": "Read the trigger against the column types.",
+    "result": "Caught a mismatch that would have failed every insert."
+   }
+  },
+  {
+   "id": "q6",
+   "q": "Tell me about a performance problem you solved.",
+   "url": "https://www.glassdoor.com/Interview/Micro1-Interview-E7558526-RVW94094487.htm",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "Scrapes took 55 seconds.",
+    "I moved the slow work to a background poller and served a cache.",
+    "I added Grafana dashboards and 13 alert rules around it.",
+    "Result: 40 ms per scrape."
+   ],
+   "star": {
+    "situation": "Scrapes took 55 s.",
+    "task": "Cut the cost.",
+    "action": "Background polling plus cache.",
+    "result": "55 s down to 40 ms."
+   }
+  },
+  {
+   "id": "q7",
+   "q": "How do you tell whether a metric or test really measures what it claims?",
+   "url": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "Ask what the signal is actually reading.",
+    "My DB check read green through outages because of what it measured.",
+    "I moved to a direct connection-status gauge.",
+    "Result: the check fails when the database is down."
+   ],
+   "star": {
+    "situation": "A check lied during outages.",
+    "task": "Make it honest.",
+    "action": "Compared the signal to the real condition and rebuilt on a direct gauge.",
+    "result": "Health now reflects real state."
+   }
+  },
+  {
+   "id": "q8",
+   "q": "Walk me through a system you built that runs on its own infrastructure.",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "Tasks are dispatched to AI coding agents on one Linux server.",
+    "Each run is a transient systemd unit in its own git worktree.",
+    "Attempt caps and LLM-judge evals stop bad runs.",
+    "Result: I review evidence, not claims."
+   ],
+   "star": {
+    "situation": "I wanted AI agents doing real work safely.",
+    "task": "Build the platform.",
+    "action": "Systemd units, worktrees, concurrency lock, attempt caps, LLM-judge evals.",
+    "result": "Runs are isolated and checked."
+   }
+  },
+  {
+   "id": "q9",
+   "q": "What is your experience with Docker and Kubernetes?",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s6",
+   "source": "bank.yaml master-b05",
+   "answer_points": [
+    "I migrated services from Docker Compose to Kubernetes at Kratos.",
+    "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars.",
+    "The stack carries about 440,000 active series at 6,300 samples/s.",
+    "Result: configuration lives in git and rolls out repeatably."
+   ],
+   "star": {
+    "situation": "Services ran on Docker Compose.",
+    "task": "Move to Kubernetes and GitOps.",
+    "action": "Helm charts, Grafana sidecars, rules in git.",
+    "result": "Stack runs at ~440,000 series, 6,300 samples/s."
+   }
+  },
+  {
+   "id": "q10",
+   "q": "Describe a project where you were the main or only engineer.",
+   "url": "https://www.trustpilot.com/review/micro1.ai?page=6",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I was the sole engineer on a 24/7 operations center's alerting app.",
+    "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO.",
+    "I wrote automated tests in CI.",
+    "Result: the ops center runs on it around the clock."
+   ],
+   "star": {
+    "situation": "An ops center needed alerting.",
+    "task": "Build it alone.",
+    "action": "Full stack with database-first writes, versioned updates, SSO, CI tests.",
+    "result": "Shipped and in use 24/7."
+   }
+  },
+  {
+   "id": "q11",
+   "q": "Tell me about a time you reviewed code or a design and found a problem.",
+   "url": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "Four new schema tables were about to merge.",
+    "I spotted a trigger and column-type mismatch.",
+    "Every insert would have failed.",
+    "Result: fixed before merge."
+   ],
+   "star": {
+    "situation": "New schema up for merge.",
+    "task": "Check it.",
+    "action": "Compared trigger to column types.",
+    "result": "Prevented a total insert failure."
+   }
+  },
+  {
+   "id": "q12",
+   "q": "How do you work with and judge AI-generated code for correctness?",
+   "url": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I read the diff against the task.",
+    "I check for tests edited to pass and the wrong file changed.",
+    "LLM-judge evals plus attempt caps cover the rest.",
+    "Result: 'done' only counts with evidence."
+   ],
+   "star": {
+    "situation": "Agents often report done early.",
+    "task": "Verify.",
+    "action": "Diff review, test checks, judge evals.",
+    "result": "Unproven claims are rejected."
+   }
+  },
+  {
+   "id": "q13",
+   "q": "Why are you a fit for this role?",
+   "url": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I build production systems at Kratos and review AI-written code daily.",
+    "My agent platform is built around checking AI output.",
+    "The 40 ms exporter and the honest health check show I measure real results.",
+    "Result: I'd bring both engineering and evaluation habits."
+   ],
+   "star": {
+    "situation": "Role needs engineering plus AI judgment.",
+    "task": "Show fit.",
+    "action": "Tie Kratos work and the agent platform together.",
+    "result": "Concrete, measured results."
+   }
+  }
+ ],
+ "sources": [
+  "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review",
+  "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
+  "https://www.glassdoor.com/Interview/Micro1-Interview-E7558526-RVW94094487.htm",
+  "https://www.trustpilot.com/review/micro1.ai?page=6"
+ ]
+}
