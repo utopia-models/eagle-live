@@ -8,6 +8,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call } from "../api";
+import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 
 type View_ = { title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
 const post = (path: string, body: unknown = {}, ms = 10000) => call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, ms);
@@ -35,25 +36,24 @@ export default function LaptopPrompter() {
   // where he is: POST /prompter/position on every move, and an unchanged one every 5 s so a restarted server learns it
   const lastBody = useRef(""), lastAt = useRef(0);
   const report = useCallback((force = false) => {
-    const s = vRef.current; if (!s || !s.lines.length) return;
-    const i = Math.min(curRef.current, s.lines.length - 1);
-    const body = { part: 1, parts: 1, title: s.title, line: i + 1, lines: s.lines.length, text: s.lines[i] || "" }, j = JSON.stringify(body);
-    if (!force && j === lastBody.current && Date.now() - lastAt.current < 5000) return;
+    const s = vRef.current; if (!s) return;
+    const body = positionBody(s.title, s.lines, curRef.current), j = JSON.stringify(body);
+    if (!shouldSend(lastBody.current, j, lastAt.current, Date.now(), s.lines.length, force)) return;
     lastBody.current = j; lastAt.current = Date.now();
     post("/prompter/position", body, 6000).catch(() => {});
   }, []);
   useEffect(() => { report(); }, [cur, v?.sha, v?.lines.length, report]);
   useEffect(() => { const t = setInterval(() => report(), 5000); return () => clearInterval(t); }, [report]);
 
-  const move = useCallback((d: number) => { const n = vRef.current?.lines.length ?? 0; if (n) setCur(c => Math.max(0, Math.min(n - 1, c + d))); }, []);
+  const move = useCallback((d: number) => { const n = vRef.current?.lines.length ?? 0; if (n) setCur(c => clampLine(c, d, n)); }, []);
   const step = useCallback(async (s: 1 | -1) => {
     try { await post("/queue/go", { step: s, lite: true }); await load(); } catch (e: any) { say(String(e?.message ?? e)); }
   }, [load]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-      if (e.key === "ArrowDown") move(1); else if (e.key === "ArrowUp") move(-1);
-      else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else return;
+      const a = keyAction(e.key, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey }); if (!a) return;
+      if (a.kind === "line") move(a.d); else step(a.d);
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey, true);   // one capture-phase listener (document + window would move twice)
