@@ -111,3 +111,15 @@ def test_start_while_obs_records_is_a_noop(vz):
     a, b, calls = run(v, tmp, f)
     assert a["sent"] == "StartRecord" and b["already_recording"] is True and b["sent"] is None
     assert calls == ["StartRecord", "StopRecord"]
+
+
+def test_stop_switches_the_background_filter_off(vz):
+    """/take/stop does what laptopd's record stop does: every background filter on the scene goes off, read back; other filters stay."""
+    v, tmp = vz
+
+    async def f(c, calls):
+        await v.take_do(True, {})
+        out, _ = await v.take_do(False, {})
+        return out
+    out = run(v, tmp, f)
+    assert out["bg_filter"]["scene"] == "VSL" and out["bg_filter"]["off"] == ["Chroma Key"] and out["bg_filter"]["still_on"] == []
