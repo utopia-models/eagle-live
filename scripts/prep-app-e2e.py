@@ -4,7 +4,7 @@ Home: the next interview from a fixed calendar file, venue cards, no chip row / 
 rules, sourced tests, theme x story grid, sources; model answers hidden until "Read answers". Screenshots at 1084x590 and 390x844 go to SHOTS.
 
   SHOTS=/dir python3 scripts/prep-app-e2e.py    needs: playwright (+ chromium, CHROMIUM=<path>), aiohttp"""
-import datetime as dt, json, os, socket, subprocess, sys, tempfile, time
+import datetime as dt, json, math, os, socket, struct, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +17,10 @@ tmp = Path(tempfile.mkdtemp(prefix="vizier-prep-"))
 now = dt.datetime.now(dt.timezone.utc)
 ev = tmp / "ev.json"
 ev.write_text(json.dumps([{"summary": "AI interview: Mercor", "start": (now + dt.timedelta(hours=3)).isoformat(), "end": (now + dt.timedelta(hours=4)).isoformat()}]))
+wav = tmp / "mic.wav"   # a 1 s tone every 4 s for 100 s, played once (%noloop): each recording hears him speak, then stop for 3 s
+with wave.open(str(wav), "w") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+    w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 16000 * 2 * math.pi * 300)) if i % 64000 < 16000 else 0) for i in range(16000 * 100)))
 shots = Path(os.environ.get("SHOTS") or tmp); shots.mkdir(parents=True, exist_ok=True)
 port = free_port()
 env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_CAL_EVENTS_FILE": str(ev), "VIZIER_PRACTICE_PRELOAD": "0"}
@@ -31,7 +35,7 @@ def check(ok, what):
     if not ok: fails.append(what)
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None, args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={wav}%noloop"])
         for name, (w, h) in {"1084x590": (1084, 590), "390x844": (390, 844)}.items():
             pg = b.new_page(viewport={"width": w, "height": h})
             posts = []
@@ -50,6 +54,29 @@ try:
             check("what they test" in low and "don't say or do" in low and "sources" in low, f"{name}: company card sections")
             check("I'm a software engineer" not in body and "Read answers" in body, f"{name}: model answers hidden behind Read answers")
             pg.screenshot(path=str(shots / f"prep-card-{name}.png"))
+
+            # the mock room (the answer route is stubbed here; the server loop is covered by pytest): follow-up, next question, done
+            pg.get_by_role("button", name="Start mock").click(); pg.wait_for_selector("text=Setup", timeout=5000)
+            pg.get_by_role("button", name="5 minutes").click()
+            pg.screenshot(path=str(shots / f"prep-mock-setup-{name}.png"))
+            replies = iter([{"ok": True, "next": "followup", "followup_text": "What was the measurable result?"},
+                            {"ok": True, "next": "question", "question": {"id": "q2", "q": "Tell me about a hard bug you debugged."}},
+                            {"ok": True, "next": "done"}])
+            answers = []
+            def stub(route):
+                answers.append(route.request.headers.get("content-type"))
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(next(replies)))
+            pg.route("**/practice/*/answer*", stub)
+            pg.get_by_role("button", name="Begin").click(); pg.wait_for_selector("text=Walk me through your background", timeout=15000)
+            check("Question 1 of 3" in pg.inner_text("body"), f"{name}: mock room shows the question and its count")
+            pg.wait_for_selector("text=What was the measurable result?", timeout=40000)
+            check("follow-up" in pg.inner_text("body").lower(), f"{name}: the server's follow-up is asked")
+            pg.screenshot(path=str(shots / f"prep-mock-room-{name}.png"))
+            pg.wait_for_selector("text=Tell me about a hard bug", timeout=40000)
+            pg.wait_for_selector("text=Mock finished", timeout=60000)
+            check(len(answers) == 3 and all("audio/pcm" in (a or "") for a in answers), f"{name}: three recorded answers posted as PCM")
+            pg.unroute("**/practice/*/answer*")
+            pg.get_by_role("button", name="Close").click()
             pg.get_by_role("button", name="Read answers").click(); pg.wait_for_selector("text=1. Walk me through", timeout=5000)
             check(True, f"{name}: Read answers lists the questions")
             check("Minute to instant" in pg.inner_text("body"), f"{name}: a story card shows its hook")

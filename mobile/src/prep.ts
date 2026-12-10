@@ -59,3 +59,10 @@ export function drillQueue(qs: Question[], st: DrillState, now: number): Questio
   const rank = (q: Question) => { const i = st[q.id]; return !i ? 1 : i.last === "miss" ? 0 : i.due <= now ? 2 : 3; };
   return qs.map((q, n) => ({ q, n, r: rank(q) })).filter(x => x.r < 3).sort((a, b) => a.r - b.r || a.n - b.n).map(x => x.q);
 }
+
+/** Home line per venue: cards due today (new + missed + hits whose day has come) and weak ones (last answer a miss). */
+export function dueSummary(total: number, st: DrillState, now: number): { due: number; weak: number } {
+  const items = Object.values(st);
+  const parked = items.filter(i => i.last === "hit" && i.due > now).length;
+  return { due: Math.max(0, total - parked), weak: items.filter(i => i.last === "miss").length };
+}
