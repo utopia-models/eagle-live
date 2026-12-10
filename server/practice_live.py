@@ -32,6 +32,8 @@ DATA: Path = Path.home() / ".vizier"
 LOG = lambda m: print(f"[practice] {m}", file=sys.stderr, flush=True)   # noqa: E731
 FLEET_CAL = "/srv/utopia-fleet/lib/_infra/scripts/fleet_calendar.py"
 EVENT_RE = re.compile(r"^\s*ai[\s-]+interview", re.I)
+# "next interview" on the Prep home: any interview or phone screen on the calendar (the capture policy above stays AI-only)
+NEXT_RE = re.compile(r"interview|phone[\s-]+screen|screening call", re.I)
 
 
 def setup(data: Path) -> None:
@@ -107,10 +109,10 @@ def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
 
 
 def next_interview(events: list[dict], now: dt.datetime, venues: dict[str, str]) -> dict | None:
-    """The soonest "AI interview..." event that has not ended; venue = the pack whose id or title the event summary names (else None)."""
+    """The soonest interview or phone-screen event that has not ended; venue = the pack for the company the summary names (pack id or title, longest match; else None)."""
     best = None
     for e in events or []:
-        if e.get("all_day") or e.get("status") == "cancelled" or not EVENT_RE.match(str(e.get("summary") or "")):
+        if e.get("all_day") or e.get("status") == "cancelled" or not NEXT_RE.search(str(e.get("summary") or "")):
             continue
         s, en = _parse(e.get("start")), _parse(e.get("end"))
         if not s or not en or en <= now or (best and s >= best[0]):
@@ -120,8 +122,10 @@ def next_interview(events: list[dict], now: dt.datetime, venues: dict[str, str])
         return None
     s, en, e = best
     summ = str(e.get("summary") or "")
-    low = summ.lower()
-    venue = next((v for v, title in venues.items() if v in low or title.split()[0].lower() in low), None)
+    norm = lambda t: " " + re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() + " "
+    low = norm(summ)
+    hits = [(len(k), v) for v, title in venues.items() for k in (norm(v), norm(title), norm(title.split()[0])) if k.strip() and k in low]
+    venue = max(hits)[1] if hits else None
     return {"summary": summ, "start": s.isoformat(), "end": en.isoformat(), "venue": venue,
             "minutes_until": max(0, int((s - now).total_seconds() // 60)), "live": s <= now}
 
