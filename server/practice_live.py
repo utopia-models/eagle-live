@@ -209,46 +209,70 @@ def _py(env: str, *cands: str) -> str | None:
     return None
 
 
-async def stt(audio: Path) -> dict:
-    py = _py("VIZIER_STT_PY", "~/.cache/eagle-ears-venv/bin/python")
-    if not py:
-        raise RuntimeError("no faster-whisper venv (VIZIER_STT_PY)")
-    p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_stt.py"), str(audio), stdout=asyncio.subprocess.PIPE,
-                                             stderr=asyncio.subprocess.PIPE)
-    out, err = await asyncio.wait_for(p.communicate(), 300)
-    if p.returncode != 0:
-        raise RuntimeError("stt failed: " + err.decode()[-200:])
-    return json.loads(out.decode().strip().splitlines()[-1])
+class SttWorker:
+    """One long-lived faster-whisper process (the model stays loaded: no per-answer load, and a busy box only costs inference)."""
+    def __init__(self):
+        self.p = None
+        self.lock = asyncio.Lock()
 
+    async def _spawn(self):
+        py = _py("VIZIER_STT_PY", "~/.cache/eagle-ears-venv/bin/python")
+        if not py:
+            raise RuntimeError("no faster-whisper venv (VIZIER_STT_PY)")
+        self.p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_stt.py"), "--serve", stdin=asyncio.subprocess.PIPE,
+                                                      stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        await asyncio.wait_for(self.p.stdout.readline(), 120)   # {"ready": true}
 
-_TTS_LOCK = None
-
-
-async def tts(text: str) -> Path | None:
-    py = _py("VIZIER_TTS_PY", "/opt/voice-v3/venv/bin/python")
-    if not py:
-        return None
-    out = runs_dir() / "tts" / (hashlib.sha256(text.encode()).hexdigest()[:20] + ".wav")
-    if out.exists():
-        return out
-    global _TTS_LOCK
-    _TTS_LOCK = _TTS_LOCK or asyncio.Lock()
-    async with _TTS_LOCK:
-        if out.exists():
+    async def run(self, path: Path, pcm: bool) -> dict:
+        async with self.lock:
+            if self.p is None or self.p.returncode is not None:
+                await self._spawn()
+            self.p.stdin.write((json.dumps({"path": str(path), "pcm": pcm}) + "\n").encode())
+            await self.p.stdin.drain()
+            line = await asyncio.wait_for(self.p.stdout.readline(), 300)
+            if not line:
+                self.p = None
+                raise RuntimeError("stt worker died")
+            out = json.loads(line)
+            if "error" in out:
+                raise RuntimeError("stt failed: " + out["error"])
             return out
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp.wav")
-        p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_tts.py"), str(tmp), text,
-                                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        try:
-            await asyncio.wait_for(p.wait(), 120)
-        except asyncio.TimeoutError:
-            p.kill()
-            return None
-        if p.returncode != 0 or not tmp.exists():
-            return None
-        tmp.replace(out)
-        return out
+
+
+STT = SttWorker()
+
+
+async def stt(audio: Path) -> dict:
+    return await STT.run(audio, audio.suffix == ".pcm")
+
+
+def all_pack_questions() -> list[str]:
+    out = []
+    for d in prep_dirs():
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            p = load_pack(f.stem)
+            out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
+    return list(dict.fromkeys(out))
+
+
+def tts_path(text: str) -> Path:
+    return runs_dir() / "tts" / (hashlib.sha256(text.encode()).hexdigest()[:20] + ".wav")
+
+
+async def warm_tts() -> int:
+    """Generate every pack question's audio that is not cached yet, in one Kokoro process. Nothing is generated while he practices."""
+    py = _py("VIZIER_TTS_PY", "/opt/voice-v3/venv/bin/python")
+    todo = [q for q in all_pack_questions() if not tts_path(q).exists()]
+    if not py or not todo:
+        return 0
+    (runs_dir() / "tts").mkdir(parents=True, exist_ok=True)
+    jf = runs_dir() / "tts" / "warm-jobs.json"
+    jf.write_text(json.dumps([[str(tts_path(q)), q] for q in todo]))
+    p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_tts.py"), "--batch", str(jf),
+                                             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    await p.wait()
+    LOG(f"tts warmed: {sum(1 for q in todo if tts_path(q).exists())}/{len(todo)} clips")
+    return len(todo)
 
 
 # ---------- handlers ----------
@@ -280,8 +304,6 @@ async def practice_start(req, set_mode=None):
     if set_mode:
         set_mode("practice")
     LOG(f"run {r['id']} started: {venue}, {len(qs)} questions")
-    for q in qs:   # warm the interviewer's voice while Tyler hears the first one
-        asyncio.get_event_loop().create_task(tts(q["q"]))
     return _j({"ok": True, "id": r["id"], "venue": venue, "questions": [{k: q.get(k) for k in ("id", "q", "story", "source")} for q in qs]})
 
 
@@ -352,13 +374,60 @@ async def _finish(rid: str, q: dict, audio, res, quiet: bool = False):
     return None if quiet else _j({"ok": True, "card": card, "status": r["status"], "summary": r["summary"]})
 
 
+_CHUNKS: dict = {}
+
+
+async def practice_chunk(req):
+    """POST /practice/<id>/chunk?q=&n=&last=0|1: raw s16le 16 kHz mono PCM of the answer so far (the page sends ~5 s at a time while
+    he talks). Each chunk is transcribed as it lands, so after he stops only the last piece is left (a few seconds)."""
+    rid = req.match_info["id"]
+    r = load_run(rid)
+    q = next((x for x in (r or {}).get("questions", []) if x.get("id") == req.query.get("q")), None)
+    if not q:
+        return _j({"ok": False, "error": "unknown run or question"}, 404)
+    try:
+        n = int(req.query.get("n", "0"))
+    except ValueError:
+        return _j({"ok": False, "error": "n"}, 400)
+    if n == 0:
+        why = await capture_block("practice answer")
+        if why:
+            return _j({"ok": False, "error": why, "refused": True}, 409)
+    raw = await req.read()
+    ad = runs_dir() / rid
+    ad.mkdir(parents=True, exist_ok=True)
+    f = ad / f"{q['id']}.{n}.pcm"
+    f.write_bytes(raw[: len(raw) // 2 * 2])
+    st = _CHUNKS.setdefault((rid, q["id"]), {"text": {}, "samples": {}, "last": None})
+    if req.query.get("last") == "1":
+        st["last"] = n
+    t = asyncio.get_event_loop().create_task(_chunk_done(rid, q, n, f, st))
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+    return _j({"ok": True, "pending": True, "n": n}, 202)
+
+
+async def _chunk_done(rid, q, n, f, st):
+    try:
+        res = await stt(f)
+    except Exception as e:   # noqa: BLE001
+        LOG(f"stt error: {e}")
+        r = load_run(rid)
+        r.setdefault("errors", {})[q["id"]] = str(e)[:300]
+        save_run(r)
+        return
+    st["text"][n], st["samples"][n] = res["text"], res["duration"]
+    if st["last"] is not None and all(i in st["text"] for i in range(st["last"] + 1)):
+        _CHUNKS.pop((rid, q["id"]), None)
+        await _finish(rid, q, None, {"text": " ".join(st["text"][i] for i in range(st["last"] + 1) if st["text"][i]).strip(),
+                                      "duration": round(sum(st["samples"].values()), 2)}, quiet=True)
+
+
 async def practice_tts(req):
     text = (req.query.get("text") or "").strip()[:600]
-    if not text:
-        return _j({"ok": False, "error": "text required"}, 400)
-    f = await tts(text)
-    if not f:
-        return _j({"ok": False, "error": "no TTS on this box"}, 404)
+    f = tts_path(text)
+    if not text or not f.exists():   # never generated live: the page speaks it with the browser's voice
+        return _j({"ok": False, "error": "not pre-generated"}, 404)
     return web.FileResponse(f, headers={"Cache-Control": "max-age=86400"})
 
 
@@ -377,10 +446,24 @@ async def run_get(req):
     return _j({"ok": True, **r}) if r else _j({"ok": False, "error": "no such run"}, 404)
 
 
-def register(r: web.UrlDispatcher, set_mode=None) -> None:
+def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = None) -> None:
     async def start(req):
         return await practice_start(req, set_mode)
-    r.add_post("/practice/start", start)
-    r.add_post("/practice/{id}/answer", practice_answer)
-    r.add_get("/practice/tts", practice_tts)
-    r.add_get("/calls/practice", runs_list)
+    for pre in ("", "/api/vizier"):   # the phone reaches Vizier under /api/vizier
+        r.add_post(pre + "/practice/start", start)
+        r.add_post(pre + "/practice/{id}/answer", practice_answer)
+        r.add_post(pre + "/practice/{id}/chunk", practice_chunk)
+        r.add_get(pre + "/practice/tts", practice_tts)
+        r.add_get(pre + "/calls/practice", runs_list)
+    if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":
+        async def preload(_app):
+            async def go():
+                try:
+                    await warm_tts()
+                    async with STT.lock:
+                        if STT.p is None:
+                            await STT._spawn()
+                except Exception as e:   # noqa: BLE001
+                    LOG(f"preload: {e}")
+            asyncio.get_event_loop().create_task(go())
+        app.on_startup.append(preload)

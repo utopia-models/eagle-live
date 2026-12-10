@@ -27,39 +27,46 @@ button.sec{background:transparent;color:var(--fg)}button:disabled{opacity:.5;cur
 <div id="cards"></div>
 <div class="card" id="sum" hidden></div>
 <script>
-const $=id=>document.getElementById(id);let run=null,i=0,rec=null,chunks=[],stream=null,audio=null;
+const BASE=location.pathname.replace(/\/practice\/?$/,"");
+const $=id=>document.getElementById(id);let run=null,i=0,stream=null,audio=null,ctx,proc,buf=[],cnt=0,seq=0,ups=[],recQ,recT,recording=false;
 const j=async(u,o)=>{const r=await fetch(u,o);return {s:r.status,j:await r.json().catch(()=>({}))}};
-(async()=>{const {j:p}=await j("/prep");$("venue").innerHTML=(p.packs||[]).map(v=>`<option value="${v.venue}">${v.venue} (${v.questions} q${v.when?", "+v.when:""})</option>`).join("");
+(async()=>{const {j:p}=await j(BASE+"/prep");$("venue").innerHTML=(p.packs||[]).map(v=>`<option value="${v.venue}">${v.venue} (${v.questions} q${v.when?", "+v.when:""})</option>`).join("");
  const u=new URLSearchParams(location.search).get("venue");if(u)$("venue").value=u})();
 $("start").onclick=async()=>{
   $("msg").textContent="";$("cards").innerHTML="";$("sum").hidden=true;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){$("msg").textContent="Mic not available: "+e.message;return}
-  const n=+$("n").value;const r=await j("/practice/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({venue:$("venue").value,n:n||undefined})});
+  const n=+$("n").value;const r=await j(BASE+"/practice/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({venue:$("venue").value,n:n||undefined})});
   if(r.s!==200){stream.getTracks().forEach(t=>t.stop());const m=$("msg");m.textContent=r.j.error||"could not start";m.className="miss";return}
   run=r.j;i=0;$("setup").hidden=true;$("run").hidden=false;ask()};
 async function speak(t){
-  try{const r=await fetch("/practice/tts?text="+encodeURIComponent(t));if(!r.ok)throw 0;const a=new Audio(URL.createObjectURL(await r.blob()));audio=a;
+  try{const r=await fetch(BASE+"/practice/tts?text="+encodeURIComponent(t));if(!r.ok)throw 0;const a=new Audio(URL.createObjectURL(await r.blob()));audio=a;
     await new Promise((ok,no)=>{a.onended=ok;a.onerror=no;a.play().catch(no)});return}catch(e){}
   if("speechSynthesis" in window){await new Promise(ok=>{const u=new SpeechSynthesisUtterance(t);u.onend=ok;u.onerror=ok;speechSynthesis.speak(u)})}}
 async function ask(){
   const q=run.questions[i];$("prog").textContent=`Question ${i+1} of ${run.questions.length} · ${run.venue}`;$("q").textContent=q.q;$("src").textContent="";
   $("done").hidden=true;$("skip").hidden=true;$("state").textContent="Asking...";$("state").className="dim";
   await speak(q.q);startRec()}
-function startRec(){
-  chunks=[];rec=new MediaRecorder(stream);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.start();
+async function startRec(){
+  // 16 kHz mono PCM, sent in ~5 s chunks WHILE he talks, so the server has transcribed all but the last piece when he stops
+  ctx=new AudioContext({sampleRate:16000});const src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);
+  const ratio=ctx.sampleRate/16000;buf=[];cnt=0;seq=0;ups=[];const q=run.questions[i].id;recQ=q;
+  proc.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),n=Math.floor(d.length/ratio),o=new Int16Array(n);
+    for(let k=0;k<n;k++)o[k]=Math.max(-1,Math.min(1,d[Math.floor(k*ratio)]))*32767;buf.push(o);cnt+=n;if(cnt>=80000)flush(false)};
+  src.connect(proc);proc.connect(ctx.destination);recording=true;
   $("state").textContent="REC: answer now";$("state").className="rec";$("done").hidden=false;$("skip").hidden=false;
-  rec._t=setTimeout(()=>$("done").click(),120000)}
-$("done").onclick=()=>{if(!rec||rec.state==="inactive")return;clearTimeout(rec._t);$("done").hidden=true;$("skip").hidden=true;$("state").textContent="Transcribing and scoring...";$("state").className="dim";
-  rec.onstop=async()=>{const q=run.questions[i];const b=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
-    const r=await j(`/practice/${run.id}/answer?q=${q.id}`,{method:"POST",headers:{"Content-Type":b.type},body:b});
-    if(r.s>=300){$("state").textContent="Error: "+(r.j.error||r.s);if(r.j.refused)$("run").classList.add("refused");return}
-    let got=null;for(let k=0;k<400&&!got;k++){await new Promise(ok=>setTimeout(ok,1500));
-      const s=await j(`/calls/practice/${run.id}`);got=(s.j.answers||[]).find(a=>a.question_id===q.id);
-      if(!got&&s.j.errors&&s.j.errors[q.id]){$("state").textContent="Error: "+s.j.errors[q.id];return}
-      if(got)r.j={card:got,summary:s.j.summary}}
-    if(!got){$("state").textContent="Timed out waiting for the transcript";return}
-    card(r.j.card);next(r.j)};rec.stop()};
-$("skip").onclick=()=>{if(rec&&rec.state!=="inactive"){rec.onstop=null;rec.stop()}clearTimeout(rec&&rec._t);next({})};
+  recT=setTimeout(()=>$("done").click(),120000)}
+function flush(last){
+  const out=new Int16Array(cnt);let p=0;for(const b of buf){out.set(b,p);p+=b.length}buf=[];cnt=0;const n=seq++;
+  ups.push(fetch(`${BASE}/practice/${run.id}/chunk?q=${recQ}&n=${n}&last=${last?1:0}`,{method:"POST",headers:{"Content-Type":"audio/pcm"},body:out.buffer}).then(r=>r.json().then(j=>({s:r.status,j}))))}
+function stopRec(){recording=false;clearTimeout(recT);proc.disconnect();ctx.close()}
+$("done").onclick=async()=>{if(!recording)return;stopRec();flush(true);$("done").hidden=true;$("skip").hidden=true;$("state").textContent="Scoring...";$("state").className="dim";
+  const q=run.questions[i];const rs=await Promise.all(ups);const bad=rs.find(x=>x.s>=300);
+  if(bad){$("state").textContent="Error: "+(bad.j.error||bad.s);if(bad.j.refused)$("run").classList.add("refused");return}
+  let got=null;for(let k=0;k<600&&!got;k++){const s=await j(`${BASE}/calls/practice/${run.id}`);got=(s.j.answers||[]).find(a=>a.question_id===q.id);
+    if(!got&&s.j.errors&&s.j.errors[q.id]){$("state").textContent="Error: "+s.j.errors[q.id];return}
+    if(got){card(got);next({summary:s.j.summary});return}await new Promise(ok=>setTimeout(ok,400))}
+  $("state").textContent="Timed out waiting for the transcript"};
+$("skip").onclick=()=>{if(recording)stopRec();next({})};
 function card(c){
   const d=document.createElement("div");d.className="card";
   const star=["situation","task","action","result"].map(k=>`<span class="pill ${c.star.present.includes(k)?"ok":"miss"}">${k}: ${c.star.present.includes(k)?"present":"missing"}</span>`).join("");
@@ -72,5 +79,5 @@ function card(c){
   $("cards").appendChild(d)}
 function next(r){i++;if(i<run.questions.length){ask();return}
   stream.getTracks().forEach(t=>t.stop());$("run").hidden=true;const s=r.summary||{};
-  $("sum").hidden=false;$("sum").innerHTML=`<b>Run complete</b><div class="dim">Average ${s.avg_length_s||0}s per answer, ${s.total_fillers||0} filler words. Saved: <a href="/calls/practice/${run.id}" style="color:var(--acc)">/calls/practice/${run.id}</a></div><div style="margin-top:8px"><button onclick="location.reload()">Practice again</button></div>`}
+  $("sum").hidden=false;$("sum").innerHTML=`<b>Run complete</b><div class="dim">Average ${s.avg_length_s||0}s per answer, ${s.total_fillers||0} filler words. Saved: <a href="${BASE}/calls/practice/${run.id}" style="color:var(--acc)">/calls/practice/${run.id}</a></div><div style="margin-top:8px"><button onclick="location.reload()">Practice again</button></div>`}
 </script></body></html>
