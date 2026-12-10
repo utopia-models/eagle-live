@@ -21,6 +21,7 @@ from .profile import Profile
 MAX_PARALLEL = 3
 NICE = 10
 RETRIES = 2
+REVIEW = True   # every answer that passes the gate is also reviewed against its kit source
 Ask = Callable[[str], Awaitable[str]]
 
 # (kind, question) in the order a recruiter screen runs; {company}/{role} come from the job
@@ -47,6 +48,19 @@ class Job:
     when: str = ""
     format: str = "Recruiter phone screen, about 30 minutes."
     interviewer: str = ""
+    role_source: str = ""   # where the role was read (the application record); a role is never guessed
+
+
+GUESS = re.compile(r"infer|unknown|tbd|\bguess|confirm|\?", re.I)
+
+
+def role_problem(role: str) -> str:
+    """A role must be read from the application record. Anything that reads as a guess is refused, never shown on a pack."""
+    if not role.strip():
+        return "role is required: read it from the application record"
+    if GUESS.search(role):
+        return f"role {role!r} reads as a guess: read the real title from the application record"
+    return ""
 
 
 def slug(s: str) -> str:
@@ -87,12 +101,32 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", t)
 
 
+def review_prompt(kind: str, question: str, answer: str) -> str:
+    kit, src = _kit_block(kind)
+    return (f"You review ONE interview answer against its kit source before the candidate reads it aloud.\nQUESTION: {question}\nANSWER: {answer}\n\n{kit}\nSOURCES: {', '.join(src)}\n\n"
+            "Fail the answer if it breaks any rule above, sounds scripted or robotic, is unprofessional in register, hedges, or does not answer the question asked. "
+            'Reply with only JSON: {"verdict": "pass" or "fail", "reasons": [short reasons, each a concrete fix]}')
+
+
+async def review(kind: str, question: str, answer: str, ask: Ask) -> list[Finding]:
+    """The kit review (the copy-reviewer role, run by the model backend): [] = pass. An unparsable reply fails closed."""
+    try:
+        d = mock_llm.parse_json(await ask(review_prompt(kind, question, answer)))
+    except mock_llm.LLMUnavailable:
+        return [Finding("review", "the reviewer gave no verdict")]
+    if str(d.get("verdict")).lower() == "pass":
+        return []
+    return [Finding("review", str(r)[:200]) for r in (d.get("reasons") or ["failed the kit review"])][:4]
+
+
 async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ctx: Context) -> tuple[str | None, list[Finding]]:
     """-> (answer, []) when one passes the gate within RETRIES regenerations, else (None, the last findings)."""
     fb: list[Finding] = []
     for _ in range(RETRIES + 1):
         a = clean(await ask(answer_prompt(p, j, kind, question, fb)))
         fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question))
+        if not fb and REVIEW:
+            fb = await review(kind, question, a, ask)
         if not fb:
             return a, []
     return None, fb
@@ -147,10 +181,10 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
                           "kit": e, "source": f"Source: {e}", "url": src[0], "review": {"verdict": "pass", "note": "Passed the copy gate (fragments, concessions, grounding, profile checks).", "reviewer": "copy-gate"}})
     title = f"{j.company} {j.role}: interview prep"
     return {"venue": j.venue or slug(j.company), "title": title,
-            "interview": {"when": j.when, "role": j.role, "format": j.format, "rules": "Answer what is asked, then stop or ask a question back. Logistics only if asked."},
+            "interview": {"when": j.when, "role": j.role, "role_source": j.role_source, "format": j.format, "rules": "Answer what is asked, then stop or ask a question back. Logistics only if asked."},
             "stories": [], "questions": questions,
             "cards": [{"id": f"a{i}", "tier": "main", "hook": x["q"], "number": "", "exact": "", "beat": "", "outcome": x["a"]} for i, x in enumerate(questions)],
             "ask_them": [{"id": f"a{i + 1}", "q": q} for i, q in enumerate(pl["asks"])],
             "process": {"themes": [{"name": "Likely questions", "questions": [x["id"] for x in questions], "source": sources[0] if sources else ""}],
-                        "tests": [], "dont_say": []},
+                        "tests": []},
             "sources": sources, "generated": {"user": p.user, "dropped": dropped}}

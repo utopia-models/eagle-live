@@ -28,7 +28,7 @@ def ctx(extra=POST):
 # ---- profile ----
 def test_profile_validates_and_normalises():
     p = P.from_dict(PROF)
-    assert p.city() == "Fairfax" and p.hard_checks() == {"location": ["Fairfax"], "authorization": ["authorized"]}
+    assert p.city() == "Fairfax" and p.hard_checks() == {"location": ["Fairfax"], "authorization": ["authorized"], "intro": ["Acme Corp"]}
     assert "Virginia" in p.corpus() and p.notes[0].id == "n1"
     with pytest.raises(P.ProfileError):
         P.from_dict({**PROF, "user": "Bad User"})
@@ -113,6 +113,9 @@ class Fake:
         self.peak = max(self.peak, self.inflight)
         await asyncio.sleep(0.01)
         self.inflight -= 1
+        if prompt.startswith("You review ONE"):
+            self.reviews = getattr(self, "reviews", 0) + 1
+            return self.review(prompt) if hasattr(self, "review") else '{"verdict": "pass", "reasons": []}'
         if prompt.startswith("You prepare a candidate"):
             return json.dumps({"technical": ["How have you run workloads on AWS and Kubernetes?", "Tell me about a service you made faster.", "What monitoring have you built?"],
                                "story": ["Tell me about a hard problem you solved.", "Tell me about a time you worked with a stakeholder."],
@@ -168,6 +171,16 @@ def test_failed_draft_is_regenerated_with_the_findings():
     assert any("clipped sentence" in p for p in f.prompts if "Where are you based?" in p)
 
 
+def test_a_guessed_role_is_refused_and_packs_carry_no_dont_say():
+    assert gen.role_problem("Cloud Engineer") == "" and gen.role_problem("") and gen.role_problem("Cloud Engineer (inferred)") and gen.role_problem("role unknown")
+    f = Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud"))
+    j = job()
+    j.role_source = "application email 2026-12-09"
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), j, f))
+    assert "dont_say" not in pack["process"] and pack["interview"]["role_source"] == "application email 2026-12-09"
+    assert "inferred" not in json.dumps(pack).lower() and "confirm" not in pack["interview"]["role"].lower()
+
+
 def test_unreachable_model_is_an_error_not_a_made_up_pack():
     import mock_llm
 
@@ -218,3 +231,41 @@ def test_profile_and_generate_routes(vz, monkeypatch):
         return pack
     pack = run(v, f)
     assert pack["questions"][4]["a"] and stat.S_IMODE((d / "data" / "profiles" / "ada.json").stat().st_mode) == 0o600
+
+
+# ---- current role and tense (Tyler 12-10: a past employer is never the present) ----
+TYLER = {**PROF, "roles": [{"org": "SalesBlaster", "title": "Founding Software Engineer", "start": "2024-05", "end": "2024-08"},
+                           {"org": "Kratos", "title": "Software Engineer", "start": "2025-06", "end": "present"},
+                           {"org": "Older Co", "title": "Intern", "start": "2016", "end": "2017"}]}
+
+
+def test_roles_are_ordered_by_dates_current_first():
+    p = P.from_dict(TYLER)
+    assert [r.org for r in p.roles] == ["Kratos", "SalesBlaster", "Older Co"]
+    lines = p.prompt_lines()
+    assert lines[3].startswith("CURRENT ROLE") and "PAST ROLE, ended 2024-08" in lines[4]
+    assert p.hard_checks()["intro"] == ["Kratos"]
+
+
+def test_intro_naming_a_past_employer_as_current_fails():
+    c = G.Context(P.from_dict(TYLER), POST)
+    wrong = ("I'm most recently the founding software engineer at SalesBlaster, an AI sales startup, and I build backend and cloud systems for a living. "
+             "I am drawn to this role because I enjoy owning systems end to end and shipping them with clients who rely on them every day of the week.")
+    fs = G.gate(wrong, "intro", c)
+    assert any(f.rule == "grounding" and "present" in f.why for f in fs) and any(f.rule == "hard" and "Kratos" in f.why for f in fs)
+    right = ("I'm a software engineer at Kratos, where I own the observability tooling that keeps ground systems healthy. Before that I was the founding software engineer at SalesBlaster, "
+             "where I built backend and cloud systems for an AI sales startup. I'm looking for a role where I keep building reliable cloud systems with clients, which is why this one stands out.")
+    assert not [f for f in G.gate(right, "intro", c) if f.rule in ("grounding", "hard", "register")]
+
+
+def test_filler_openers_fail_register():
+    assert "register" in rules("Sure. I'm in Fairfax, Virginia, so I work Eastern hours.", "location")
+    assert "register" in rules("So, I'm in Fairfax, Virginia and work Eastern hours.", "location")
+
+
+def test_kit_review_failure_regenerates_with_the_reasons():
+    calls = {"n": 0}
+    f = Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud"))
+    f.review = lambda prompt: ('{"verdict": "fail", "reasons": ["too scripted"]}' if (calls.__setitem__("n", calls["n"] + 1) or calls["n"] == 1) else '{"verdict": "pass"}')
+    asyncio.run(gen.generate(P.from_dict(PROF), job(), f))
+    assert any("too scripted" in p for p in f.prompts if p.startswith("Write the exact words"))

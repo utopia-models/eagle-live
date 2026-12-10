@@ -183,6 +183,32 @@ def check_grounding(text: str, corpus: str) -> list[Finding]:
 _LOC_CUE = re.compile(r"(?i:\b(?:i(?:'m| am)|i live|i reside|based|located|living|residing)\s+(?:currently\s+|now\s+)?(?:in|at|near|out of)\s+)((?:[A-Z][\w.'-]*)(?:[ ,]+(?:[A-Z][\w.'-]*))?)")
 
 
+_FILLER_OPEN = re.compile(r"^\s*(?:sure|so|well|yeah|yes sure|um+|uh+|okay|ok|honestly|absolutely|great question|good question|basically|actually|like)\b[,.!]?\s", re.I)
+
+
+def check_register(text: str, kind: str) -> list[Finding]:
+    """Professional register: no filler opener. (A plain 'Yes,' answering a yes/no logistics question is not filler.)"""
+    m = _FILLER_OPEN.match(text)
+    return [Finding("register", f"opens with the filler {m.group(0).strip()!r}; start with the point")] if m else []
+
+
+def check_tense(text: str, p: Profile) -> list[Finding]:
+    """A past employer is never said as the present. Dates decide: a role with an end date is past."""
+    out = []
+    for r in p.roles:
+        if r.current or not r.org:
+            continue
+        o = re.escape(r.org)
+        pres = (rf"\b(?:currently|right now|these days|at the moment|most recently|today)\b[^.?!]{{0,80}}\b{o}"
+                rf"|\bi(?:'m| am)\s+(?:a|an|the|currently|now)\b[^.?!]{{0,60}}\b(?:at|with|for)\s+{o}"
+                rf"|\bi (?:work|serve|lead|manage)\b[^.?!]{{0,40}}\b(?:at|for|with)\s+{o}")
+        m = re.search(pres, text, re.I)
+        if m:
+            out.append(Finding("grounding", f"says {r.org} as the present; the profile ended it {r.end}. The current role is "
+                               + (next((f"{c.title} at {c.org}" for c in p.roles if c.current), "not set")) + " (use the past tense for earlier roles)"))
+    return out
+
+
 def check_hard(text: str, kind: str, p: Profile) -> list[Finding]:
     out = []
     for w in p.never_mention:
@@ -207,4 +233,4 @@ def gate(text: str, kind: str, ctx: Context) -> list[Finding]:
     p = ctx.profile
     corpus = p.corpus() + "\n" + ctx.corpus_extra
     return (check_fragments(text) + check_concession(text, kind) + check_salary(text, kind, numbers(ctx.corpus_extra))
-            + check_length(text, kind) + check_grounding(text, corpus) + check_hard(text, kind, p))
+            + check_length(text, kind) + check_grounding(text, corpus) + check_hard(text, kind, p) + check_register(text, kind) + check_tense(text, p))

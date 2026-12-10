@@ -169,9 +169,9 @@ def test_every_pack_has_process_themes_covering_questions_and_sourced_claims():
         ids = {q["id"] for q in d["questions"]}
         assert {i for t in pr["themes"] for i in t["questions"]} == ids, f.name
         assert all(q.get("theme") in {t["name"] for t in pr["themes"]} for q in d["questions"]), f.name
-        for row in pr["tests"] + pr["dont_say"]:
+        for row in pr["tests"]:
             assert row["text"] and row["source"].startswith("https://"), (f.name, row)
-        assert pr["dont_say"] and pr["tests"], f.name
+        assert pr["tests"] and "dont_say" not in pr, f.name
 
 
 def test_prep_next_reads_the_calendar_honestly(vz):

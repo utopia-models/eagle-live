@@ -1,5 +1,9 @@
 """UTO-11765: the bank importer is generic and one-way; bullets and skills become notes, internal role notes are not carried."""
 import importlib.util
+
+import pytest
+
+pytest.importorskip("yaml")
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("pfb", Path(__file__).resolve().parents[2] / "scripts" / "profile-from-bank.py")
@@ -21,4 +25,4 @@ def test_convert():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from prepgen import profile
-    assert profile.from_dict(d).hard_checks() == {"location": ["Austin"], "authorization": ["authorized"]}
+    assert profile.from_dict(d).hard_checks() == {"location": ["Austin"], "authorization": ["authorized"], "intro": ["Acme"]}

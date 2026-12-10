@@ -6,7 +6,7 @@ export type Theme = { name: string; questions: string[]; source?: string };
 export type PackFull = {
   venue: string; title: string; interview?: { when?: string; role?: string; format?: string; rules?: string };
   stories?: Story[]; cards?: Card[]; questions?: Question[]; sources?: string[];
-  process?: { themes?: Theme[]; tests?: Sourced[]; dont_say?: Sourced[] };
+  process?: { themes?: Theme[]; tests?: Sourced[] };
 };
 export type Card = { id: string; tier?: "main" | "more"; hook: string; number: string; exact?: string; beat?: string; outcome: string };
 export type NextInterview = { summary: string; start: string; end: string; venue: string | null; minutes_until: number; live: boolean; requested?: boolean };

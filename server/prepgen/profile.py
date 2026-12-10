@@ -36,12 +36,17 @@ class Role:
     end: str = ""
     summary: str = ""
 
+    @property
+    def current(self) -> bool:
+        return self.end.strip().lower() in ("", "present", "current", "now")
+
 
 @dataclass
 class Note:
     id: str
     text: str
     kind: str = "achievement"
+    org: str = ""     # the employer the note belongs to ("" = general)
 
 
 @dataclass
@@ -71,6 +76,9 @@ class Profile:
             out["location"] = [self.city()]
         if re.search(r"\bauthori[sz]ed\b", self.work_authorization or "", re.I):
             out["authorization"] = ["authorized"]
+        cur = [r for r in self.roles if r.current]
+        if cur:
+            out["intro"] = [cur[0].org]    # "tell me about yourself" starts from the current employer (present, past, future)
         for k, v in self.must_state.items():
             out[k] = list(v)
         return out
@@ -94,7 +102,8 @@ class Profile:
         if self.work_authorization:
             L.append(f"Work authorization: {self.work_authorization}")
         for r in self.roles:
-            L.append(f"Role: {r.title} at {r.org} ({r.start}-{r.end or 'present'}). {r.summary}".strip())
+            tag = "CURRENT ROLE (say it in the present tense)" if r.current else f"PAST ROLE, ended {r.end} (say it in the past tense, never as current)"
+            L.append(f"{tag}: {r.title} at {r.org} ({r.start}-{r.end or 'present'}). {r.summary}".strip())
         for n in self.notes:
             L.append(f"Note [{n.id}] ({n.kind}): {n.text}")
         if self.never_mention:
@@ -108,6 +117,12 @@ def _s(v, field_, limit=4000) -> str:
     if not isinstance(v, (str, int, float)):
         raise ProfileError(f"{field_} must be text")
     return str(v).strip()[:limit]
+
+
+def sort_roles(roles: list[Role]) -> list[Role]:
+    cur = sorted([r for r in roles if r.current], key=lambda r: r.start, reverse=True)
+    past = sorted([r for r in roles if not r.current], key=lambda r: (r.end, r.start), reverse=True)
+    return cur + past
 
 
 def from_dict(d: dict, user: str | None = None) -> Profile:
@@ -136,7 +151,7 @@ def from_dict(d: dict, user: str | None = None) -> Profile:
         kind = _s(n.get("kind"), "kind", 20) or "achievement"
         if kind not in NOTE_KINDS:
             raise ProfileError(f"notes[{i}].kind must be one of {', '.join(NOTE_KINDS)}")
-        notes.append(Note(id=nid, text=_s(n.get("text"), "text", 1500), kind=kind))
+        notes.append(Note(id=nid, text=_s(n.get("text"), "text", 1500), kind=kind, org=_s(n.get("org"), "org", 200)))
     nm = d.get("never_mention") or []
     if not isinstance(nm, list) or any(not isinstance(x, str) for x in nm):
         raise ProfileError("never_mention must be a list of words")
@@ -144,7 +159,7 @@ def from_dict(d: dict, user: str | None = None) -> Profile:
     if not isinstance(ms, dict) or any(not isinstance(v, list) for v in ms.values()):
         raise ProfileError("must_state must map a question kind to a list of required words")
     return Profile(user=u, name=_s(d.get("name"), "name", 120), title=_s(d.get("title"), "title", 200), location=_s(d.get("location"), "location", 200),
-                   work_authorization=_s(d.get("work_authorization"), "work_authorization", 300), roles=roles, notes=notes,
+                   work_authorization=_s(d.get("work_authorization"), "work_authorization", 300), roles=sort_roles(roles), notes=notes,
                    never_mention=[x.strip() for x in nm if x.strip()], must_state={str(k): [str(x) for x in v] for k, v in ms.items()})
 
 

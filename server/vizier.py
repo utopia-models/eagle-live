@@ -1211,10 +1211,12 @@ async def prep_generate(req):
         return bad(f"no profile for {user}: PUT /profile first (a pack reads only the user's own profile)", 409)
     company, role = str(d.get("company") or "").strip(), str(d.get("role") or "").strip()
     venue = str(d.get("venue") or pgen.slug(company)).strip()
-    if not company or not role or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
+    if (why := pgen.role_problem(role)):
+        return bad(why, 400)
+    if not company or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
         return bad("company, role and a valid venue are required", 400)
     job = pgen.Job(company=company, role=role, venue=venue, post_text=str(d.get("post_text") or ""), research=str(d.get("research") or ""),
-                   when=str(d.get("when") or ""), format=str(d.get("format") or pgen.Job.format))
+                   role_source=str(d.get("role_source") or ""), when=str(d.get("when") or ""), format=str(d.get("format") or pgen.Job.format))
     jid = f"{int(time.time())}-{venue}"
     PREP_JOBS[jid] = {"state": "running", "venue": venue, "started": time.time()}
     asyncio.get_running_loop().create_task(_gen_job(jid, p, job))

@@ -386,16 +386,6 @@
     "text": "Short answers: about 30-90 s each in a roughly 20 minute screen",
     "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
    }
-  ],
-  "dont_say": [
-   {
-    "text": "Use an LLM to compose or evaluate answers",
-    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
-   },
-   {
-    "text": "Share the questions with anyone",
-    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
-   }
   ]
  },
  "cards": [
