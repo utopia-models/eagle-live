@@ -27,7 +27,7 @@ function Shell() {
   // identical on phone and laptop: one centered column, capped width on a wide window
   return (
     <View className="flex-1 items-center bg-background" style={{ paddingTop: Platform.OS === "web" ? 0 : insets.top }}>
-      <View className="w-full flex-1" style={{ maxWidth: tab === "calls" ? 1280 : 720 }}>
+      <View className="w-full flex-1" style={{ maxWidth: tab === "calls" || tab === "prompter" ? 1280 : 720 }}>
         <View className="flex-1"><Screen /></View>
         <View className="flex-row border-t border-border bg-card" style={{ paddingBottom: insets.bottom }}>
           {TABS.map(([id, label]) => (
