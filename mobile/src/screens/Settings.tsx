@@ -4,6 +4,7 @@ import { Text } from "../components/ui/text";
 import { BUILD } from "../build";
 import { TAILNET, call } from "../api";
 import { pairedToken } from "../pair";
+import { otaStatus } from "../../modules/vizier-ota";
 
 // "Listening device": read-only. GET /calls/listen/check with this device's token answers 200 (paired) or 403; it never opens a call.
 function usePaired() {
@@ -23,7 +24,7 @@ function usePaired() {
 
 export default function Settings() {
   const paired = usePaired();
-  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt || "n/a"], ["Vizier", TAILNET], ["Listening device", paired]];
+  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt || "n/a"], ["Vizier", TAILNET], ["Listening device", paired], ...(otaStatus() ? [["Update", otaStatus()] as [string, string]] : [])];
   return (
     <View className="gap-3 p-4">
       {rows.map(([k, v]) => (

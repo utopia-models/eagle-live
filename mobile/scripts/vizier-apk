@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # vizier-apk: build the Vizier Android APK from a vizier git ref and install it on a named device. Runs on nova; any agent with sudo there (eagle, chief) can run it:
-#   sudo -n -u svc-ops /usr/local/sbin/vizier-apk [REF] [DEVICE]     REF default main; DEVICE default 571 (a name or alias in the fleet device registry), or --no-install
+#   sudo -n -u svc-ops /usr/local/sbin/vizier-apk [REF] [DEVICE]     REF default main; DEVICE is OPTIONAL (a name or alias in the fleet device registry): with none, the build is only PUBLISHED.
+# Publish (UTO-12431): the APK + version.json go to ~/.claude/phone-ota/updates/vizier/ (served at http://100.71.25.43:8791/updates/vizier/version.json).
+# Vizier on the phones polls that feed (launch, every 10 min, a 15 min job) and installs itself with no adb and no tap, so adb install is no longer the path.
 # Keys come from the vault (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64/_PASSWORD, EAGLE_ACCESS_CLIENT_ID/_SECRET) into a 0700 temp dir that is deleted on exit.
-# Install is `adb install -r` only: it never launches the app or touches the foreground (a person or Persona may be in front). versionCode = minutes since epoch, so each build upgrades.
+# The optional adb install is `adb install -r` only: it never launches the app or touches the foreground (a person or Persona may be in front). versionCode = minutes since epoch, so each build upgrades.
 # Last line printed is JSON: {ref, sha, buildId (mobile/src tree hash = Settings build id), versionName, versionCode, device, installed}.
 set -euo pipefail
 [ "$(id -un)" = svc-ops ] || exec sudo -n -u svc-ops "$0" "$@"
-REF=main; DEV=571; [ "${1:-}" ] && [ "$1" != --no-install ] && { REF=$1; shift; }
+REF=main; DEV=""; [ "${1:-}" ] && [ "$1" != --no-install ] && { REF=$1; shift; }
 [ "${1:-}" = --no-install ] && DEV="" || { [ "${1:-}" ] && DEV=$1; }
 exec 9>"$HOME/.vizier-apk.lock"; flock -n 9 || { echo "vizier-apk: a build is already running" >&2; exit 1; }
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
@@ -19,6 +21,21 @@ EAGLE_ACCESS_ID="$($V EAGLE_ACCESS_CLIENT_ID prod)"; EAGLE_ACCESS_SECRET="$($V E
 VIZIER_KEYSTORE="$W/k.p12" VIZIER_KEYSTORE_PASSWORD_FILE="$W/pw" VIZIER_VERSION_CODE="$(( $(date +%s) / 60 ))" \
   bash "$W/src/mobile/scripts/build-apk.sh" "$W/src/mobile" "$W/out" >&2
 APK="$(ls "$W"/out/vizier-*.apk)"; VC="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versionCode"])' "$W/out/vizier-build.json")"
+# publish: APK first, version.json last and atomically (http.server serves whatever is on disk), keep the 3 newest APKs
+FEED="$HOME/.claude/phone-ota/updates/vizier"; mkdir -p "$FEED"
+cp "$APK" "$FEED/vizier-$VC.apk.part" && mv "$FEED/vizier-$VC.apk.part" "$FEED/vizier-$VC.apk"
+SIGNER="$(${ANDROID_HOME}/build-tools/*/apksigner verify --print-certs "$FEED/vizier-$VC.apk" 2>/dev/null | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 || true)"
+python3 - "$FEED" "$VC" "$SIGNER" "$SHA" "$(date -u +%FT%TZ)" <<'PY'
+import hashlib, json, os, sys
+feed, vc, signer, sha, ts = sys.argv[1:6]
+apk = f"{feed}/vizier-{vc}.apk"
+m = {"packageName": "com.utopia.vizier", "versionCode": int(vc), "versionName": "1.0.0", "url": f"http://100.71.25.43:8791/updates/vizier/vizier-{vc}.apk",
+     "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "notes": f"vizier {sha}", "publishedAt": ts}
+if signer: m["signerSha256"] = signer
+open(f"{feed}/version.json.part", "w").write(json.dumps(m, indent=2) + "\n"); os.replace(f"{feed}/version.json.part", f"{feed}/version.json")
+for old in sorted((f for f in os.listdir(feed) if f.startswith("vizier-") and f.endswith(".apk")), key=lambda f: int(f[7:-4]))[:-3]: os.remove(f"{feed}/{old}")
+PY
+echo "vizier-apk: published versionCode $VC to $FEED" >&2
 INST=false; SER=""
 if [ -n "$DEV" ]; then
   SER="$(python3 /srv/utopia-fleet/lib/_infra/scripts/devices.py serial "$DEV")"; adb connect "$SER" >/dev/null

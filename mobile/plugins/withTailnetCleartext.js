@@ -9,6 +9,7 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
   <base-config cleartextTrafficPermitted="false" />
   <domain-config cleartextTrafficPermitted="true">
     <domain includeSubdomains="false">100.127.249.81</domain>
+    <domain includeSubdomains="false">100.71.25.43</domain>   <!-- nova: the self-update feed, :8791/updates/vizier (UTO-12431) -->
   </domain-config>
 </network-security-config>
 `;

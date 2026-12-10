@@ -1,4 +1,5 @@
 // One Vizier: three tabs (Calls, Prep, Prompter) and Settings, one codebase for the phone (com.utopia.vizier) and the web build the laptop's Tauri window loads.
+import { startOta } from "../modules/vizier-ota";
 import { useEffect, useState } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +28,7 @@ function Shell() {
   const insets = useSafeAreaInsets();
   usePairing();
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
+  useEffect(() => { startOta(); }, []);   // self-update feed (UTO-12431): check on launch, then every 10 min
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);

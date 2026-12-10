@@ -20,7 +20,7 @@ const config: ExpoConfig = {
     versionCode: Number(process.env.VIZIER_VERSION_CODE || 1),   // build-apk.sh sets it (one higher every build)
     adaptiveIcon: { backgroundColor: INK, foregroundImage: "./assets/icon-foreground.png", monochromeImage: "./assets/icon-mono.png" },
     predictiveBackGestureEnabled: false,
-    permissions: ["INTERNET", "RECORD_AUDIO"],
+    permissions: ["INTERNET", "RECORD_AUDIO", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "RECEIVE_BOOT_COMPLETED"]   // the last three: self-update (modules/vizier-ota),
   },
   web: { bundler: "metro", output: "single", favicon: "./assets/icon.png" },
   experiments: { baseUrl: "/app" },   // the web export is served by the Vizier server at /app/
