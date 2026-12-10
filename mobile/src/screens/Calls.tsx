@@ -47,8 +47,10 @@ export default function Calls() {
   return (
     <View className="flex-1 bg-background">
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
-        <View className={cn("h-3 w-3 rounded-full", v.listening ? "bg-success" : "bg-faint")} accessibilityLabel={v.listening ? "listening" : "quiet"} />
-        <Text className="min-w-0 flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
+        <View className="w-full flex-row items-center gap-3">
+          <View className={cn("h-3 w-3 rounded-full", v.listening ? "bg-success" : "bg-faint")} accessibilityLabel={v.listening ? "listening" : "quiet"} />
+          <Text className="flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Call mode" onPress={cycle} disabled={!!busy} className="rounded-full border-2 border-primary px-3 py-0.5">
           <Text className="text-[13px] font-bold uppercase tracking-widest text-primary">{v.modeLabel}</Text>
         </Pressable>
