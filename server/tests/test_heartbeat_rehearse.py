@@ -122,3 +122,11 @@ def test_wait_returns_at_once_on_a_change_and_times_out_otherwise(vz):
     idle, r, pushed, r2, bad = run(v, f)
     assert 0.25 < idle < 1.0 and r["transcript"] == []
     assert pushed < 1.0 and r2["transcript"][-1]["text"] == "hello there?" and bad == 400
+
+
+def test_a_card_carries_its_source(vz):
+    v, *_ = vz
+    async def f(c):
+        await c.post("/calls/card", json={"asked": "q", "say": "a", "next": "n", "source": "brief: History, texted twice"}, headers=H)
+        return (await (await c.get("/calls/state")).json())["cards"][0]
+    assert run(v, f)["source"] == "brief: History, texted twice"

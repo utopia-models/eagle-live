@@ -65,7 +65,7 @@ def test_cards_append_and_caps(vz):
             await c.post("/calls/transcript", json={"speaker": "ME", "text": f"l{i}", "final": True}, headers=H)
         return await (await c.get("/calls/state")).json()
     st = run(v, f)
-    assert len(st["cards"]) == 50 and st["cards"][-1]["asked"] == "q54" and set(st["cards"][0]) == {"id", "t", "asked", "say", "next", "used"}
+    assert len(st["cards"]) == 50 and st["cards"][-1]["asked"] == "q54" and set(st["cards"][0]) == {"id", "t", "asked", "say", "next", "source", "used"}
     assert len(st["transcript"]) == 300 and st["transcript"][-1]["text"] == "l309"
 
 

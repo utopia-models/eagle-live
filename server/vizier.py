@@ -2275,11 +2275,11 @@ def capture_view(now: float | None = None) -> dict:
     return {"alive": alive, "hb_age": r(hb_age), "line_age": r(line_age), "stt_lag": CAPTURE["lag"], "sources": CAPTURE["sources"]}
 
 
-def calls_put_card(asked, say, nxt) -> dict | None:
+def calls_put_card(asked, say, nxt, source="") -> dict | None:
     if calls_no_cards():
         return None
     card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(asked, 600), "say": _calls_text(say, 900),
-            "next": _calls_text(nxt, 600), "used": False}
+            "next": _calls_text(nxt, 600), "source": _calls_text(source, 300), "used": False}
     CALLS["cards"].append(card)
     del CALLS["cards"][:-CALLS_KEEP_CARDS]
     _calls_save()
@@ -2376,7 +2376,7 @@ async def calls_card(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
-    card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"))
+    card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"), b.get("source"))
     return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 
 
