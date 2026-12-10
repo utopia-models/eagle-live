@@ -1,29 +1,98 @@
 #!/usr/bin/env bash
-# vizier-apk: build the Vizier Android APK from a vizier git ref and install it on a named device. Runs on nova; any agent with sudo there (eagle, chief) can run it:
-#   sudo -n -u svc-ops /usr/local/sbin/vizier-apk [REF] [DEVICE]     REF default main; DEVICE default 571 (a name or alias in the fleet device registry), or --no-install
-# Keys come from the vault (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64/_PASSWORD, EAGLE_ACCESS_CLIENT_ID/_SECRET) into a 0700 temp dir that is deleted on exit.
-# Install is `adb install -r` only: it never launches the app or touches the foreground (a person or Persona may be in front). versionCode = minutes since epoch, so each build upgrades.
-# Last line printed is JSON: {ref, sha, buildId (mobile/src tree hash = Settings build id), versionName, versionCode, device, installed}.
+# vizier-apk: build the Vizier Android APK from a vizier git ref, keep it, and (optionally) install it on a device.
+#   vizier-apk [REF] [DEVICE | --no-install]
+# REF: a branch, tag or sha (default main). DEVICE: an adb serial, `usb` (the one device adb sees), or a name a connector pack
+# resolves; default $VIZIER_APK_DEVICE, and none (build only) when that is unset.
+#
+# Standalone (no config): clones $VIZIER_APK_REPO (default https://github.com/utopia-models/vizier), signs with a local key made
+# once by keytool in $VIZIER_APK_HOME (default ~/.local/share/vizier/apk; keep it, Android only upgrades an app signed by the same
+# key), copies the APK and vizier-build.json to $VIZIER_APK_HOME/out. Needs git, JDK 17 (keytool), Node and the Android SDK.
+#
+# Config: env, or a shell file read from $VIZIER_APK_CONFIG, else /etc/vizier/apk.env and ~/.config/vizier/apk.env (vizier.env.example):
+#   VIZIER_APK_REPO, VIZIER_APK_HOME, VIZIER_APK_DEVICE, VIZIER_APK_RUN_AS (re-exec as this user via `sudo -n -u`),
+#   VIZIER_KEYSTORE + VIZIER_KEYSTORE_PASSWORD_FILE (your own upload key, alias `vizier`),
+#   VIZIER_APK_PACK (a connector pack: a bash file that may define
+#     apk_secrets DIR  -> write DIR/k.p12 and DIR/pw (the signing key), may export EAGLE_ACCESS_ID/_SECRET for the build;
+#     apk_device NAME  -> print the adb serial for a device name),
+#   VIZIER_APK_BUILDER (default the clone's mobile/scripts/build-apk.sh).
+# A team keeps its pack and config private (examples/connector-pack/apk_vault.sh is a template).
+# Install is `adb install -r` only: it never launches the app or touches the foreground. versionCode = minutes since epoch.
+# Last line printed is JSON: {ref, sha, buildId (mobile/src tree hash = Settings build id), versionName, versionCode, apk, device, installed}.
 set -euo pipefail
-[ "$(id -un)" = svc-ops ] || exec sudo -n -u svc-ops "$0" "$@"
-REF=main; DEV=571; [ "${1:-}" ] && [ "$1" != --no-install ] && { REF=$1; shift; }
-[ "${1:-}" = --no-install ] && DEV="" || { [ "${1:-}" ] && DEV=$1; }
-exec 9>"$HOME/.vizier-apk.lock"; flock -n 9 || { echo "vizier-apk: a build is already running" >&2; exit 1; }
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+
+load_config() {
+  local f
+  if [ -n "${VIZIER_APK_CONFIG:-}" ]; then
+    [ -r "$VIZIER_APK_CONFIG" ] || { echo "vizier-apk: config $VIZIER_APK_CONFIG not readable" >&2; exit 2; }
+    set -a; . "$VIZIER_APK_CONFIG"; set +a; return
+  fi
+  for f in /etc/vizier/apk.env "$HOME/.config/vizier/apk.env"; do
+    [ -r "$f" ] && { set -a; . "$f"; set +a; }
+  done
+  return 0
+}
+load_config
+
+if [ -n "${VIZIER_APK_RUN_AS:-}" ] && [ "$(id -un)" != "$VIZIER_APK_RUN_AS" ]; then
+  exec sudo -n -u "$VIZIER_APK_RUN_AS" "$0" "$@"
+fi
+
+REF=main; DEV="${VIZIER_APK_DEVICE:-}"
+[ "${1:-}" ] && [ "$1" != --no-install ] && { REF=$1; shift; }
+if [ "${1:-}" = --no-install ]; then DEV=""; elif [ "${1:-}" ]; then DEV=$1; fi
+
+REPO="${VIZIER_APK_REPO:-https://github.com/utopia-models/vizier}"
+APK_HOME="${VIZIER_APK_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/vizier/apk}"
+mkdir -p "$APK_HOME/out"; chmod 700 "$APK_HOME"
+
+exec 9>"$APK_HOME/.lock"; flock -n 9 || { echo "vizier-apk: a build is already running" >&2; exit 1; }
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+[ -z "${JAVA_HOME:-}" ] && [ -d /usr/lib/jvm/java-17-openjdk-amd64 ] && export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+
+if [ -n "${VIZIER_APK_PACK:-}" ]; then
+  [ -r "$VIZIER_APK_PACK" ] || { echo "vizier-apk: pack $VIZIER_APK_PACK not readable" >&2; exit 2; }
+  . "$VIZIER_APK_PACK"
+fi
+has() { declare -F "$1" >/dev/null; }
+
 W="$(mktemp -d)"; chmod 700 "$W"; trap 'rm -rf "$W"' EXIT
-git clone -q https://github.com/utopia-models/vizier "$W/src"; git -C "$W/src" checkout -q "$REF"
+git clone -q "$REPO" "$W/src"; git -C "$W/src" checkout -q "$REF"
 SHA="$(git -C "$W/src" rev-parse --short=7 HEAD)"; BID="$(git -C "$W/src" rev-parse --short=12 HEAD:mobile/src)"
-V="bash $HOME/.claude/scripts/infisical-get.sh fleet-infra"
-$V VIZIER_MOBILE_UPLOAD_KEYSTORE_B64 | base64 -d > "$W/k.p12"; $V VIZIER_MOBILE_UPLOAD_KEYSTORE_PASSWORD > "$W/pw"
-EAGLE_ACCESS_ID="$($V EAGLE_ACCESS_CLIENT_ID prod)"; EAGLE_ACCESS_SECRET="$($V EAGLE_ACCESS_CLIENT_SECRET prod)"; export EAGLE_ACCESS_ID EAGLE_ACCESS_SECRET
-VIZIER_KEYSTORE="$W/k.p12" VIZIER_KEYSTORE_PASSWORD_FILE="$W/pw" VIZIER_VERSION_CODE="$(( $(date +%s) / 60 ))" \
-  bash "$W/src/mobile/scripts/build-apk.sh" "$W/src/mobile" "$W/out" >&2
-APK="$(ls "$W"/out/vizier-*.apk)"; VC="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versionCode"])' "$W/out/vizier-build.json")"
+
+# Signing key: your own, else the pack's, else a local key made once.
+if [ -n "${VIZIER_KEYSTORE:-}" ]; then
+  : "${VIZIER_KEYSTORE_PASSWORD_FILE:?VIZIER_KEYSTORE needs VIZIER_KEYSTORE_PASSWORD_FILE}"
+  KS="$VIZIER_KEYSTORE"; KSP="$VIZIER_KEYSTORE_PASSWORD_FILE"
+elif has apk_secrets; then
+  apk_secrets "$W"; KS="$W/k.p12"; KSP="$W/pw"
+  [ -s "$KS" ] && [ -s "$KSP" ] || { echo "vizier-apk: pack apk_secrets wrote no key" >&2; exit 3; }
+else
+  KS="$APK_HOME/local-upload.p12"; KSP="$APK_HOME/local-upload.pw"
+  if [ ! -s "$KS" ]; then
+    ( umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$KSP" )
+    VIZIER_KS_PW="$(cat "$KSP")" keytool -genkeypair -alias vizier -keyalg RSA -keysize 2048 -validity 10000 -storetype PKCS12 \
+      -dname "CN=Vizier local build" -keystore "$KS" -storepass:env VIZIER_KS_PW -keypass:env VIZIER_KS_PW >&2
+    chmod 600 "$KS"
+    echo "vizier-apk: made a local signing key $KS (keep it: upgrades need the same key)" >&2
+  fi
+fi
+
+BUILDER="${VIZIER_APK_BUILDER:-$W/src/mobile/scripts/build-apk.sh}"
+VIZIER_KEYSTORE="$KS" VIZIER_KEYSTORE_PASSWORD_FILE="$KSP" VIZIER_VERSION_CODE="$(( $(date +%s) / 60 ))" \
+  bash "$BUILDER" "$W/src/mobile" "$W/out" >&2
+APK_SRC="$(ls "$W"/out/vizier-*.apk)"; VC="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versionCode"])' "$W/out/vizier-build.json")"
+APK="$APK_HOME/out/$(basename "$APK_SRC")"; cp "$APK_SRC" "$APK"; cp "$W/out/vizier-build.json" "$APK_HOME/out/vizier-build.json"
+
 INST=false; SER=""
 if [ -n "$DEV" ]; then
-  SER="$(python3 /srv/utopia-fleet/lib/_infra/scripts/devices.py serial "$DEV")"; adb connect "$SER" >/dev/null
+  if has apk_device; then SER="$(apk_device "$DEV")"
+  elif [ "$DEV" = usb ]; then SER="$(adb devices | awk 'NR>1 && $2=="device"{print $1}')"
+    [ "$(printf '%s\n' "$SER" | grep -c .)" = 1 ] || { echo "vizier-apk: usb needs exactly one adb device, found: ${SER:-none}" >&2; exit 4; }
+  else SER="$DEV"; fi
+  case "$SER" in *:*) adb connect "$SER" >/dev/null ;; esac
   adb -s "$SER" install -r "$APK" >&2 && INST=true
   adb -s "$SER" shell dumpsys package com.utopia.vizier | grep -E "versionName|versionCode" >&2 || true
   echo "foreground (untouched): $(adb -s "$SER" shell dumpsys activity activities | grep -o 'topResumedActivity=.*' | head -1)" >&2
 fi
-printf '{"ref":"%s","sha":"%s","buildId":"%s","versionName":"1.0.0","versionCode":%s,"device":"%s","installed":%s}\n' "$REF" "$SHA" "$BID" "$VC" "$SER" "$INST"
+printf '{"ref":"%s","sha":"%s","buildId":"%s","versionName":"1.0.0","versionCode":%s,"apk":"%s","device":"%s","installed":%s}\n' \
+  "$REF" "$SHA" "$BID" "$VC" "$APK" "$SER" "$INST"

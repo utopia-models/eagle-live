@@ -267,7 +267,13 @@ Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no
 
 ## Android APK
 
-On nova: `sudo -n /usr/local/sbin/vizier-apk [REF] [DEVICE]` (eagle, chief) builds the APK from a vizier ref (default main), signs it with the vaulted key, and `adb install -r`s it on the device (default 571) without launching it. Source: `mobile/scripts/vizier-apk`; the last output line is JSON with the build id and versionCode.
+`mobile/scripts/vizier-apk [REF] [DEVICE | --no-install]` builds the APK from a vizier ref (default main) and keeps it in
+`~/.local/share/vizier/apk/out`. With no config it signs with a local key it makes once (keep it: Android only upgrades an app
+signed by the same key) and installs nothing. DEVICE is an adb serial or `usb`; the install is `adb install -r` only, never a
+launch. Needs git, JDK 17, Node and the Android SDK (`$ANDROID_HOME`). Your own upload key, a default device, a shared build user
+and a team's vault and device registry are settings (`vizier.env.example`, "Android APK build"); the vault and registry plug in as
+a connector pack (`VIZIER_APK_PACK`, template `examples/connector-pack/apk_vault.sh`). The last output line is JSON with the build
+id, versionCode, the APK path and whether it was installed.
 
 ### Self-update (no adb)
 
