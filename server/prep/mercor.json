@@ -65,7 +65,8 @@
     "result": "Scrape time went from 55 seconds to 40 ms."
    },
    "note": "Mercor's AI interviewer builds questions from the resume (aitooldiscovery says so, secondhand). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I am a software engineer at Kratos, working on a ground-station observability platform. My proudest piece is a Prometheus exporter I designed and built end to end in Python, with a Helm chart, Grafana and 13 alert rules. It was taking 55 seconds per scrape. I moved it to background polling with a cache and it now answers in 40 milliseconds."
+   "a": "I am a software engineer at Kratos, working on a ground-station observability platform. My proudest piece is a Prometheus exporter I designed and built end to end in Python, with a Helm chart, Grafana and 13 alert rules. It was taking 55 seconds per scrape. I moved it to background polling with a cache and it now answers in 40 milliseconds.",
+   "theme": "Background and proudest project"
   },
   {
    "id": "q2",
@@ -86,7 +87,8 @@
     "result": "The false signals went away and green meant green."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source. Interview Query's Mercor SWE guide covers the loop generally.",
-   "a": "A database health check read green through real outages, and a roll-up sat at 0% healthy. I traced each one to what it actually measured, not what its name claimed. I rebuilt the check on a direct connection-status gauge. Health signals then matched reality."
+   "a": "A database health check read green through real outages, and a roll-up sat at 0% healthy. I traced each one to what it actually measured, not what its name claimed. I rebuilt the check on a direct connection-status gauge. Health signals then matched reality.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q3",
@@ -107,7 +109,8 @@
     "result": "I catch unproved 'done', tests edited to pass and wrong-file changes before they land."
    },
    "note": "Mercor's docs say some interviews are technical and go deep on prior experience, and that LLMs may not be used to compose answers or evaluate code (rules section). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I run my own platform where tasks go to AI coding agents, each in its own systemd unit and git worktree. I read the diff against the task and check claims against evidence. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Attempt caps and LLM-judge evals back that up."
+   "a": "I run my own platform where tasks go to AI coding agents, each in its own systemd unit and git worktree. I read the diff against the task and check claims against evidence. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Attempt caps and LLM-judge evals back that up.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q4",
@@ -128,7 +131,8 @@
     "result": "It is the app the operations center uses."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I was the sole engineer on the alerting app a 24/7 operations center uses. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, updates are versioned and real-time. Automated tests run in CI."
+   "a": "I was the sole engineer on the alerting app a 24/7 operations center uses. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, updates are versioned and real-time. Automated tests run in CI.",
+   "theme": "Solo ownership and system design"
   },
   {
    "id": "q5",
@@ -149,7 +153,8 @@
     "result": "Caught before merge; no failed inserts in production."
    },
    "note": "Glassdoor candidates report code-review style exercises in Mercor SWE loops (page returned 403 to my fetch; theme seen in search results only). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I designed four tasking-schema tables with integrity constraints. In review I saw a trigger and column-type mismatch. It would have failed every insert. I caught it before merge."
+   "a": "I designed four tasking-schema tables with integrity constraints. In review I saw a trigger and column-type mismatch. It would have failed every insert. I caught it before merge.",
+   "theme": "Catching problems before shipping"
   },
   {
    "id": "q6",
@@ -170,7 +175,8 @@
     "result": "55 s to 40 ms."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "Scrapes took 55 seconds, so dashboards and alerts lagged. I moved the work to background polling and served a cache. Scrape cost dropped to 40 ms. I added 13 alert rules and Grafana dashboards."
+   "a": "Scrapes took 55 seconds, so dashboards and alerts lagged. I moved the work to background polling and served a cache. Scrape cost dropped to 40 ms. I added 13 alert rules and Grafana dashboards.",
+   "theme": "Performance"
   },
   {
    "id": "q7",
@@ -191,7 +197,8 @@
     "result": "True health reporting."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I ask what the check actually reads, not what it is named. My DB check was green through real outages. I rebuilt it on a direct connection-status gauge. This is the same question I ask of any eval or judge."
+   "a": "I ask what the check actually reads, not what it is named. My DB check was green through real outages. I rebuilt it on a direct connection-status gauge. This is the same question I ask of any eval or judge.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q8",
@@ -211,7 +218,8 @@
     "result": "A GitOps-managed stack of about 440,000 active series at 6,300 samples per second."
    },
    "note": "Glassdoor lists system-design and REST questions for Mercor SWE roles (403 on fetch; seen in search snippets). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The Prometheus stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes."
+   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The Prometheus stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes.",
+   "theme": "Infrastructure and migration"
   },
   {
    "id": "q9",
@@ -231,7 +239,8 @@
     "result": "Failures are caught before they count."
    },
    "note": "Mercor's rules forbid LLM help during the interview itself; I am describing how I review AI output. Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I run AI coding agents daily, each in its own systemd unit and git worktree. They fail by claiming done with nothing proved, editing tests to pass, or changing the wrong file. I use attempt caps and LLM-judge evals, then check the evidence myself."
+   "a": "I run AI coding agents daily, each in its own systemd unit and git worktree. They fail by claiming done with nothing proved, editing tests to pass, or changing the wrong file. I use attempt caps and LLM-judge evals, then check the evidence myself.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q10",
@@ -252,7 +261,8 @@
     "result": "A system an operations center relies on."
    },
    "note": "System design (ranking, recommendation feed) is reported for Mercor SWE on Glassdoor (seen in search snippets). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "Define what correct means per task first. From the alerting app: versioned real-time updates and database-first writes keep state trustworthy. Automated tests in CI gate changes. I audit the metric itself, as with my health check that lied."
+   "a": "Define what correct means per task first. From the alerting app: versioned real-time updates and database-first writes keep state trustworthy. Automated tests in CI gate changes. I audit the metric itself, as with my health check that lied.",
+   "theme": "Solo ownership and system design"
   },
   {
    "id": "q11",
@@ -272,7 +282,8 @@
     "result": "No broken inserts or callers."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I extended a FastAPI and PostgreSQL tasking API without breaking existing callers. I designed four schema tables with constraints. I caught a trigger and column-type mismatch before merge."
+   "a": "I extended a FastAPI and PostgreSQL tasking API without breaking existing callers. I designed four schema tables with constraints. I caught a trigger and column-type mismatch before merge.",
+   "theme": "Catching problems before shipping"
   },
   {
    "id": "q12",
@@ -292,7 +303,8 @@
     "result": "A clear, short answer."
    },
    "note": "Mercor interviews are about 20 minutes with short answers (30-90 s) per the docs. Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "I am available for part-time contract hours starting now. I deliver production systems, for example a scrape cut from 55 s to 40 ms. I review AI-written code daily."
+   "a": "I am available for part-time contract hours starting now. I deliver production systems, for example a scrape cut from 55 s to 40 ms. I review AI-written code daily.",
+   "theme": "Availability and rate"
   }
  ],
  "sources": [
@@ -301,5 +313,145 @@
   "https://www.glassdoor.co.uk/Interview/Mercor-Software-Engineer-Interview-Questions-EI_IE9031572.0,6_KO7,24.htm",
   "https://www.aitooldiscovery.com/ai-jobs/mercor-interview-questions",
   "https://www.interviewquery.com/guides/mercor-software-engineer"
+ ],
+ "process": {
+  "themes": [
+   {
+    "name": "Background and proudest project",
+    "questions": [
+     "q1"
+    ],
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   },
+   {
+    "name": "Debugging and root cause",
+    "questions": [
+     "q2",
+     "q7"
+    ],
+    "source": "https://www.interviewquery.com/guides/mercor-software-engineer"
+   },
+   {
+    "name": "Judging AI output",
+    "questions": [
+     "q3",
+     "q9"
+    ],
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   },
+   {
+    "name": "Solo ownership and system design",
+    "questions": [
+     "q4",
+     "q10"
+    ],
+    "source": "https://www.interviewquery.com/guides/mercor-software-engineer"
+   },
+   {
+    "name": "Catching problems before shipping",
+    "questions": [
+     "q5",
+     "q11"
+    ],
+    "source": "https://www.glassdoor.co.uk/Interview/Mercor-Software-Engineer-Interview-Questions-EI_IE9031572.0,6_KO7,24.htm"
+   },
+   {
+    "name": "Performance",
+    "questions": [
+     "q6"
+    ],
+    "source": "https://www.aitooldiscovery.com/ai-jobs/mercor-interview-questions"
+   },
+   {
+    "name": "Infrastructure and migration",
+    "questions": [
+     "q8"
+    ],
+    "source": "https://www.glassdoor.co.uk/Interview/Mercor-Software-Engineer-Interview-Questions-EI_IE9031572.0,6_KO7,24.htm"
+   },
+   {
+    "name": "Availability and rate",
+    "questions": [
+     "q12"
+    ],
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   }
+  ],
+  "tests": [
+   {
+    "text": "Some interviews are technical and go deep on your prior experience",
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   },
+   {
+    "text": "Short answers: about 30-90 s each in a roughly 20 minute screen",
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   }
+  ],
+  "dont_say": [
+   {
+    "text": "Use an LLM to compose or evaluate answers",
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   },
+   {
+    "text": "Share the questions with anyone",
+    "source": "https://talent.docs.mercor.com/how-to/prepare-for-ai-interview"
+   }
+  ]
+ },
+ "cards": [
+  {
+   "id": "s1",
+   "tier": "main",
+   "hook": "Minute to instant",
+   "number": "Almost a minute to well under a tenth of a second",
+   "exact": "55 s to 40 ms; 13 alert rules",
+   "beat": "The exporter was slow, so I polled in the background and served a cache.",
+   "outcome": "Dashboards and alerts ran on it reliably, my build end to end."
+  },
+  {
+   "id": "s2",
+   "tier": "main",
+   "hook": "Green but down",
+   "number": "It said healthy through real outages; the roll-up sat at zero",
+   "exact": "",
+   "beat": "I asked what each signal actually measured, then rebuilt it on a direct connection-status gauge.",
+   "outcome": "The alert now fires the moment the database is actually down."
+  },
+  {
+   "id": "s3",
+   "tier": "main",
+   "hook": "Trust, then verify",
+   "number": "Many agent runs, each isolated in its own unit and worktree",
+   "exact": "",
+   "beat": "I read the diff against the task, run the tests, then check the claim.",
+   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "tier": "main",
+   "hook": "Sole engineer, 24/7",
+   "number": "One engineer; an around-the-clock operations center depends on it",
+   "exact": "",
+   "beat": "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, tests in CI; I owned it end to end.",
+   "outcome": "The operators' alerting ran live with tests gating every change."
+  },
+  {
+   "id": "s5",
+   "tier": "more",
+   "hook": "Schema before merge",
+   "number": "It would have failed every insert",
+   "exact": "",
+   "beat": "I caught a trigger and column-type mismatch in review.",
+   "outcome": "Caught before it merged."
+  },
+  {
+   "id": "s6",
+   "tier": "more",
+   "hook": "Dashboards as code",
+   "number": "Roughly half a million active series",
+   "exact": "About 440,000 active series at 6,300 samples/s",
+   "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
+   "outcome": "Changes ship through git."
+  }
  ]
 }

@@ -21,7 +21,8 @@ def test_every_pack_has_ten_questions_with_story_source_and_url():
         assert len(d["questions"]) >= 10, f
         ids = {s["id"] for s in d["stories"]}
         for q in d["questions"]:
-            assert q["story"] in ids and q["source"] and q["url"] and q["answer_points"], (f.name, q["id"])
+            assert q["story"] in ids and q["source"] and q["answer_points"], (f.name, q["id"])
+            assert str(q.get("url", "https://")).startswith("https://"), (f.name, q["id"], "a source url is a web link or absent")
     assert {p.stem for p in (Path(__file__).resolve().parents[1] / "prep").glob("*.json")} >= {"alignerr", "terac", "micro1", "mercor", "braintrust"}
 
 
@@ -147,3 +148,49 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
         await pl.capture_block(); await asyncio.sleep(0.1)
         assert "calendar unreadable" in await pl.capture_block()
     asyncio.run(go())
+
+
+def test_every_pack_has_story_cards_for_its_stories_and_no_local_sources():
+    for f in (Path(__file__).resolve().parents[1] / "prep").glob("*.json"):
+        d = json.loads(f.read_text())
+        assert {c["id"] for c in d["cards"]} == {s["id"] for s in d["stories"]}, f.name
+        for c in d["cards"]:
+            assert c["hook"] and c["number"] and c["outcome"] and len(c["hook"].split()) <= 4, (f.name, c["id"])
+            assert "placeholder" not in json.dumps(c).lower()
+        assert all(u.startswith("https://") for u in d["sources"]), f.name
+        assert all(q["story"] in {c["id"] for c in d["cards"]} for q in d["questions"])
+    assert "the moment the database is actually down" in json.loads((Path(__file__).resolve().parents[1] / "prep" / "mercor.json").read_text())["cards"][1]["outcome"]
+
+
+def test_every_pack_has_process_themes_covering_questions_and_sourced_claims():
+    for f in (Path(__file__).resolve().parents[1] / "prep").glob("*.json"):
+        d = json.loads(f.read_text())
+        pr = d["process"]
+        ids = {q["id"] for q in d["questions"]}
+        assert {i for t in pr["themes"] for i in t["questions"]} == ids, f.name
+        assert all(q.get("theme") in {t["name"] for t in pr["themes"]} for q in d["questions"]), f.name
+        for row in pr["tests"] + pr["dont_say"]:
+            assert row["text"] and row["source"].startswith("https://"), (f.name, row)
+        assert pr["dont_say"] and pr["tests"], f.name
+
+
+def test_prep_next_reads_the_calendar_honestly(vz):
+    v, tmp, mp = vz
+    import practice_live as pl
+    now = dt.datetime.now(dt.timezone.utc)
+    ev = [{"summary": "Lunch", "start": (now + dt.timedelta(hours=1)).isoformat(), "end": (now + dt.timedelta(hours=2)).isoformat()},
+          {"summary": "AI interview: Terac", "start": (now + dt.timedelta(hours=5)).isoformat(), "end": (now + dt.timedelta(hours=6)).isoformat()},
+          {"summary": "AI interview: Mercor", "start": (now + dt.timedelta(hours=3)).isoformat(), "end": (now + dt.timedelta(hours=4)).isoformat()},
+          {"summary": "AI interview: old", "start": (now - dt.timedelta(hours=3)).isoformat(), "end": (now - dt.timedelta(hours=2)).isoformat()}]
+    (tmp / "ev.json").write_text(json.dumps(ev))
+    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    async def f(c):
+        return await (await c.get("/prep/next")).json()
+    j = run(v, f)
+    assert j["calendar"] == "ok" and j["next"]["venue"] == "mercor" and 170 <= j["next"]["minutes_until"] <= 180 and not j["next"]["live"]
+    (tmp / "ev.json").write_text("[]")
+    assert run(v, f)["next"] is None
+    mp.delenv("VIZIER_CAL_EVENTS_FILE")
+    mp.setenv("VIZIER_CAL_CMD", "off")
+    j = run(v, f)
+    assert j["next"] is None and j["calendar"] == "unreadable"

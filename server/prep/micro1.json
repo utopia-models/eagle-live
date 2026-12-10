@@ -64,7 +64,8 @@
     "action": "Moved polling to the background and served from a cache; packaged in Python and Helm with Grafana and 13 alert rules.",
     "result": "Scrape dropped from 55 s to 40 ms."
    },
-   "a": "I'm a software engineer at Kratos, working on ground-station observability. The one I'd walk through: a Prometheus exporter that took 55 seconds per scrape. I rebuilt it to poll in the background and serve a cache. Result: 40 ms per scrape, with a Helm chart, Grafana dashboards and 13 alert rules."
+   "a": "I'm a software engineer at Kratos, working on ground-station observability. The one I'd walk through: a Prometheus exporter that took 55 seconds per scrape. I rebuilt it to poll in the background and serve a cache. Result: 40 ms per scrape, with a Helm chart, Grafana dashboards and 13 alert rules.",
+   "theme": "Past experience walk-through"
   },
   {
    "id": "q2",
@@ -84,7 +85,8 @@
     "action": "Traced each to what it measured and rebuilt on a direct connection-status gauge.",
     "result": "False health signals were eliminated."
    },
-   "a": "A DB check read green through real outages, and a roll-up sat at 0%. I traced both to what they actually measured. I rebuilt the check on a direct connection-status gauge. Result: the health signal now matches reality."
+   "a": "A DB check read green through real outages, and a roll-up sat at 0%. I traced both to what they actually measured. I rebuilt the check on a direct connection-status gauge. Result: the health signal now matches reality.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q3",
@@ -104,7 +106,8 @@
     "action": "Isolated each run in a systemd unit and worktree, capped attempts, added LLM-judge evals, and review the diff.",
     "result": "Bad 'done' claims get caught before merge."
    },
-   "a": "I send tasks to AI coding agents, each in its own systemd unit and git worktree. Attempt caps and LLM-judge evals bound each run. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Result: every claim is checked against evidence before it is accepted."
+   "a": "I send tasks to AI coding agents, each in its own systemd unit and git worktree. Attempt caps and LLM-judge evals bound each run. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Result: every claim is checked against evidence before it is accepted.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q4",
@@ -124,7 +127,8 @@
     "action": "Angular to FastAPI with Keycloak auth, database-first writes in PostgreSQL, versioned WebSocket updates, CI tests.",
     "result": "Operators saw consistent real-time state."
    },
-   "a": "On the alerting app, the Angular UI sent a request to FastAPI. FastAPI wrote to PostgreSQL first, behind Keycloak SSO. Updates came back to every browser as versioned WebSocket messages. Result: a 24/7 operations center saw changes in real time."
+   "a": "On the alerting app, the Angular UI sent a request to FastAPI. FastAPI wrote to PostgreSQL first, behind Keycloak SSO. Updates came back to every browser as versioned WebSocket messages. Result: a 24/7 operations center saw changes in real time.",
+   "theme": "Past experience walk-through"
   },
   {
    "id": "q5",
@@ -144,7 +148,8 @@
     "action": "Read the trigger against the column types.",
     "result": "Caught a mismatch that would have failed every insert."
    },
-   "a": "I designed four tasking-schema tables with integrity constraints. In review I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge, nothing shipped broken."
+   "a": "I designed four tasking-schema tables with integrity constraints. In review I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge, nothing shipped broken.",
+   "theme": "Correctness before shipping"
   },
   {
    "id": "q6",
@@ -164,7 +169,8 @@
     "action": "Background polling plus cache.",
     "result": "55 s down to 40 ms."
    },
-   "a": "Scrapes took 55 seconds. I moved the slow work to a background poller and served a cache. I added Grafana dashboards and 13 alert rules around it. Result: 40 ms per scrape."
+   "a": "Scrapes took 55 seconds. I moved the slow work to a background poller and served a cache. I added Grafana dashboards and 13 alert rules around it. Result: 40 ms per scrape.",
+   "theme": "Performance"
   },
   {
    "id": "q7",
@@ -184,7 +190,8 @@
     "action": "Compared the signal to the real condition and rebuilt on a direct gauge.",
     "result": "Health now reflects real state."
    },
-   "a": "Ask what the signal is actually reading. My DB check read green through outages because of what it measured. I moved to a direct connection-status gauge. Result: the check fails when the database is down."
+   "a": "Ask what the signal is actually reading. My DB check read green through outages because of what it measured. I moved to a direct connection-status gauge. Result: the check fails when the database is down.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q8",
@@ -204,7 +211,8 @@
     "action": "Systemd units, worktrees, concurrency lock, attempt caps, LLM-judge evals.",
     "result": "Runs are isolated and checked."
    },
-   "a": "Tasks are dispatched to AI coding agents on one Linux server. Each run is a transient systemd unit in its own git worktree. Attempt caps and LLM-judge evals stop bad runs. Result: I review evidence, not claims."
+   "a": "Tasks are dispatched to AI coding agents on one Linux server. Each run is a transient systemd unit in its own git worktree. Attempt caps and LLM-judge evals stop bad runs. Result: I review evidence, not claims.",
+   "theme": "Past experience walk-through"
   },
   {
    "id": "q9",
@@ -224,7 +232,8 @@
     "action": "Helm charts, Grafana sidecars, rules in git.",
     "result": "Stack runs at ~440,000 series, 6,300 samples/s."
    },
-   "a": "I migrated services from Docker Compose to Kubernetes at Kratos. I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack carries about 440,000 active series at 6,300 samples/s. Result: configuration lives in git and rolls out repeatably."
+   "a": "I migrated services from Docker Compose to Kubernetes at Kratos. I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack carries about 440,000 active series at 6,300 samples/s. Result: configuration lives in git and rolls out repeatably.",
+   "theme": "Infrastructure"
   },
   {
    "id": "q10",
@@ -244,7 +253,8 @@
     "action": "Full stack with database-first writes, versioned updates, SSO, CI tests.",
     "result": "Shipped and in use 24/7."
    },
-   "a": "I was the sole engineer on a 24/7 operations center's alerting app. Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. I wrote automated tests in CI. Result: the ops center runs on it around the clock."
+   "a": "I was the sole engineer on a 24/7 operations center's alerting app. Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. I wrote automated tests in CI. Result: the ops center runs on it around the clock.",
+   "theme": "Past experience walk-through"
   },
   {
    "id": "q11",
@@ -264,7 +274,8 @@
     "action": "Compared trigger to column types.",
     "result": "Prevented a total insert failure."
    },
-   "a": "Four new schema tables were about to merge. I spotted a trigger and column-type mismatch. Every insert would have failed. Result: fixed before merge."
+   "a": "Four new schema tables were about to merge. I spotted a trigger and column-type mismatch. Every insert would have failed. Result: fixed before merge.",
+   "theme": "Correctness before shipping"
   },
   {
    "id": "q12",
@@ -284,7 +295,8 @@
     "action": "Diff review, test checks, judge evals.",
     "result": "Unproven claims are rejected."
    },
-   "a": "I read the diff against the task. I check for tests edited to pass and the wrong file changed. LLM-judge evals plus attempt caps cover the rest. Result: 'done' only counts with evidence."
+   "a": "I read the diff against the task. I check for tests edited to pass and the wrong file changed. LLM-judge evals plus attempt caps cover the rest. Result: 'done' only counts with evidence.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q13",
@@ -304,7 +316,8 @@
     "action": "Tie Kratos work and the agent platform together.",
     "result": "Concrete, measured results."
    },
-   "a": "I build production systems at Kratos and review AI-written code daily. My agent platform is built around checking AI output. The 40 ms exporter and the honest health check show I measure real results. Result: I'd bring both engineering and evaluation habits."
+   "a": "I build production systems at Kratos and review AI-written code daily. My agent platform is built around checking AI output. The 40 ms exporter and the honest health check show I measure real results. Result: I'd bring both engineering and evaluation habits.",
+   "theme": "Role fit"
   }
  ],
  "sources": [
@@ -312,5 +325,132 @@
   "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm",
   "https://www.glassdoor.com/Interview/Micro1-Interview-E7558526-RVW94094487.htm",
   "https://www.trustpilot.com/review/micro1.ai?page=6"
+ ],
+ "process": {
+  "themes": [
+   {
+    "name": "Past experience walk-through",
+    "questions": [
+     "q1",
+     "q4",
+     "q8",
+     "q10"
+    ],
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   },
+   {
+    "name": "Debugging and root cause",
+    "questions": [
+     "q2",
+     "q7"
+    ],
+    "source": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm"
+   },
+   {
+    "name": "Judging AI output",
+    "questions": [
+     "q3",
+     "q12"
+    ],
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   },
+   {
+    "name": "Correctness before shipping",
+    "questions": [
+     "q5",
+     "q11"
+    ],
+    "source": "https://www.glassdoor.com.au/Interview/Micro1-Software-Engineer-Interview-Questions-EI_IE7558526.0,6_KO7,24.htm"
+   },
+   {
+    "name": "Performance",
+    "questions": [
+     "q6"
+    ],
+    "source": "https://www.glassdoor.com/Interview/Micro1-Interview-E7558526-RVW94094487.htm"
+   },
+   {
+    "name": "Infrastructure",
+    "questions": [
+     "q9"
+    ],
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   },
+   {
+    "name": "Role fit",
+    "questions": [
+     "q13"
+    ],
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   }
+  ],
+  "tests": [
+   {
+    "text": "Follow-ups on your answers across about 30 minutes",
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   }
+  ],
+  "dont_say": [
+   {
+    "text": "Use outside help; the platform watches movement and page activity",
+    "source": "https://prachub.com/interview-experiences/micro1-senior-software-engineer-interview-experience-a-30-minute-ai-avatar-interview-then-waiting-on-review"
+   }
+  ]
+ },
+ "cards": [
+  {
+   "id": "s1",
+   "tier": "main",
+   "hook": "Minute to instant",
+   "number": "Almost a minute to well under a tenth of a second",
+   "exact": "55 s to 40 ms; 13 alert rules",
+   "beat": "The exporter was slow, so I polled in the background and served a cache.",
+   "outcome": "Dashboards and alerts ran on it reliably, my build end to end."
+  },
+  {
+   "id": "s2",
+   "tier": "main",
+   "hook": "Green but down",
+   "number": "It said healthy through real outages; the roll-up sat at zero",
+   "exact": "",
+   "beat": "I asked what each signal actually measured, then rebuilt it on a direct connection-status gauge.",
+   "outcome": "The alert now fires the moment the database is actually down."
+  },
+  {
+   "id": "s3",
+   "tier": "main",
+   "hook": "Trust, then verify",
+   "number": "Many agent runs, each isolated in its own unit and worktree",
+   "exact": "",
+   "beat": "I read the diff against the task, run the tests, then check the claim.",
+   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "tier": "main",
+   "hook": "Sole engineer, 24/7",
+   "number": "One engineer; an around-the-clock operations center depends on it",
+   "exact": "",
+   "beat": "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, tests in CI; I owned it end to end.",
+   "outcome": "The operators' alerting ran live with tests gating every change."
+  },
+  {
+   "id": "s5",
+   "tier": "more",
+   "hook": "Schema before merge",
+   "number": "It would have failed every insert",
+   "exact": "",
+   "beat": "I caught a trigger and column-type mismatch in review.",
+   "outcome": "Caught before it merged."
+  },
+  {
+   "id": "s6",
+   "tier": "more",
+   "hook": "Dashboards as code",
+   "number": "Roughly half a million active series",
+   "exact": "About 440,000 active series at 6,300 samples/s",
+   "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
+   "outcome": "Changes ship through git."
+  }
  ]
 }

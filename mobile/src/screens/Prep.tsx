@@ -1,52 +1,176 @@
-// Prep: interview packs (GET /prep, GET /prep/<venue>): each question with its STAR answer and the source line it cites. Practice mode opens from here.
+// Prep (copy of Hello Interview + Final Round AI, prep-copy-spec.md): S1 home = the next interview from the calendar + one card per venue;
+// S2 company card = the pack's format, rules, what they test, question themes, your stories mapped to them, "don't say", sources. Read-only;
+// every claim carries a source link or is not shown. Model answers stay behind "Read answers" so the mock comes first.
+// Eagle's voice is switched only by the tray icon on the laptop: nothing in Prep shows or owns a voice switch.
 import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Button } from "../components/ui/button";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
-import { call, TAILNET } from "../api";
+import { call } from "../api";
+import { getKv, setKv } from "../db";
+import { cardFor, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
-type Pack = { venue: string; title: string; questions: number };
-type Q = { q: string; a: string; source?: string };
+type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
+type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
 
-export default function Prep() {
-  const [packs, setPacks] = useState<Pack[] | null>(null), [venue, setVenue] = useState<string | null>(null), [qs, setQs] = useState<Q[]>([]), [err, setErr] = useState(""), [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { call("/api/vizier/prep").then(r => { setPacks(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e))); }, []);
-  useEffect(() => {
-    if (!venue) return;
-    setQs([]); setOpen(null);
-    call("/api/vizier/prep/" + venue).then(r => setQs(r.questions ?? [])).catch(e => setErr(String(e?.message ?? e)));
-  }, [venue]);
-
+const Sec = ({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) => (
+  <View className={cn("min-w-[280px] flex-1 gap-1.5 rounded-[14px] border border-border bg-card p-3", className)}>
+    <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{title}</Text>
+    {children}
+  </View>
+);
+const Link = ({ url, label }: { url: string; label?: string }) => (
+  <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url)}><Text className="text-xs text-primary">{label ?? host(url)}</Text></Pressable>
+);
+// A story card: the 3-word hook, one rough number, one outcome line. Exact figures and the beat sit behind small toggles.
+function StoryCardView({ c, big }: { c: StoryCard; big?: boolean }) {
+  const [exact, setExact] = useState(false), [more, setMore] = useState(false);
   return (
-    <View className="flex-1">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-        {(packs ?? []).map(p => (
-          <Pressable key={p.venue} onPress={() => setVenue(p.venue)} className={cn("rounded-full border px-4 py-2", venue === p.venue ? "border-primary bg-primary/15" : "border-border")}>
-            <Text className={cn("text-sm font-semibold", venue === p.venue && "text-primary")}>{p.title} · {p.questions}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-      {!!venue && (
-        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(`${TAILNET}/api/vizier/practice?venue=${venue}`)} className="mx-4 mb-2 self-start rounded-full bg-primary px-4 py-2">
-          <Text className="text-sm font-semibold text-primary-foreground">Practice this interview</Text>
-        </Pressable>
-      )}
-      {!!err && <Text className="mx-4 text-xs text-destructive">{err}</Text>}
-      {packs && !packs.length && !err && <Text className="mx-4 text-muted-foreground">No packs on this Vizier yet.</Text>}
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 10 }}>
-        {qs.map((x, i) => (
-          <Pressable key={i} onPress={() => setOpen(open === i ? null : i)} className="rounded-2xl border border-border bg-card p-4">
-            <Text className="text-[16px] font-semibold">{i + 1}. {x.q}</Text>
-            {open === i && (
-              <View className="mt-2 gap-2">
-                <Text className="text-[15px]">{x.a}</Text>
-                {!!x.source && <Pressable onPress={() => /^https?:/.test(x.source!) && Linking.openURL(x.source!)}><Text className="text-xs text-primary">SOURCE · {x.source}</Text></Pressable>}
-              </View>
-            )}
-          </Pressable>
-        ))}
-        {!venue && !!packs?.length && <Text className="text-muted-foreground">Pick a venue.</Text>}
-      </ScrollView>
+    <View className="gap-1" accessibilityLabel={"Story card: " + c.hook}>
+      <Text className={cn("font-bold text-primary", big ? "text-2xl" : "text-lg")}>{c.hook}</Text>
+      <Text className="text-[15px] font-semibold">{c.number}</Text>
+      <Text className="text-[14px]">{c.outcome}</Text>
+      <View className="flex-row gap-4">
+        {!!c.exact && <Pressable accessibilityRole="button" accessibilityLabel="exact" onPress={() => setExact(e => !e)}><Text className="text-xs text-primary">{exact ? "hide exact" : "exact"}</Text></Pressable>}
+        {!!c.beat && <Pressable accessibilityRole="button" accessibilityLabel="details" onPress={() => setMore(m => !m)}><Text className="text-xs text-primary">{more ? "hide details" : "details"}</Text></Pressable>}
+      </View>
+      {exact && <Text className="text-[13px] text-muted-foreground">Exact: {c.exact}</Text>}
+      {more && <Text className="text-[13px] text-muted-foreground">{c.beat}</Text>}
     </View>
   );
+}
+
+// Drill = spaced retrieval: the question, he answers out loud, the card is revealed, he taps HIT or MISS. Misses come back first next session.
+function Drill({ p, back }: { p: PackFull; back: () => void }) {
+  const [st, setSt] = useState<DrillState | null>(null), [queue, setQueue] = useState<Question[]>([]), [i, setI] = useState(0), [show, setShow] = useState(false), [tally, setTally] = useState({ hit: 0, miss: 0 });
+  const key = "drill:" + p.venue;
+  useEffect(() => { getKv<DrillState>(key, {}).then(s => { setSt(s); setQueue(drillQueue(p.questions ?? [], s, Date.now())); }); }, [key]);
+  if (!st) return <View className="flex-1 p-4"><Text className="text-muted-foreground">Loading...</Text></View>;
+  const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined;
+  const tap = (hit: boolean) => { if (!q) return; const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
+  return (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+      <View className="flex-row items-center gap-3">
+        <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
+        <Text className="min-w-0 flex-1 text-lg font-semibold">Drill · {p.title}</Text>
+        {!done && <Text className="text-xs text-muted-foreground">{i + 1} of {queue.length}</Text>}
+      </View>
+      {done ? (
+        <Sec title="Session done" className="flex-none">
+          <Text className="text-[15px]">{queue.length ? `${tally.hit} hit, ${tally.miss} miss.${tally.miss ? " Misses come back first next session." : ""}` : "Nothing due. Hits return in 3, 7 and 14 days."}</Text>
+        </Sec>
+      ) : (
+        <Sec title="Say it out loud" className="flex-none">
+          <Text className="text-xl font-semibold">{q.q}</Text>
+          {!show
+            ? <Button className="mt-2 self-start" accessibilityLabel="Reveal card" onPress={() => setShow(true)}><Text className="text-sm font-semibold text-primary-foreground">Reveal card</Text></Button>
+            : <View className="mt-2 gap-3">
+                {c ? <StoryCardView c={c} big /> : <Text className="text-muted-foreground">No story card for this question.</Text>}
+                <View className="flex-row gap-3">
+                  <Button accessibilityLabel="HIT" className="flex-1" onPress={() => tap(true)}><Text className="text-sm font-bold text-primary-foreground">HIT</Text></Button>
+                  <Button variant="outline" accessibilityLabel="MISS" className="flex-1" onPress={() => tap(false)}><Text className="text-sm font-bold">MISS</Text></Button>
+                </View>
+              </View>}
+        </Sec>
+      )}
+    </ScrollView>
+  );
+}
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void }) {
+  const n = next?.next;
+  return (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+      <View className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5" accessibilityLabel="Next interview">
+        <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
+        {n ? (
+          <>
+            <Text className="text-lg font-semibold">{n.summary}</Text>
+            <Text className="text-sm text-muted-foreground">{when(n.start)} · {countdown(n.minutes_until, n.live)}</Text>
+            {n.venue
+              ? <Button className="mt-1 self-start" accessibilityLabel="Open prep" onPress={() => open(n.venue!)}><Text className="text-sm font-semibold text-primary-foreground">Open prep</Text></Button>
+              : <Text className="text-xs text-muted-foreground">No prep pack matches this event yet.</Text>}
+          </>
+        ) : (
+          <Text className="text-[15px] text-muted-foreground">
+            {next === null ? "Reading the calendar..." : next.calendar === "ok" ? "No interview on the calendar." : `Calendar unreadable: ${next.error ?? "unknown"}. Pick a venue below.`}
+          </Text>
+        )}
+      </View>
+      {!!err && <Text className="text-xs text-destructive">{err}</Text>}
+      {rows && !rows.length && !err && <Text className="text-muted-foreground">No interview packs on this Vizier yet.</Text>}
+      <View className="flex-row flex-wrap gap-3">
+        {(rows ?? []).map(r => (
+          <Pressable key={r.venue} accessibilityRole="button" accessibilityLabel={`Open ${r.title}`} onPress={() => open(r.venue)} className="min-w-[280px] flex-1 gap-1 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
+            <Text className="text-base font-semibold">{r.title}</Text>
+            {!!r.format && <Text className="text-[13px] text-muted-foreground" numberOfLines={2}>{r.format}</Text>}
+            <Text className="text-xs text-faint">{r.questions} questions{r.when ? ` · ${r.when}` : ""}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Card({ venue, back }: { venue: string; back: () => void }) {
+  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false);
+  useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
+  if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
+  if (drill) return <Drill p={p} back={() => setDrill(false)} />;
+  const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
+  return (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+      <View className="flex-row flex-wrap items-center gap-3">
+        <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
+        <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
+        {!!p.cards?.length && <Button accessibilityLabel="Drill" onPress={() => setDrill(true)}><Text className="text-sm font-semibold text-primary-foreground">Drill</Text></Button>}
+      </View>
+      <View className="flex-row flex-wrap gap-3">
+        {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}
+        {!!iv.rules && <Sec title="Rules"><Text className="text-[13px]">{iv.rules}</Text></Sec>}
+        {!!tests.length && <Sec title="What they test">{tests.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
+        {!!dont.length && <Sec title="Don't say or do">{dont.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
+      </View>
+      {!!p.cards?.length && (
+        <Sec title="Your story cards" className="flex-none">
+          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => <View key={c.id} className="min-w-[240px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} /></View>)}</View>
+        </Sec>
+      )}
+      {!!cov.rows.length && (
+        <Sec title="Question themes and your stories" className="flex-none">
+          <View className="flex-row flex-wrap gap-x-4 gap-y-0.5">{cov.stories.map((s, i) => <Text key={s.id} className="text-[11px] text-muted-foreground">S{i + 1} {s.title}</Text>)}</View>
+          {cov.rows.map(r => (
+            <View key={r.name} accessibilityLabel={`${r.name}: ${r.gap ? "no story" : r.stories.length + " stories"}`} className="flex-row items-center gap-2 border-t border-border py-1.5">
+              <View className="min-w-0 flex-1"><Text className="text-[13px] font-semibold" numberOfLines={1}>{r.name}</Text>{r.source ? <Link url={r.source} label={`${r.questions} q · ${host(r.source)}`} /> : <Text className="text-xs text-faint">{r.questions} q</Text>}</View>
+              {cov.stories.map((s, i) => <View key={s.id} className={cn("h-5 w-5 items-center justify-center rounded-full", r.stories.includes(s.id) ? "bg-primary" : "border border-border")}><Text className={cn("text-[10px] font-bold", r.stories.includes(s.id) ? "text-primary-foreground" : "text-faint")}>{i + 1}</Text></View>)}
+              {r.gap && <Text className="text-xs font-semibold text-destructive">gap</Text>}
+            </View>
+          ))}
+        </Sec>
+      )}
+      {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
+      <Button variant="outline" accessibilityLabel="Read answers" className="self-start" onPress={() => setAnswers(a => !a)}><Text className="text-sm font-semibold">{answers ? "Hide answers" : "Read answers"}</Text></Button>
+      {answers && (p.questions ?? []).map((x, i) => {
+        const c = cardFor(p, x);
+        return (
+          <View key={x.id} className="gap-2 rounded-2xl border border-border bg-card p-4">
+            <Text className="text-[15px] font-semibold">{i + 1}. {x.q}</Text>
+            {c ? <StoryCardView c={c} /> : <Text className="text-xs text-muted-foreground">No story card for this question.</Text>}
+            {!!web(x.url) && <Link url={x.url!} label={"SOURCE · " + host(x.url!)} />}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+export default function Prep() {
+  const [rows, setRows] = useState<Row[] | null>(null), [next, setNext] = useState<Next>(null), [err, setErr] = useState(""), [sel, setSel] = useState<string | null>(null);
+  useEffect(() => {
+    call("/api/vizier/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
+    call("/api/vizier/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
+  }, []);
+  return sel ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} />;
 }

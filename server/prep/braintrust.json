@@ -65,7 +65,8 @@
     "result": "55 s down to 40 ms."
    },
    "note": "Braintrust says AIR scores STAR answers with measurable results (blog). Questions below are likely, not a published list; no public question list for freelance software engineers was found.",
-   "a": "At Kratos a Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve a cache. Built end to end in Python with a Helm chart, Grafana dashboards and 13 alert rules. Scrapes dropped from 55 s to 40 ms."
+   "a": "At Kratos a Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve a cache. Built end to end in Python with a Helm chart, Grafana dashboards and 13 alert rules. Scrapes dropped from 55 s to 40 ms.",
+   "theme": "Ownership and measured results"
   },
   {
    "id": "q2",
@@ -86,7 +87,8 @@
     "result": "Health now reflects reality."
    },
    "note": "Behavioral question inferred from the AIR candidate guide's STAR advice.",
-   "a": "A database check stayed green through real outages and a roll-up was stuck at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. The signal now matches real health."
+   "a": "A database check stayed green through real outages and a roll-up was stuck at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. The signal now matches real health.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q3",
@@ -107,7 +109,8 @@
     "result": "False signals eliminated."
    },
    "note": "The blog quotes this follow-up: 'Can you provide a more specific example of how you resolved the data conflict?'",
-   "a": "The specific fix: replace an indirect check with a direct connection-status gauge. I checked it against a real outage, not just a green dashboard. The roll-up stuck at 0% was fixed separately from the DB check. Result: no more false health signals."
+   "a": "The specific fix: replace an indirect check with a direct connection-status gauge. I checked it against a real outage, not just a green dashboard. The roll-up stuck at 0% was fixed separately from the DB check. Result: no more false health signals.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q4",
@@ -128,7 +131,8 @@
     "result": "I catch false 'done' claims before they land."
    },
    "note": "AIR FAQ is Braintrust's own page on AIR; it does not list questions. Question inferred from Braintrust's AI-vetting focus.",
-   "a": "I send tasks to AI coding agents, each in its own systemd unit and git worktree. Attempt caps and LLM-judge evals bound each run. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Every claim gets checked against evidence."
+   "a": "I send tasks to AI coding agents, each in its own systemd unit and git worktree. Attempt caps and LLM-judge evals bound each run. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. Every claim gets checked against evidence.",
+   "theme": "Working with AI tools"
   },
   {
    "id": "q5",
@@ -149,7 +153,8 @@
     "result": "Delivered and used in a 24/7 setting."
    },
    "note": "Freelance vetting commonly asks about solo ownership; inferred, not a quoted question.",
-   "a": "I was sole engineer on the alerting app a 24/7 operations center uses. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I wrote the CI tests myself. It serves a live operations center."
+   "a": "I was sole engineer on the alerting app a 24/7 operations center uses. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I wrote the CI tests myself. It serves a live operations center.",
+   "theme": "Ownership and measured results"
   },
   {
    "id": "q6",
@@ -170,7 +175,8 @@
     "result": "Caught before merge; every insert would have failed."
    },
    "note": "Behavioral, per AIR guide.",
-   "a": "I designed four tasking-schema tables with integrity constraints. Before merge I caught a trigger and column-type mismatch. It would have failed every insert. Fixed before anyone hit it."
+   "a": "I designed four tasking-schema tables with integrity constraints. Before merge I caught a trigger and column-type mismatch. It would have failed every insert. Fixed before anyone hit it.",
+   "theme": "Catching problems early"
   },
   {
    "id": "q7",
@@ -191,7 +197,8 @@
     "result": "Reproducible setup on a ~440,000-series stack."
    },
    "note": "Source is a third-party Dataford guide for Braintrust's AI Engineer role (paywalled); closest public source for technical topics.",
-   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack carries about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Config is now in git, not clicked together."
+   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack carries about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Config is now in git, not clicked together.",
+   "theme": "Infrastructure and backend stack"
   },
   {
    "id": "q8",
@@ -212,7 +219,8 @@
     "result": "55 s to 40 ms."
    },
    "note": "Inferred technical question; not a quoted one.",
-   "a": "I measure first; the exporter's cost was 55 s per scrape. I removed work from the request path: background polling, cached reads. I added Grafana dashboards and 13 alert rules to keep watch. Result: 40 ms scrapes."
+   "a": "I measure first; the exporter's cost was 55 s per scrape. I removed work from the request path: background polling, cached reads. I added Grafana dashboards and 13 alert rules to keep watch. Result: 40 ms scrapes.",
+   "theme": "Ownership and measured results"
   },
   {
    "id": "q9",
@@ -233,7 +241,8 @@
     "result": "Trustworthy signals."
    },
    "note": "Inferred.",
-   "a": "A green check can lie: mine read green through outages. I ask what each metric measures before trusting it. I rebuilt on a direct connection-status gauge. I treat tests the same way: tests edited to pass prove nothing."
+   "a": "A green check can lie: mine read green through outages. I ask what each metric measures before trusting it. I rebuilt on a direct connection-status gauge. I treat tests the same way: tests edited to pass prove nothing.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q10",
@@ -254,7 +263,8 @@
     "result": "Delivered as sole engineer."
    },
    "note": "Third-party Dataford guide; closest public source.",
-   "a": "FastAPI and PostgreSQL behind the alerting app, with WebSockets for live updates. Keycloak for auth. Python exporter with Helm and Grafana on the monitoring side. Schema integrity: I caught a trigger and column-type mismatch before merge."
+   "a": "FastAPI and PostgreSQL behind the alerting app, with WebSockets for live updates. Keycloak for auth. Python exporter with Helm and Grafana on the monitoring side. Schema integrity: I caught a trigger and column-type mismatch before merge.",
+   "theme": "Infrastructure and backend stack"
   },
   {
    "id": "q11",
@@ -275,7 +285,8 @@
     "result": "Clear status the client can trust."
    },
    "note": "Glassdoor page is a Braintrust interview listing (AI Engineer, Feb 2026); the page could not be fetched (403) and no questions were read from it. Question is a generic freelance one, inferred.",
-   "a": "I turn a task into something checkable first: a clear definition of done. On my platform each task has attempt caps and evals, so scope stays bounded. I check results against evidence, not claims. I report what was proved and what was not."
+   "a": "I turn a task into something checkable first: a clear definition of done. On my platform each task has attempt caps and evals, so scope stays bounded. I check results against evidence, not claims. I report what was proved and what was not.",
+   "theme": "Freelance fit and learning fast"
   },
   {
    "id": "q12",
@@ -296,7 +307,8 @@
     "result": "Running at 6,300 samples/s."
    },
    "note": "Inferred.",
-   "a": "I moved services from Docker Compose to Kubernetes. I adopted Helm and Grafana sidecars for GitOps. I applied it on a stack of about 440,000 active series. It now runs in production."
+   "a": "I moved services from Docker Compose to Kubernetes. I adopted Helm and Grafana sidecars for GitOps. I applied it on a stack of about 440,000 active series. It now runs in production.",
+   "theme": "Freelance fit and learning fast"
   }
  ],
  "sources": [
@@ -305,5 +317,129 @@
   "https://support.usebraintrust.com/hc/en-us/articles/25854800416663-Braintrust-AIR-FAQs",
   "https://dataford.io/interview-guides/braintrust/ai-engineer",
   "https://www.glassdoor.co.in/Interview/Braintrust-Interview-E2603649-RVW102603777.htm"
+ ],
+ "process": {
+  "themes": [
+   {
+    "name": "Ownership and measured results",
+    "questions": [
+     "q1",
+     "q5",
+     "q8"
+    ],
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   },
+   {
+    "name": "Debugging and root cause",
+    "questions": [
+     "q2",
+     "q3",
+     "q9"
+    ],
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   },
+   {
+    "name": "Working with AI tools",
+    "questions": [
+     "q4"
+    ],
+    "source": "https://www.usebraintrust.com/blog/braintrust-air-faq"
+   },
+   {
+    "name": "Catching problems early",
+    "questions": [
+     "q6"
+    ],
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   },
+   {
+    "name": "Infrastructure and backend stack",
+    "questions": [
+     "q7",
+     "q10"
+    ],
+    "source": "https://dataford.io/interview-guides/braintrust/ai-engineer"
+   },
+   {
+    "name": "Freelance fit and learning fast",
+    "questions": [
+     "q11",
+     "q12"
+    ],
+    "source": "https://www.glassdoor.co.in/Interview/Braintrust-Interview-E2603649-RVW102603777.htm"
+   }
+  ],
+  "tests": [
+   {
+    "text": "Answers are scored on transcript content against a semantic rubric, with STAR answers and measurable results",
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   },
+   {
+    "text": "No charisma scoring; the interviewer asks adaptive follow-ups",
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   }
+  ],
+  "dont_say": [
+   {
+    "text": "Rely on charm; the rubric scores content, so give a measured result",
+    "source": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips"
+   }
+  ]
+ },
+ "cards": [
+  {
+   "id": "s1",
+   "tier": "main",
+   "hook": "Minute to instant",
+   "number": "Almost a minute to well under a tenth of a second",
+   "exact": "55 s to 40 ms; 13 alert rules",
+   "beat": "The exporter was slow, so I polled in the background and served a cache.",
+   "outcome": "Dashboards and alerts ran on it reliably, my build end to end."
+  },
+  {
+   "id": "s2",
+   "tier": "main",
+   "hook": "Green but down",
+   "number": "It said healthy through real outages; the roll-up sat at zero",
+   "exact": "",
+   "beat": "I asked what each signal actually measured, then rebuilt it on a direct connection-status gauge.",
+   "outcome": "The alert now fires the moment the database is actually down."
+  },
+  {
+   "id": "s3",
+   "tier": "main",
+   "hook": "Trust, then verify",
+   "number": "Many agent runs, each isolated in its own unit and worktree",
+   "exact": "",
+   "beat": "I read the diff against the task, run the tests, then check the claim.",
+   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "tier": "main",
+   "hook": "Sole engineer, 24/7",
+   "number": "One engineer; an around-the-clock operations center depends on it",
+   "exact": "",
+   "beat": "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, tests in CI; I owned it end to end.",
+   "outcome": "The operators' alerting ran live with tests gating every change."
+  },
+  {
+   "id": "s5",
+   "tier": "more",
+   "hook": "Schema before merge",
+   "number": "It would have failed every insert",
+   "exact": "",
+   "beat": "I caught a trigger and column-type mismatch in review.",
+   "outcome": "Caught before it merged."
+  },
+  {
+   "id": "s6",
+   "tier": "more",
+   "hook": "Dashboards as code",
+   "number": "Roughly half a million active series",
+   "exact": "About 440,000 active series at 6,300 samples/s",
+   "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
+   "outcome": "Changes ship through git."
+  }
  ]
 }

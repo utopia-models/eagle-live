@@ -69,7 +69,8 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "I designed and built the exporter end to end at Kratos: Python, Helm chart, Grafana dashboards, 13 alert rules. Scrapes took 55 seconds. I moved polling to the background and served a cache. Scrape time dropped to 40 ms."
+   "a": "I designed and built the exporter end to end at Kratos: Python, Helm chart, Grafana dashboards, 13 alert rules. Scrapes took 55 seconds. I moved polling to the background and served a cache. Scrape time dropped to 40 ms.",
+   "theme": "Your role and background"
   },
   {
    "id": "q2",
@@ -94,12 +95,12 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "A database check read green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. Health now reflects real state."
+   "a": "A database check read green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. Health now reflects real state.",
+   "theme": "Hardest problem and root cause"
   },
   {
    "id": "q3",
    "q": "How do you judge whether AI-written code is correct?",
-   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
    "story": "s3",
    "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
    "answer_points": [
@@ -119,12 +120,12 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "I use AI coding agents daily on my own platform, each run in its own systemd unit and git worktree. I read the diff against the task, run the tests, then check the claim against evidence. I catch 'done' with nothing proved, tests edited to pass and the wrong file changed. I name exactly where it went wrong and why."
+   "a": "I use AI coding agents daily on my own platform, each run in its own systemd unit and git worktree. I read the diff against the task, run the tests, then check the claim against evidence. I catch 'done' with nothing proved, tests edited to pass and the wrong file changed. I name exactly where it went wrong and why.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q4",
    "q": "Design an evaluation pipeline that measures AI model output.",
-   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
    "story": "s2",
    "source": "bank.yaml master-b03",
    "answer_points": [
@@ -144,7 +145,8 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Define what correct means per task, with a held-out set of known answers. Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels. I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages. Track pass rates per category across model versions."
+   "a": "Define what correct means per task, with a held-out set of known answers. Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels. I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages. Track pass rates per category across model versions.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q5",
@@ -169,7 +171,8 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. Result: 40 ms scrapes."
+   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. Result: 40 ms scrapes.",
+   "theme": "Trade-offs and reliability"
   },
   {
    "id": "q6",
@@ -194,7 +197,8 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "I check the design against how it will really run before merging. On a tasking schema I caught a trigger and column-type mismatch before merge. It would have failed every insert. Automated tests in CI back my other work."
+   "a": "I check the design against how it will really run before merging. On a tasking schema I caught a trigger and column-type mismatch before merge. It would have failed every insert. Automated tests in CI back my other work.",
+   "theme": "Trade-offs and reliability"
   },
   {
    "id": "q7",
@@ -219,7 +223,8 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "I was the sole engineer on the 24/7 operations-center alerting app at Kratos. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, with versioned real-time updates. Automated tests run in CI."
+   "a": "I was the sole engineer on the 24/7 operations-center alerting app at Kratos. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, with versioned real-time updates. Automated tests run in CI.",
+   "theme": "Your role and background"
   },
   {
    "id": "q8",
@@ -244,12 +249,12 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "I compare each piece to what it will actually do at runtime. Example: a trigger and column type that disagreed. I explain the defect and the fix in one sentence each. That one would have failed every insert."
+   "a": "I compare each piece to what it will actually do at runtime. Example: a trigger and column type that disagreed. I explain the defect and the fix in one sentence each. That one would have failed every insert.",
+   "theme": "Reading code for bugs"
   },
   {
    "id": "q9",
    "q": "Compare two model responses. Which is better and why?",
-   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
    "story": "s3",
    "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
    "answer_points": [
@@ -269,12 +274,12 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Correctness first, then whether it did what was asked, then clarity, then style. I name the one concrete defect that decides it. I do this daily reviewing AI agents' output. I back it with a test or evidence, not a feeling."
+   "a": "Correctness first, then whether it did what was asked, then clarity, then style. I name the one concrete defect that decides it. I do this daily reviewing AI agents' output. I back it with a test or evidence, not a feeling.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q10",
    "q": "Tell me about your background and the tools you use.",
-   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
    "story": "s6",
    "source": "bank.yaml master-b05",
    "answer_points": [
@@ -294,12 +299,12 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Software engineer at Kratos since June 2025; BS in CS from George Mason. Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes."
+   "a": "Software engineer at Kratos since June 2025; BS in CS from George Mason. Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes.",
+   "theme": "Your role and background"
   },
   {
    "id": "q11",
    "q": "What is your availability, start date and rate?",
-   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
    "story": "s4",
    "source": "bank.yaml master-b04",
    "answer_points": [
@@ -318,7 +323,8 @@
     "I was thinking maybe around",
     "it depends"
    ],
-   "a": "I can do 20 to 40 hours a week, starting now. My rate is $100 an hour. If pushed: in line with the posted range and with shipping production systems. I review AI-written code daily."
+   "a": "I can do 20 to 40 hours a week, starting now. My rate is $100 an hour. If pushed: in line with the posted range and with shipping production systems. I review AI-written code daily.",
+   "theme": "Availability and rate"
   },
   {
    "id": "q12",
@@ -343,12 +349,130 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Hardest: signals that looked healthy but weren't. I traced them to what they measured and rebuilt on a direct gauge. Learned: always ask whether a metric measures what it claims. That applies directly to evaluating model output."
+   "a": "Hardest: signals that looked healthy but weren't. I traced them to what they measured and rebuilt on a direct gauge. Learned: always ask whether a metric measures what it claims. That applies directly to evaluating model output.",
+   "theme": "Hardest problem and root cause"
   }
  ],
  "sources": [
   "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
-  "https://www.glassdoor.com.au/Interview/Alignerr-Remote-AI-Trainer-Interview-Questions-EI_IE10042963.0,8_KO9,26.htm",
-  "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md"
+  "https://www.glassdoor.com.au/Interview/Alignerr-Remote-AI-Trainer-Interview-Questions-EI_IE10042963.0,8_KO9,26.htm"
+ ],
+ "process": {
+  "themes": [
+   {
+    "name": "Your role and background",
+    "questions": [
+     "q1",
+     "q7",
+     "q10"
+    ],
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   },
+   {
+    "name": "Hardest problem and root cause",
+    "questions": [
+     "q2",
+     "q12"
+    ],
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   },
+   {
+    "name": "Judging AI output",
+    "questions": [
+     "q3",
+     "q4",
+     "q9"
+    ]
+   },
+   {
+    "name": "Trade-offs and reliability",
+    "questions": [
+     "q5",
+     "q6"
+    ],
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   },
+   {
+    "name": "Reading code for bugs",
+    "questions": [
+     "q8"
+    ],
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   },
+   {
+    "name": "Availability and rate",
+    "questions": [
+     "q11"
+    ]
+   }
+  ],
+  "tests": [
+   {
+    "text": "Resume-focused questions in about 15 minutes",
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   }
+  ],
+  "dont_say": [
+   {
+    "text": "Use AI help or outside assistance",
+    "source": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026"
+   }
+  ]
+ },
+ "cards": [
+  {
+   "id": "s1",
+   "tier": "main",
+   "hook": "Minute to instant",
+   "number": "Almost a minute to well under a tenth of a second",
+   "exact": "55 s to 40 ms; 13 alert rules",
+   "beat": "The exporter was slow, so I polled in the background and served a cache.",
+   "outcome": "Dashboards and alerts ran on it reliably, my build end to end."
+  },
+  {
+   "id": "s2",
+   "tier": "main",
+   "hook": "Green but down",
+   "number": "It said healthy through real outages; the roll-up sat at zero",
+   "exact": "",
+   "beat": "I asked what each signal actually measured, then rebuilt it on a direct connection-status gauge.",
+   "outcome": "The alert now fires the moment the database is actually down."
+  },
+  {
+   "id": "s3",
+   "tier": "main",
+   "hook": "Trust, then verify",
+   "number": "Many agent runs, each isolated in its own unit and worktree",
+   "exact": "",
+   "beat": "I read the diff against the task, run the tests, then check the claim.",
+   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "tier": "main",
+   "hook": "Sole engineer, 24/7",
+   "number": "One engineer; an around-the-clock operations center depends on it",
+   "exact": "",
+   "beat": "Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, tests in CI; I owned it end to end.",
+   "outcome": "The operators' alerting ran live with tests gating every change."
+  },
+  {
+   "id": "s5",
+   "tier": "more",
+   "hook": "Schema before merge",
+   "number": "It would have failed every insert",
+   "exact": "",
+   "beat": "I caught a trigger and column-type mismatch in review.",
+   "outcome": "Caught before it merged."
+  },
+  {
+   "id": "s6",
+   "tier": "more",
+   "hook": "Dashboards as code",
+   "number": "Roughly half a million active series",
+   "exact": "About 440,000 active series at 6,300 samples/s",
+   "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
+   "outcome": "Changes ship through git."
+  }
  ]
 }

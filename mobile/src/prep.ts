@@ -1,0 +1,61 @@
+// Prep: pure helpers for the home and the company card (no React), so node tests cover them.
+export type Story = { id: string; title: string; summary?: string; source?: string };
+export type Question = { id: string; q: string; a?: string; story?: string; source?: string; url?: string; theme?: string };
+export type Sourced = { text: string; source: string };
+export type Theme = { name: string; questions: string[]; source?: string };
+export type PackFull = {
+  venue: string; title: string; interview?: { when?: string; role?: string; format?: string; rules?: string };
+  stories?: Story[]; cards?: Card[]; questions?: Question[]; sources?: string[];
+  process?: { themes?: Theme[]; tests?: Sourced[]; dont_say?: Sourced[] };
+};
+export type Card = { id: string; tier?: "main" | "more"; hook: string; number: string; exact?: string; beat?: string; outcome: string };
+export type NextInterview = { summary: string; start: string; end: string; venue: string | null; minutes_until: number; live: boolean };
+
+/** A claim shows only with an https source; anything else (a local scratch path, nothing) is dropped, never shown as a bare claim. */
+export const web = (s?: string): string | null => (s && /^https?:\/\//.test(s) ? s : null);
+export const sourced = (rows?: Sourced[]): Sourced[] => (rows ?? []).filter(r => r.text && web(r.source));
+export const webSources = (p: PackFull): string[] => (p.sources ?? []).filter(s => !!web(s));
+export const host = (u: string): string => u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0];
+
+export type CoverRow = { name: string; source: string | null; questions: number; stories: string[]; gap: boolean };
+/** Theme x story grid from the pack itself: a story covers a theme when one of the theme's questions is answered with it. Empty row = a gap. */
+export function coverage(p: PackFull): { stories: Story[]; rows: CoverRow[] } {
+  const qs = new Map((p.questions ?? []).map(q => [q.id, q]));
+  const stories = p.stories ?? [];
+  const rows = (p.process?.themes ?? []).map(t => {
+    const ids = new Set(t.questions.map(i => qs.get(i)?.story).filter((x): x is string => !!x && stories.some(s => s.id === x)));
+    return { name: t.name, source: web(t.source), questions: t.questions.length, stories: stories.filter(s => ids.has(s.id)).map(s => s.id), gap: ids.size === 0 };
+  });
+  return { stories, rows };
+}
+
+export function countdown(min: number, live = false): string {
+  if (live) return "in progress";
+  if (min < 1) return "starting now";
+  if (min < 60) return `in ${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `in ${h} h ${m} min` : `in ${h} h`;
+  return `in ${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+/** The card to tell for a question: cards share ids with the stories the pack maps each question to. */
+export const cardFor = (p: PackFull, q: Question): Card | undefined => (p.cards ?? []).find(c => c.id === q.story);
+
+// Drill (spaced retrieval): the question, he answers out loud, the card is revealed, he taps HIT or MISS. A miss comes back first next session;
+// a hit comes back in 3, then 7, then 14 days.
+export type DrillItem = { due: number; step: number; last: "hit" | "miss" };
+export type DrillState = Record<string, DrillItem>;
+const DAY = 86400000, STEPS = [3, 7, 14];
+
+export function grade(st: DrillState, qid: string, hit: boolean, now: number): DrillState {
+  const prev = st[qid];
+  if (!hit) return { ...st, [qid]: { due: now, step: 0, last: "miss" } };
+  const step = prev && prev.last === "hit" ? Math.min(prev.step + 1, STEPS.length - 1) : 0;
+  return { ...st, [qid]: { due: now + STEPS[step] * DAY, step, last: "hit" } };
+}
+
+/** Misses first, then new questions, then hits that are due; hits not yet due stay out of the session. */
+export function drillQueue(qs: Question[], st: DrillState, now: number): Question[] {
+  const rank = (q: Question) => { const i = st[q.id]; return !i ? 1 : i.last === "miss" ? 0 : i.due <= now ? 2 : 3; };
+  return qs.map((q, n) => ({ q, n, r: rank(q) })).filter(x => x.r < 3).sort((a, b) => a.r - b.r || a.n - b.n).map(x => x.q);
+}
