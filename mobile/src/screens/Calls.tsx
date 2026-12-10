@@ -8,6 +8,7 @@ import { Md } from "../components/Md";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 import { pairedToken } from "../pair";
+import { blueFill } from "../lib/glass";
 const post = async (path: string, body: unknown) => {
   const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
   return call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Vizier-Listen": t } : {}) }, body: JSON.stringify(body) });
@@ -50,7 +51,7 @@ export default function Calls() {
   );
 
   return (
-    <View className="flex-1 bg-background" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
+    <View className="flex-1" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
       <View className="gap-y-1 border-b border-border px-4 py-2">
         <View className="flex-row items-center gap-3">
           <Text className="min-w-0 flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
@@ -71,8 +72,8 @@ export default function Calls() {
       </View>
       <View className="flex-row gap-2 border-b border-border px-4 py-1.5">
         {([["live", "Live"], ["brief", "Brief"], ["post", "After call"]] as [Panel, string][]).filter(([k]) => k === "live" || (k === "brief" ? !!v.brief : !!v.post)).map(([k, t]) => (
-          <Pressable key={k} accessibilityRole="button" onPress={() => setPanel(k)} className={cn("rounded-md border border-border px-3 py-1", panel === k && "border-primary bg-primary")}>
-            <Text className={cn("text-[13px] font-bold", panel === k ? "text-primary-foreground" : "text-muted-foreground")}>{t}</Text>
+          <Pressable key={k} accessibilityRole="button" onPress={() => setPanel(k)} className={cn("rounded-md border border-border px-3 py-1", panel === k && "border-transparent bg-white/15")}>
+            <Text className={cn("text-[13px] font-bold", panel === k ? "text-white" : "text-muted-foreground")}>{t}</Text>
           </Pressable>
         ))}
       </View>
@@ -93,8 +94,8 @@ export default function Calls() {
               <Text className="text-lg text-muted-foreground">Nothing is listening. When the next call is armed from the calendar, its brief shows here.</Text>
             </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-2xl bg-primary py-5 active:opacity-80">
-            <Text className="text-[22px] font-bold text-primary-foreground">Start listening</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-full py-4 active:opacity-80" style={blueFill}>
+            <Text className="text-[20px] font-bold text-white">Start listening</Text>
           </Pressable>
           <Text className="mt-2 text-center text-sm text-muted-foreground">Nothing listens until you tap.{note.includes("not paired") ? "  This device is not paired yet." : ""}</Text>
         </ScrollView>
@@ -127,7 +128,7 @@ function CardView({ c, cur, used }: { c: Card; cur: boolean; used: () => void })
     <View className={cn("mb-3 rounded-lg border border-border bg-card", cur ? "border-l-[8px] border-l-primary p-4" : "border-l-4 border-l-border p-3 opacity-50")}>
       <View className="mb-1 flex-row items-center justify-between">
         <Text className="text-xs text-muted-foreground" style={{ fontFamily: "monospace" }}>{clockOf(c.t)}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className={cn("rounded-md px-4 py-1", cur ? "bg-primary" : "bg-muted")}><Text className={cn("text-[15px] font-bold", cur ? "text-primary-foreground" : "text-foreground")}>Used</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className={cn("rounded-full px-4 py-1", !cur && "bg-muted")} style={cur ? blueFill : undefined}><Text className="text-[15px] font-bold text-white">Used</Text></Pressable>
       </View>
       {!!c.asked && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[20px]" : "text-base")}><Text className="text-xs font-bold tracking-widest text-primary">ASKED  </Text>{c.asked}</Text>}
       {!!c.say && <Text className={cn("mb-1 font-semibold text-foreground", cur ? "text-[34px] leading-[42px]" : "text-[18px] leading-6")}>{c.say}</Text>}

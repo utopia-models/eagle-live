@@ -1,0 +1,30 @@
+// The desktop (Tauri) bridge of the one app: reports what is clickable so the shell can be click-through everywhere else (Cluely's overlay lets clicks reach the app
+// underneath), and carries the pill menu's actions. Inert on the phone and in a plain browser.
+import { useEffect, useState } from "react";
+import { Platform } from "react-native";
+
+import { SEL, rectsOf, sameRects, type Rect } from "./hit";
+const tauri = (): any => (Platform.OS === "web" && typeof window !== "undefined" ? (window as any).__TAURI__?.core : undefined);
+export const isDesktop = () => !!tauri();
+
+/** Desktop only: send the clickable rects whenever the layout changes (observer + resize, one frame apart, only when they differ). */
+export function useHitRects() {
+  useEffect(() => {
+    const t = tauri(); if (!t) return;
+    let last: Rect[] = [], raf = 0;
+    const send = () => { raf = 0; const rs = rectsOf(Array.from(document.querySelectorAll(SEL))); if (!sameRects(rs, last)) { last = rs; t.invoke("hit_rects", { rects: rs }).catch(() => {}); } };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(send); };
+    const mo = new MutationObserver(kick); mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+    window.addEventListener("resize", kick); document.addEventListener("scroll", kick, true);
+    const iv = setInterval(kick, 1000); kick();
+    return () => { mo.disconnect(); window.removeEventListener("resize", kick); document.removeEventListener("scroll", kick, true); clearInterval(iv); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+}
+
+/** Interact mode (Alt+C): the shell calls window.vizierInteract(bool) when it changes; the pill shows it. */
+export function useInteract() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierInteract = (v: boolean) => setOn(!!v); return () => { delete w.vizierInteract; }; }, []);
+  return on;
+}
+export const winCtl = (action: "close" | "interact" | "quit") => tauri()?.invoke("win_ctl", { action }).catch(() => {});

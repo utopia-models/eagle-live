@@ -1,0 +1,10 @@
+// Cluely's glass, as RN style objects (web: CSS gradients and shadows; the phone ignores what it cannot draw). Values come from theme.json (measured from Cluely 2.0.214).
+import theme from "../theme.json";
+const SH = "0 85px 34px #00000005, 0 48px 29px #00000014, 0 21px 21px #00000021, 0 5px 12px #00000029";
+const w = (s: object) => s as any;
+/** The pill and the card: the glass fill, a 1 px ring and Cluely's 5-layer shadow. */
+export const glass = w({ backgroundColor: theme.background, boxShadow: `0 0 0 1px ${theme.ring}, 0 -0.5px 0 0 rgba(255,255,255,.8), ${SH}`, backdropFilter: "blur(24px) saturate(1.4)" });
+/** The blue capsule (Ask, Start, Used on the current card): white text on #0544a9 -> #022c70. */
+export const blueFill = w({ backgroundImage: `linear-gradient(${theme.blueTop}, ${theme.blueBottom})`, backgroundColor: theme.blueBottom, boxShadow: `0 0 0 .5px #0c44a1, ${SH}, inset 0 -1px ${theme.blueBottom}, inset 0 .5px #81b6ff` });
+/** The grey round / chip button: #2e3039 -> #272a31. */
+export const greyFill = w({ backgroundImage: `linear-gradient(${theme.greyTop}, ${theme.greyBottom})`, backgroundColor: theme.greyBottom, boxShadow: `${SH}, inset 0 -1px #16171a, inset 0 .5px #afb3c4` });

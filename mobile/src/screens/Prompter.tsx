@@ -119,7 +119,7 @@ function Reader() {
   const toggleTray = () => setTray(t => !t);
   const onRecord = () => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); (rec || count > 0) ? stop() : start(); };
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}>
+    <View className="flex-1" style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}>
       <StatusBar hidden />
       {!busy && (
         <View className="h-14 flex-row items-center px-2">
