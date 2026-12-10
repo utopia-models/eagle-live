@@ -378,3 +378,71 @@ def make_stt(data: Callable[[], Path], wrap: Callable[..., list[str]]):
         return NoStt()
     return LocalWhisper(data, wrap)
 
+
+
+# ---------------------------------------------------------------- users and roles
+# Who may approve a speaker script (POST /approve, `X-Vizier-Who`). Vizier names no person and no agent: the approvers are the
+# users of this Vizier, read from configuration, first match wins:
+#   VIZIER_APPROVERS=<name,name>   an explicit list (a deployment that already sets it keeps working)
+#   VIZIER_USERS_FILE=<users.json> the users file, default $VIZIER_DATA/users.json when it exists:
+#                                  {"users": [{"name": "dana", "roles": ["owner"]}, {"name": "sam", "roles": ["approver"]}]}
+#                                  (or the bare list). A user with role owner, admin or approver may approve.
+#   (neither)                      local single-user mode: the one owner, VIZIER_OWNER, else the account running the server.
+APPROVER_ROLES = ("owner", "admin", "approver")
+
+
+def _clean_name(s) -> str:
+    return re.sub(r"[^\w.@-]", "", str(s or ""))[:32]
+
+
+def _names(csv: str) -> list[str]:
+    return [n for n in (_clean_name(a.strip()) for a in csv.split(",")) if n]
+
+
+def users_file(data: Path) -> Path | None:
+    f = os.environ.get("VIZIER_USERS_FILE")
+    if f:
+        return Path(f).expanduser()
+    p = Path(data) / "users.json"
+    return p if p.exists() else None
+
+
+def local_owner() -> str:
+    o = _clean_name(os.environ.get("VIZIER_OWNER", "").strip())
+    if o:
+        return o
+    try:
+        import getpass
+        return _clean_name(getpass.getuser()) or "owner"
+    except Exception:  # no passwd entry (some containers)
+        return "owner"
+
+
+def users(data: Path) -> tuple[str, list[dict]]:
+    """(source, [{name, roles}]): the users of this Vizier. source: env | file | local."""
+    env = os.environ.get("VIZIER_APPROVERS")
+    if env is not None and env.strip():
+        return "env", [{"name": n, "roles": ["approver"]} for n in _names(env)]
+    f = users_file(data)
+    if f is not None:
+        try:
+            raw = json.loads(f.read_text())
+        except (OSError, ValueError):
+            raw = None   # a configured file that cannot be read approves nobody; never fall back to a guessed user
+        rows = raw.get("users") if isinstance(raw, dict) else raw
+        out = []
+        for u in rows if isinstance(rows, list) else []:
+            if isinstance(u, str):
+                u = {"name": u, "roles": ["approver"]}
+            if not isinstance(u, dict) or not _clean_name(u.get("name")):
+                continue
+            roles = u.get("roles", [u.get("role")] if u.get("role") else [])
+            roles = [str(r).strip().lower() for r in (roles if isinstance(roles, list) else [roles]) if str(r).strip()]
+            out.append({"name": _clean_name(u.get("name")), "roles": roles})
+        return "file", out
+    return "local", [{"name": local_owner(), "roles": ["owner"]}]
+
+
+def approvers(data: Path) -> set[str]:
+    """The user names allowed to approve, from users(): any user holding an approver role."""
+    return {u["name"] for u in users(data)[1] if any(r in APPROVER_ROLES for r in u["roles"])}

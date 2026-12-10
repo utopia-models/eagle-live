@@ -1,0 +1,5 @@
+{"users": [
+  {"name": "dana", "roles": ["owner"]},
+  {"name": "sam", "roles": ["approver"]},
+  {"name": "kit", "roles": ["viewer"]}
+]}

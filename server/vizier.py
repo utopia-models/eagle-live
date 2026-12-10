@@ -56,6 +56,7 @@ import practice
 import callrec
 import livecoach
 import practice_live
+import providers
 from prepgen import profile as prof, generate as pgen
 
 HERE = Path(__file__).resolve().parent
@@ -2046,11 +2047,15 @@ async def api_take_log(req):
 # {"sha", "gates": {"<id>": {"pass": bool, "advisory": bool, "findings": [str]}}, "references": [{"id","title","source",
 # "status"}]}), the diff from the previous kept version, the approval record and `ready`: the refusals that stop Ready.
 # POST /approve needs its OWN secret in `X-Vizier-Approve` (file VIZIER_APPROVE_SECRET_FILE, held by the approver only, never
-# the write secret) and `X-Vizier-Who` in VIZIER_APPROVERS (default "architect,agent"). It records who/when/sha in the
+# the write secret) and `X-Vizier-Who` naming one of this Vizier's approvers: users from config (providers.users: VIZIER_APPROVERS,
+# else VIZIER_USERS_FILE / $VIZIER_DATA/users.json roles, else the local owner). No user or agent name is built in. It records who/when/sha in the
 # approval file and appends the same row to VIZIER_APPROVAL_LOG. An approval is bound to the script's sha: any later edit
 # makes the take draft again.
 APPROVE_SECRET_FILE = os.environ.get("VIZIER_APPROVE_SECRET_FILE", "")
-APPROVERS = {a.strip() for a in os.environ.get("VIZIER_APPROVERS", "architect,agent").split(",") if a.strip()}
+
+
+def approvers() -> set[str]:
+    return providers.approvers(DATA)
 
 
 def approval_path() -> Path:
@@ -2125,6 +2130,7 @@ def approval_view() -> dict:
             "references": (report or {}).get("references", []) if isinstance(report, dict) else [],
             "diff": last_version_diff(sp["text"]) if sp["text"] else {"has_previous": False, "lines": []},
             "approval": {"status": "approved" if live else "draft", **({k: appr.get(k) for k in ("approver", "at", "sha")} if isinstance(appr, dict) else {})},
+            "approvers": sorted(approvers()),
             "ready": {"ok": not (r := readiness(sha, report, appr)), "refusals": r}}
 
 
@@ -2153,8 +2159,10 @@ async def approve(req):
     if not approve_allowed(req):
         return bad("approve needs the X-Vizier-Approve secret (held by the approver only)", 403)
     who = re.sub(r"[^\w.@-]", "", req.headers.get("X-Vizier-Who", "") or "")[:32]
-    if who not in APPROVERS:
-        return bad(f"approver {who or '(none)'!r} is not allowed; X-Vizier-Who must be one of {sorted(APPROVERS)}", 403)
+    allowed = approvers()
+    if who not in allowed:
+        return bad(f"approver {who or '(none)'!r} is not allowed; X-Vizier-Who must be one of {sorted(allowed)}"
+                   " (set VIZIER_APPROVERS or the users file)", 403)
     sp = file_view(script_target("speaker-script"))
     if not sp["sha"]:
         return bad("no speaker script is set", 409)

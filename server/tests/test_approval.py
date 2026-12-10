@@ -22,6 +22,7 @@ def vz(tmp_path, monkeypatch):
     monkeypatch.setenv("VIZIER_APPROVE_SECRET_FILE", str(tmp_path / "a"))
     monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
     monkeypatch.setenv("VIZIER_GATE_REPORT", str(tmp_path / "gates.json"))
+    monkeypatch.setenv("VIZIER_APPROVERS", "architect,agent")   # this deployment's users (config; nothing built in)
     import vizier
     return importlib.reload(vizier), tmp_path
 
