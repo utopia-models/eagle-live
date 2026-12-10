@@ -111,7 +111,7 @@ _CONCESSIONS = [
     ("floor", re.compile(r"\bi'?d (?:take|accept|settle for)\b|\bat (?:least|minimum)\b[^.?!]{0,20}\$|\blowest\b|\bfloor\b|\bupper end\b|\bno less than\b", re.I)),
 ]
 _ALLOWED_IN = {"start": {"start"}, "travel": {"travel"}, "flex": set(), "floor": set()}
-_CURRENT_PAY = re.compile(r"\b(?:i (?:currently )?(?:make|earn|made|earned)|currently (?:making|earning)|i'?m (?:making|earning)|my (?:current|last|previous) (?:salary|pay|rate|comp\w*) (?:is|was))\s+(?:about |around |roughly )?\$?\s?\d|\bpaid \$|my (?:current|last|previous) (?:salary|pay|compensation)\b", re.I)
+_CURRENT_PAY = re.compile(r"\b(?:i (?:currently )?(?:make|earn|made|earned)|currently (?:making|earning)|i'?m (?:making|earning)|my (?:current|last|previous) (?:salary|pay|rate|comp\w*) (?:is|was))\s+(?:about |around |roughly )?\$?\s?\d|\bpaid \$|my (?:current|last|previous) (?:salary|pay|compensation|rate)\s+(?:is|was|are|were)\b", re.I)
 _BLAME = re.compile(r"\b(?:toxic|terrible|awful|horrible|incompetent|my (?:old|former|last|previous) (?:boss|manager|company|employer) (?:was|were|is)|hated|sucked|clueless)\b", re.I)
 
 

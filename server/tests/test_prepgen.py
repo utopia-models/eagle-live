@@ -351,3 +351,14 @@ def test_answers_must_cite_a_retrieved_example(monkeypatch, tmp_path):
 def test_citation_check_unit():
     H = [type("H", (), {"id": "a#1"})()]
     assert gen.check_citation(["a#1"], H) == [] and gen.check_citation([], H) and gen.check_citation(["zz"], H) and gen.check_citation([], []) == []
+
+
+def test_keeping_current_pay_private_is_the_kit_deflect_not_a_disclosure():
+    ok = ("I'd rather keep my current pay private, and I don't have a specific number in mind yet. If you can share the range for the role, I'm happy to tell you whether it's in the ballpark.")
+    assert "salary" not in rules(ok, "salary")
+    assert "salary" in rules("My current salary is $110,000 and I want more.", "salary")
+
+
+def test_review_prompt_carries_the_record_and_checks_for_invented_details():
+    p = gen.review_prompt("clients", "Have you worked with clients?", "I sent them a summary.", "Note [n1]: built the alerting app")
+    assert "CANDIDATE RECORD" in p and "built the alerting app" in p and "FAITHFULNESS FIRST" in p
