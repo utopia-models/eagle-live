@@ -294,3 +294,10 @@ def test_unreadable_live_kit_falls_back_to_the_snapshot(monkeypatch):
     from prepgen import kitclient
     monkeypatch.setenv("VIZIER_KIT_JSON", "/nonexistent")
     assert {e["id"] for e in kitclient.entries()} >= {"interview-story-answers", "interview-tell-me-about-yourself"}
+
+
+def test_making_tools_is_not_current_pay_and_acronyms_are_not_names():
+    ok = ("I'm a software engineer at Acme Corp, where I'm currently making monitoring tools for the billing API and running LLM-based agents on Azure. "
+          "Before that I worked on AWS services at Beta Inc, and I want to keep building reliable cloud systems with clients in this role every day.")
+    assert not [f for f in G.gate(ok, "intro", ctx()) if f.rule in ("salary", "grounding")]
+    assert "salary" in rules("I currently make $110K at Acme Corp.", "salary")

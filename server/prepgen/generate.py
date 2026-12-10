@@ -23,6 +23,7 @@ MAX_PARALLEL = 3
 NICE = 10
 RETRIES = 2
 REVIEW = True   # every answer that passes the gate is also reviewed against its kit source
+_last: dict[str, str] = {}   # the latest draft per question, kept on a dropped entry so a failure can be read
 Ask = Callable[[str], Awaitable[str]]
 
 # (kind, question) in the order a recruiter screen runs; {company}/{role} come from the job
@@ -90,7 +91,7 @@ def plan_prompt(p: Profile, j: Job) -> str:
         "Use ONLY the job post and research below to choose questions this interviewer would really ask for THIS role.\n"
         f"JOB POST:\n{j.post_text[:6000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:3000] or '(none)'}\n\nCANDIDATE:\n" + "\n".join(p.prompt_lines()) + "\n\n"
         f'Reply with only JSON: {{"technical": [{PLANNED["technical"]} questions about skills the post names, each a full question],'
-        f' "story": [{PLANNED["story"]} behavioral questions the role calls for], "asks": [3 questions the candidate should ask the interviewer, specific to the role]}}')
+        f' "story": [{PLANNED["story"]} behavioral questions the role calls for, each ONE short sentence under 120 characters], "asks": [3 questions the candidate should ask the interviewer, specific to the role]}}')
 
 
 def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[Finding]) -> str:
@@ -115,7 +116,7 @@ def clean(text: str) -> str:
 def review_prompt(kind: str, question: str, answer: str) -> str:
     kit, src = _kit_block(kind)
     return (f"You review ONE interview answer against its kit source before the candidate reads it aloud.\nQUESTION: {question}\nANSWER: {answer}\n\n{kit}\nSOURCES: {', '.join(src)}\n\n"
-            "Fail the answer if it breaks any rule above, sounds scripted or robotic, is unprofessional in register, hedges, or does not answer the question asked. "
+            "Fail ONLY for a clear break of a rule above, an answer that does not address the question asked, or an unprofessional register. Style preferences are not failures; give at most 2 reasons, each a concrete fix. "
             'Reply with only JSON: {"verdict": "pass" or "fail", "reasons": [short reasons, each a concrete fix]}')
 
 
@@ -135,6 +136,7 @@ async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ct
     fb: list[Finding] = []
     for _ in range(RETRIES + 1):
         a = clean(await ask(answer_prompt(p, j, kind, question, fb)))
+        _last[question] = a
         fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question))
         if not fb and REVIEW:
             fb = await review(kind, question, a, ask)
@@ -148,7 +150,7 @@ async def plan(p: Profile, j: Job, ask: Ask) -> dict:
     out = {}
     for k in ("technical", "story", "asks"):
         v = d.get(k)
-        out[k] = [clean(x) for x in v if isinstance(x, str) and 8 < len(x) < 240][: PLANNED.get(k, 3)] if isinstance(v, list) else []
+        out[k] = [clean(x) for x in v if isinstance(x, str) and 8 < len(x) <= 140 and len(re.findall(r"[.?!]", x)) <= 1][: PLANNED.get(k, 3)] if isinstance(v, list) else []
     return out
 
 
@@ -182,7 +184,7 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
             raise r
         a, fb = r
         if a is None:
-            dropped.append({"q": q, "kind": k, "findings": [{"rule": f.rule, "why": f.why} for f in fb]})
+            dropped.append({"q": q, "kind": k, "findings": [{"rule": f.rule, "why": f.why} for f in fb], "draft": _last.get(q, "")})
             continue
         ke = kitclient.entry_for(k)
         e, src = ke["id"], list(ke.get("sources") or [])
