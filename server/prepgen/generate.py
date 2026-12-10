@@ -111,7 +111,7 @@ def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[F
         f"QUESTION: {question}\n\nCANDIDATE (the ONLY source of facts; never invent a number, employer, tool, date or place):\n" + "\n".join(p.prompt_lines()) + "\n\n"
         f"JOB POST:\n{j.post_text[:4000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:2000] or '(none)'}\n\n{kit}\n\n{ex}"
         f"FORM: {lo}-{hi} words of natural speech in complete sentences, contractions, no bullet points, no labels, no stage directions, no quotation marks. "
-        "Say a number as 'about'. If the candidate's record does not cover the question, answer honestly from what it does cover and pivot to the role; never make something up."
+        "Every action, person, audience and result you state must be written in the candidate record; do not add story details (who was told what, what was sent, how it was explained) the record does not contain. Say a number as 'about'. If the candidate's record does not cover the question, answer honestly from what it does cover and pivot to the role; never make something up."
         f"{fb}\n" + ('Reply with only JSON: {"answer": "<the words>", "from": ["<ids of the retrieved examples you followed>"]}' if hits else "Reply with only the answer text."))
 
 
@@ -121,17 +121,19 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", t)
 
 
-def review_prompt(kind: str, question: str, answer: str) -> str:
+def review_prompt(kind: str, question: str, answer: str, record: str = "") -> str:
     kit, src = _kit_block(kind, question)
-    return (f"You review ONE interview answer against its kit source before the candidate reads it aloud.\nQUESTION: {question}\nANSWER: {answer}\n\n{kit}\nSOURCES: {', '.join(src)}\n\n"
+    return (f"You review ONE interview answer against its kit source before the candidate reads it aloud.\nQUESTION: {question}\nANSWER: {answer}\n\nCANDIDATE RECORD (the only facts the answer may rest on):\n{record}\n\n{kit}\nSOURCES: {', '.join(src)}\n\n"
+            "FAITHFULNESS FIRST: fail the answer if it states ANY event, action, conversation, audience, reaction, tool or result that the candidate record does not say "
+            "(a plausible story detail that is not in the record is an invention). Quote the unsupported phrase in the reason.\n"
             "Fail ONLY for a clear break of a rule above, an answer that does not address the question asked, or an unprofessional register. Style preferences are not failures; give at most 2 reasons, each a concrete fix. "
             'Reply with only JSON: {"verdict": "pass" or "fail", "reasons": [short reasons, each a concrete fix]}')
 
 
-async def review(kind: str, question: str, answer: str, ask: Ask) -> list[Finding]:
+async def review(kind: str, question: str, answer: str, ask: Ask, record: str = "") -> list[Finding]:
     """The kit review (the copy-reviewer role, run by the model backend): [] = pass. An unparsable reply fails closed."""
     try:
-        d = mock_llm.parse_json(await ask(review_prompt(kind, question, answer)))
+        d = mock_llm.parse_json(await ask(review_prompt(kind, question, answer, record)))
     except mock_llm.LLMUnavailable:
         return [Finding("review", "the reviewer gave no verdict")]
     if str(d.get("verdict")).lower() == "pass":
@@ -169,7 +171,7 @@ async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ct
         fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question)) if a else [Finding("format", "reply had no answer text")]
         fb += check_citation(used, hits)
         if not fb and REVIEW:
-            fb = await review(kind, question, a, ask)
+            fb = await review(kind, question, a, ask, "\n".join(p.prompt_lines()))
         if not fb:
             return a, [], [h for h in hits if h.id in used]
     return None, fb, []
