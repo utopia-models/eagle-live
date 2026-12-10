@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Call recordings, analysis, practice from a call (UTO-11854).** With `VIZIER_RECORD_CALLS=1` every final transcript line of a call is kept in `DATA/calls/<id>.jsonl` (past the 300-line window), with the title, cards and post-call panel. `GET /calls/recordings`, `GET /calls/recordings/<id>` (or `current`), `GET /calls/recordings/<id>/analysis` (talk ratio, their questions, ones left unanswered, longest turn, filler words, notes), `POST /calls/recordings/<id>/practice` (the questions THEM asked become a practice run, scored by the existing `/calls/practice/<id>/answer|finish`). Off by default; never captures during an AI-interview slot. Test: `server/tests/test_call_recordings.py`.
+
 - **Practice mode (mock AI interviewer).** `GET /prep` and `GET /prep/<venue>` serve question packs (alignerr, micro1, terac, mercor, braintrust; each question names the story and source to use and the public URL it came from). `/practice` is the page: Start practice, the question is spoken (Kokoro, Voice v3, else the browser's voice), the answer is recorded from the browser mic for that answer only, transcribed locally (faster-whisper) and scored (length, filler words, STAR parts present or missing, the story it should have used). Each run is written to `/calls/practice/<id>`. Policy: while a calendar event titled "AI interview..." is on, practice and capture (`/calls/start`, `/calls/transcript`) refuse with 409 and a log line (`VIZIER_CAL_CMD`).
 
 - **`GET /calls/wait`**: `/calls/state` held open until the call changes (max 25 s), so the card producer reacts to a transcript line at once instead of on a 1 s poll. An ended call (`/call/end`) is no longer active.
