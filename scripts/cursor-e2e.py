@@ -8,7 +8,7 @@ import argparse, functools, http.server, json, os, socket, statistics, subproces
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ap = argparse.ArgumentParser(); ap.add_argument("--trials", type=int, default=20); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--trials", type=int, default=20); ap.add_argument("--app", action="store_true", help="drive the Expo web app at <server>/app/ (Prompter tab, laptop width) instead of app/ui/app.html"); a = ap.parse_args()
 from playwright.sync_api import sync_playwright
 
 
@@ -37,9 +37,13 @@ S = f"http://127.0.0.1:{sport}"
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None); pg = b.new_page(viewport={"width": 1280, "height": 680})
-        pg.goto(f"http://127.0.0.1:{web.server_port}/app.html?server={S}")
-        pg.wait_for_selector("#p-tscript .row[data-i]", state="attached", timeout=15000)
-        pg.evaluate("goTab('tscript')"); pg.wait_for_selector("#p-tscript .row.sel", timeout=5000)
+        if a.app:
+            pg.goto(f"{S}/app/"); pg.wait_for_selector("text=Calls", timeout=20000)
+            pg.get_by_role("tab", name="Prompter").click(); pg.wait_for_selector("text=Line number 1 of the script.", timeout=15000)
+        else:
+            pg.goto(f"http://127.0.0.1:{web.server_port}/app.html?server={S}")
+            pg.wait_for_selector("#p-tscript .row[data-i]", state="attached", timeout=15000)
+            pg.evaluate("goTab('tscript')"); pg.wait_for_selector("#p-tscript .row.sel", timeout=5000)
         # the stream is read here (the page's origin is not the server's, so the browser could not); both sides use the epoch clock
         import urllib.request
         EV = {}
