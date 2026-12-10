@@ -12,7 +12,10 @@ from test_calls import load, run  # noqa: E402
 
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
-    return load(tmp_path, monkeypatch), tmp_path, monkeypatch
+    v = load(tmp_path, monkeypatch)
+    import talk_eagle
+    talk_eagle.STATE.update(venue="", since=None, forced="", refused="", prev_mode=None)   # module state: every test starts clean
+    return v, tmp_path, monkeypatch
 
 
 def proxy_app(state):
@@ -130,3 +133,55 @@ def test_unknown_venue_and_unreachable_or_stuck_switch(vz):
         r = await c.get("/voice/talk")
         return (await r.json())["state"]
     assert run(v, g) == "unknown"
+
+
+def test_listen_only_is_a_mode_with_tylers_names(vz):
+    """Idle / Listen only / Live are the three names; Listen only (recording) captures the mic too, so the policy and the tick cover it."""
+    v, tmp, mp = vz
+    import talk_eagle
+    assert talk_eagle.NAMES == {"idle": "Idle", "recording": "Listen only", "conversation": "Live"}
+
+    async def f(c, st):
+        a = await (await c.post("/voice/talk", json={"mode": "recording", "venue": "alignerr"})).json()
+        g = await (await c.get("/voice/talk")).json()
+        bad = await c.post("/voice/talk", json={"mode": "karaoke"})
+        live = await (await c.post("/voice/talk", json={"mode": "conversation", "venue": "alignerr"})).json()
+        cs = (await (await c.get("/calls/state")).json())["mode"]
+        off = await (await c.post("/voice/talk", json={"mode": "idle"})).json()
+        cs2 = (await (await c.get("/calls/state")).json())["mode"]
+        return a, g, bad.status, live, cs, off, cs2, st["mode"]
+    a, g, bad, live, cs, off, cs2, final = with_proxy(v, mp, f)
+    assert a["state"] == "listen" and a["name"] == "Listen only" and g["state"] == "listen" and g["mode"] == "recording"
+    assert bad == 400 and live["state"] == "live" and live["name"] == "Live" and cs == "practice"
+    assert off["state"] == "off" and off["name"] == "Idle" and final == "idle" and cs2 == "copilot"
+
+
+def test_listen_only_is_refused_and_forced_idle_during_an_interview(vz):
+    v, tmp, mp = vz
+    interview_now(tmp, mp, on=True)
+
+    async def f(c, st):
+        a = await c.post("/voice/talk", json={"mode": "recording"})
+        st["mode"] = "recording"       # the tray put it there anyway
+        import talk_eagle
+        why = await talk_eagle.tick_once()
+        return a.status, why, st["mode"]
+    s, why, mode = with_proxy(v, mp, f)
+    assert s == 409 and "AI interview: micro1" in why and mode == "idle"
+
+
+def test_every_switch_is_logged_with_its_caller_and_the_slot_math_has_no_lead(vz):
+    """A flip must be traceable (who asked), and an event at 14:00-14:40 does not block at 13:13 (no lead margin, UTC-safe)."""
+    v, tmp, mp = vz
+    import practice_live
+    now = dt.datetime(2026, 12, 10, 11, 13, tzinfo=dt.timezone.utc)   # 13:13 Cairo
+    ev = [{"summary": "AI interview: micro1", "start": "2026-12-10T14:00:00+02:00", "end": "2026-12-10T14:40:00+02:00", "all_day": False, "status": "confirmed"}]
+    assert practice_live.match_interview(ev, now) is None
+    assert practice_live.match_interview(ev, dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)) is not None   # 14:00 Cairo = 12:00Z
+
+    async def f(c, st):
+        await c.post("/voice/talk", json={"mode": "conversation"}, headers={"User-Agent": "prep-test"})
+        await c.post("/voice/talk", json={"mode": "idle"})
+    with_proxy(v, mp, f)
+    lines = [json.loads(x) for x in (v.LOG).read_text().splitlines() if '"voice_talk"' in x]
+    assert [x["want"] for x in lines] == ["conversation", "idle"] and lines[0]["ua"] == "prep-test" and lines[0]["ip"]

@@ -18,8 +18,11 @@ def test_page_links_tokens_and_has_no_colour_literal():
     assert not lits, f"colour literals outside tokens.css: {sorted(set(lits))}"
 
 
-def test_mobile_uses_the_same_values():
-    cfg = (ROOT / "mobile" / "tailwind.config.js").read_text().lower()
-    for name in ("background", "foreground", "primary", "destructive", "border"):
-        val = re.search(rf"--{name}:\s*(#[0-9a-f]{{6}})", TOKENS).group(1)
-        assert val in cfg, f"mobile lost the {name} token {val}"
+def test_mobile_takes_its_palette_from_its_own_theme_file():
+    """Tyler 12-10 (look = Cluely glass, dark glass + one blue accent) is the /app/ palette, mobile/src/theme.json (tests in mobile/src/theme.test.ts);
+    the classic page keeps design/tokens.css until it is retired, so the two are no longer the same values."""
+    import json
+    cfg = (ROOT / "mobile" / "tailwind.config.js").read_text()
+    theme = json.loads((ROOT / "mobile" / "src" / "theme.json").read_text())
+    assert 'require("./src/theme.json")' in cfg
+    assert theme["primary"].lower() != "#ffc53d" and "T.background" in cfg and "T.primary" in cfg

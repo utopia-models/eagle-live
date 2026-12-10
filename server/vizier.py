@@ -2895,7 +2895,7 @@ def make_app() -> web.Application:
     practice_live.register(r, set_mode=_practice_set_mode, app=app)
     talk_eagle.register(r, body=body, get_mode=lambda: CALLS.get("mode", "copilot"), set_mode=_practice_set_mode,
                         set_brief=lambda md: (CALLS.__setitem__("brief", md), _calls_save()), capture_block=practice_live.capture_block,
-                        load_pack=practice_live.load_pack, app=app)
+                        load_pack=practice_live.load_pack, log=lambda e: log_event({"t": time.time(), **e}), app=app)
     r.add_get("/practice", practice_page)
     r.add_get("/api/vizier/practice", practice_page)
     r.add_get("/calls/state", calls_state)

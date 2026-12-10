@@ -25,6 +25,7 @@ MODE_URL = lambda: os.environ.get("VIZIER_EAGLE_MODE_URL", "http://127.0.0.1:188
 STATE: dict = {"venue": "", "since": None, "forced": "", "refused": "", "prev_mode": None}
 _TICK: asyncio.Task | None = None
 _CTX: dict = {}
+_LOG: Callable[[dict], None] = lambda e: None   # set by register: one line per switch in events.jsonl, so a flip can be traced to its caller
 
 
 async def _mode(method: str = "GET", mode: str | None = None) -> tuple[str, str]:
@@ -43,14 +44,15 @@ async def _mode(method: str = "GET", mode: str | None = None) -> tuple[str, str]
 async def tick_once() -> str | None:
     """Live and an 'AI interview' slot is on: force idle (the policy holds mid-session). -> the reason when it did, else None."""
     mode, err = await _mode()
-    if STATE["refused"] and not err and mode != "conversation" and not await _CTX["capture_block"]("talk to Eagle"):
+    if STATE["refused"] and not err and mode not in CAPTURING and not await _CTX["capture_block"]("talk to Eagle"):
         STATE["refused"] = ""   # the slot is over: the switch is available again
-    if err or mode != "conversation":
+    if err or mode not in CAPTURING:
         return None
     why = await _CTX["capture_block"]("talk to Eagle")
     if not why:
         return None
     await _mode("POST", "idle")
+    _LOG({"ev": "voice_talk_forced", "was": mode, "why": why[:200]})
     STATE.update(forced=why, venue="", since=None)
     if STATE["prev_mode"] is not None and _CTX["get_mode"]() == "practice":
         _CTX["set_mode"](STATE["prev_mode"] or "copilot")
@@ -58,11 +60,16 @@ async def tick_once() -> str | None:
     return why
 
 
+MODES = ("idle", "recording", "conversation")   # Tyler's names: Idle, Listen only, Live
+NAMES = {"idle": "Idle", "recording": "Listen only", "conversation": "Live"}
+CAPTURING = ("recording", "conversation")        # both publish the laptop mic into the room: both are capture
+
+
 def view(mode: str, err: str) -> dict:
-    live = mode == "conversation"
-    state = "unknown" if err else "live" if live else "refused" if STATE["refused"] else "off"   # a refusal stays shown until the next switch or the tick sees the slot over
+    live = mode in CAPTURING
+    state = "unknown" if err else "live" if mode == "conversation" else "listen" if mode == "recording" else "refused" if STATE["refused"] else "off"   # a refusal stays shown until the next switch or the tick sees the slot over
     return {"ok": not err, "state": state, "mode": mode, "error": err,
-            "venue": STATE["venue"] if live else "", "since": STATE["since"] if live else None,
+            "name": NAMES.get(mode, mode), "venue": STATE["venue"] if live else "", "since": STATE["since"] if live else None,
             "forced": STATE["forced"], "refused": STATE["refused"]}
 
 
@@ -79,15 +86,24 @@ def pack_brief(pack: dict, venue: str) -> str:
 
 
 def register(r: web.UrlDispatcher, *, body: Callable[[web.Request], Awaitable[dict]], get_mode: Callable[[], str], set_mode: Callable[[str], None],
-             set_brief: Callable[[str], None], capture_block: Callable[[str], Awaitable[str | None]], load_pack: Callable[[str], dict | None],
+             set_brief: Callable[[str], None], capture_block: Callable[[str], Awaitable[str | None]], load_pack: Callable[[str], dict | None], log: Callable[[dict], None] | None = None,
              app: web.Application | None = None) -> None:
+    global _LOG
+    if log:
+        _LOG = log
+
     async def get(_req):
         mode, err = await _mode()
         return web.json_response(view(mode, err))
 
     async def post(req):
         b = await body(req)
-        if b.get("on") is True:
+        want = str(b.get("mode") or ("conversation" if b.get("on") is True else "idle"))   # {"mode": idle|recording|conversation} or the old {"on": bool}
+        if want not in MODES:
+            return web.json_response({"ok": False, "error": f"mode must be one of {', '.join(MODES)}"}, status=400)
+        who = {"ip": req.remote, "ua": (req.headers.get("User-Agent") or "")[:50], "ref": (req.headers.get("Referer") or "")[-40:]}
+        _LOG({"ev": "voice_talk", "want": want, "venue": str(b.get("venue") or ""), **who})
+        if want in CAPTURING:
             venue = str(b.get("venue") or "")
             why = await capture_block("talk to Eagle")
             if why:
@@ -97,12 +113,12 @@ def register(r: web.UrlDispatcher, *, body: Callable[[web.Request], Awaitable[di
             if venue and not pack:
                 return web.json_response({"ok": False, "error": f"no prep pack for {venue}"}, status=404)
             STATE.update(refused="", forced="", venue=venue, since=time.time())
-            if pack:
+            if pack and STATE["prev_mode"] is None:
                 STATE["prev_mode"] = get_mode()
                 set_brief(pack_brief(pack, venue)); set_mode("practice")
-            mode, err = await _mode("POST", "conversation")
-            if err or mode != "conversation":
-                return web.json_response({**view(mode, err or "the switch did not read back conversation"), "ok": False}, status=502)
+            mode, err = await _mode("POST", want)
+            if err or mode != want:
+                return web.json_response({**view(mode, err or f"the switch did not read back {want}"), "ok": False}, status=502)
             return web.json_response(view(mode, ""))
         STATE["refused"] = ""
         mode, err = await _mode("POST", "idle")
