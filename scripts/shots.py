@@ -10,11 +10,24 @@ tabs = sys.argv[2:] or ["Calls", "Prep", "Prompter", "Settings"]
 s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
 tmp = Path(tempfile.mkdtemp(prefix="vizier-shots-"))
 (tmp / "speaker-script.md").write_text("# Demo\n\n## 1 · open\nYou asked for phone automation for your pool company.\nHere is a sample call: a leaking pump, sent to repair dispatch.\nOutside: your pool customer, who calls, and your office staff.\n")
-env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_SPEAKER_SCRIPT": str(tmp / "speaker-script.md")}
+(tmp / "secret").write_text("shots-secret\n")
+env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_SPEAKER_SCRIPT": str(tmp / "speaker-script.md"), "VIZIER_WRITE_SECRET_FILE": str(tmp / "secret")}
 srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(60):
     try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
     except OSError: time.sleep(0.2)
+import json, urllib.request
+def post(path, body):
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Vizier-Write": "shots-secret"})
+    return urllib.request.urlopen(r).read()
+if os.environ.get("SHOTS_CALL", "1") == "1":   # a real open call with a transcript and suggestions, so Calls shows the live layout
+    post("/calls/start", {"title": "Dana Reyes, Alignerr phone screen"})
+    post("/calls/transcript", {"speaker": "THEM", "text": "Tell me about a time you had to evaluate model outputs at scale.", "final": True})
+    post("/calls/card", {"asked": "Older: ask about their review queue", "say": "Ask what their review queue looks like.", "next": "", "source": ""})
+    post("/calls/card", {"asked": "Mention the pilot", "say": "Mention the 200-task pilot you ran.", "next": "", "source": ""})
+    post("/calls/transcript", {"speaker": "ME", "text": "I built a rubric-based grader with spot checks.", "final": True})
+    post("/calls/transcript", {"speaker": "THEM", "text": "How did you measure agreement between graders?", "final": True})
+    post("/calls/card", {"asked": "How did you measure agreement between graders?", "say": "Lead with the rubric: three criteria, a 5% human audit, and the 91% agreement rate.", "next": "Then offer the pilot numbers.", "source": "story s3: grader pipeline"})
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
