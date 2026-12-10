@@ -64,7 +64,8 @@
     "action": "I led with the alerting app I built alone, then the agent platform that ties to evaluating AI code.",
     "result": "A concrete picture of production work plus daily review of AI-written code."
    },
-   "a": "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform. I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I also run my own agent platform where AI coding agents write code that I review. I want evaluator work where I judge AI-written code, which is what I do daily."
+   "a": "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform. I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I also run my own agent platform where AI coding agents write code that I review. I want evaluator work where I judge AI-written code, which is what I do daily.",
+   "theme": "Background and focus"
   },
   {
    "id": "q2",
@@ -84,7 +85,8 @@
     "action": "Checked each metric against real behavior, then replaced the check with a direct connection-status gauge.",
     "result": "False health signals eliminated."
    },
-   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again."
+   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q3",
@@ -104,7 +106,8 @@
     "action": "Attempt caps, LLM-judge evals, and my own review of the diff and the tests.",
     "result": "Bad 'done' claims get caught before they merge."
    },
-   "a": "I read the diff against the task and run the tests. Then I write the test the model skipped, plus edge and failure cases. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. I name exactly where it went wrong, so every claim is checked against evidence."
+   "a": "I read the diff against the task and run the tests. Then I write the test the model skipped, plus edge and failure cases. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. I name exactly where it went wrong, so every claim is checked against evidence.",
+   "theme": "Judging AI output"
   },
   {
    "id": "q4",
@@ -124,7 +127,8 @@
     "action": "Moved polling to the background and served cached results.",
     "result": "55 s to 40 ms."
    },
-   "a": "A Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve from a cache. Built in Python with a Helm chart, Grafana dashboards and 13 alert rules. Result: scrape time went from 55 seconds to 40 milliseconds."
+   "a": "A Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve from a cache. Built in Python with a Helm chart, Grafana dashboards and 13 alert rules. Result: scrape time went from 55 seconds to 40 milliseconds.",
+   "theme": "Performance"
   },
   {
    "id": "q5",
@@ -145,7 +149,8 @@
     "result": "A working platform I use daily."
    },
    "note": "Source is Terac's own hiring blog (agency is a stated signal); the page lists no questions.",
-   "a": "I built my own agent platform on one Linux server, unprompted. Each task runs in its own systemd unit and git worktree with attempt caps. I added LLM-judge evals when I saw agents claiming done without proof. Result: I trust the output because every claim is checked."
+   "a": "I built my own agent platform on one Linux server, unprompted. Each task runs in its own systemd unit and git worktree with attempt caps. I added LLM-judge evals when I saw agents claiming done without proof. Result: I trust the output because every claim is checked.",
+   "theme": "Agency and side projects"
   },
   {
    "id": "q6",
@@ -166,7 +171,8 @@
     "result": "I catch wrong-file changes and unproved 'done' claims."
    },
    "note": "Source is Terac's hiring blog (side projects are a stated signal).",
-   "a": "My self-hosted agent platform runs on one Linux server as infrastructure as code. Tasks go to AI coding agents, each isolated in a systemd unit and git worktree. I review what they produce and catch tests edited to pass. Result: dependable AI-assisted output I can verify."
+   "a": "My self-hosted agent platform runs on one Linux server as infrastructure as code. Tasks go to AI coding agents, each isolated in a systemd unit and git worktree. I review what they produce and catch tests edited to pass. Result: dependable AI-assisted output I can verify.",
+   "theme": "Agency and side projects"
   },
   {
    "id": "q7",
@@ -187,7 +193,8 @@
     "result": "Bug fixed before it shipped."
    },
    "note": "Task listing on Jobgether (requirements: debugging unfamiliar codebases, GitHub workflow); no candidate interview report exists publicly.",
-   "a": "I review schemas and code carefully before merge. On a tasking schema I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge."
+   "a": "I review schemas and code carefully before merge. On a tasking schema I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge.",
+   "theme": "Debugging and root cause"
   },
   {
    "id": "q8",
@@ -208,7 +215,8 @@
     "result": "It runs for the operations center."
    },
    "note": "Role listing on Simplify (professional SWE experience required); no public Terac interview report.",
-   "a": "I was the sole engineer on the 24/7 alerting app. Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO. Database-first override writes and versioned real-time updates. Automated tests in CI, and an operations center relies on it."
+   "a": "I was the sole engineer on the 24/7 alerting app. Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO. Database-first override writes and versioned real-time updates. Automated tests in CI, and an operations center relies on it.",
+   "theme": "Solo systems and tooling"
   },
   {
    "id": "q9",
@@ -229,7 +237,8 @@
     "result": "Reviewable, repeatable changes."
    },
    "note": "Jobgether task listing; no public interview report.",
-   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Result: changes ship through git."
+   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Result: changes ship through git.",
+   "theme": "Solo systems and tooling"
   },
   {
    "id": "q10",
@@ -250,7 +259,8 @@
     "result": "Fixed before it reached anyone."
    },
    "note": "Terac guidance asks for specific real examples; screening questions depend on the opportunity.",
-   "a": "A trigger and column-type mismatch in a tasking schema. It would have failed every insert. I caught it before merge. Result: no failed inserts in production."
+   "a": "A trigger and column-type mismatch in a tasking schema. It would have failed every insert. I caught it before merge. Result: no failed inserts in production.",
+   "theme": "Mistakes caught before production"
   },
   {
    "id": "q11",
@@ -271,7 +281,8 @@
     "result": "Short, grounded answer."
    },
    "note": "Terac interview tips: listen to the whole question, short pauses, specific examples.",
-   "a": "I say 'let me think' and keep pauses short. Then I give one concrete example. For example the 55-second scrape that I got to 40 ms. Result: a clear answer in my own words."
+   "a": "I say 'let me think' and keep pauses short. Then I give one concrete example. For example the 55-second scrape that I got to 40 ms. Result: a clear answer in my own words.",
+   "theme": "Performance"
   },
   {
    "id": "q12",
@@ -292,7 +303,8 @@
     "result": "Trustworthy health signals."
    },
    "note": "Terac hiring blog lists depth in one area as a signal.",
-   "a": "My depth is production observability and backend work. I make sure metrics measure what they claim. I fixed a health check that read green through outages. Result: signals people can trust."
+   "a": "My depth is production observability and backend work. I make sure metrics measure what they claim. I fixed a health check that read green through outages. Result: signals people can trust.",
+   "theme": "Background and focus"
   }
  ],
  "sources": [
@@ -300,5 +312,83 @@
   "https://terac.com/blog/how-we-hire-at-terac",
   "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
   "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems"
- ]
+ ],
+ "process": {
+  "themes": [
+   {
+    "name": "Background and focus",
+    "questions": [
+     "q1",
+     "q12"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "name": "Debugging and root cause",
+    "questions": [
+     "q2",
+     "q7"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "name": "Judging AI output",
+    "questions": [
+     "q3"
+    ],
+    "source": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer"
+   },
+   {
+    "name": "Performance",
+    "questions": [
+     "q4",
+     "q11"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "name": "Agency and side projects",
+    "questions": [
+     "q5",
+     "q6"
+    ],
+    "source": "https://terac.com/blog/how-we-hire-at-terac"
+   },
+   {
+    "name": "Solo systems and tooling",
+    "questions": [
+     "q8",
+     "q9"
+    ],
+    "source": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer"
+   },
+   {
+    "name": "Mistakes caught before production",
+    "questions": [
+     "q10"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   }
+  ],
+  "tests": [
+   {
+    "text": "Agency: acting without waiting to be assigned, and side projects, are stated hiring signals",
+    "source": "https://terac.com/blog/how-we-hire-at-terac"
+   },
+   {
+    "text": "Specific, real examples; short pauses are fine",
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   }
+  ],
+  "dont_say": [
+   {
+    "text": "Switch tabs or leave the interview window (tab switches are logged)",
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "text": "Use external monitors or hide the screen share",
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   }
+  ]
+ }
 }

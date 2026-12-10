@@ -68,7 +68,7 @@ def _cal_cmd() -> list[str] | None:
     return [sys.executable, FLEET_CAL, "events", "{start}", "{end}"]
 
 
-async def _read_events() -> list[dict]:
+async def _read_events(before_h: int = 12, after_h: int = 12) -> list[dict]:
     f = os.environ.get("VIZIER_CAL_EVENTS_FILE")   # a fixed list (tests, and the live check's "AI interview: test" event)
     if f:
         return json.loads(Path(f).read_text())
@@ -76,7 +76,7 @@ async def _read_events() -> list[dict]:
     if not cmd:
         return []
     now = dt.datetime.now(dt.timezone.utc)
-    cmd = [a.replace("{start}", (now - dt.timedelta(hours=12)).isoformat()).replace("{end}", (now + dt.timedelta(hours=12)).isoformat())
+    cmd = [a.replace("{start}", (now - dt.timedelta(hours=before_h)).isoformat()).replace("{end}", (now + dt.timedelta(hours=after_h)).isoformat())
            for a in cmd]
     p = await asyncio.create_subprocess_exec(*_full_speed(*cmd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     out, _ = await asyncio.wait_for(p.communicate(), 60)
@@ -101,6 +101,44 @@ def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
         if s and en and s <= now < en:
             return e
     return None
+
+
+def next_interview(events: list[dict], now: dt.datetime, venues: dict[str, str]) -> dict | None:
+    """The soonest "AI interview..." event that has not ended; venue = the pack whose id or title the event summary names (else None)."""
+    best = None
+    for e in events or []:
+        if e.get("all_day") or e.get("status") == "cancelled" or not EVENT_RE.match(str(e.get("summary") or "")):
+            continue
+        s, en = _parse(e.get("start")), _parse(e.get("end"))
+        if not s or not en or en <= now or (best and s >= best[0]):
+            continue
+        best = (s, en, e)
+    if not best:
+        return None
+    s, en, e = best
+    summ = str(e.get("summary") or "")
+    low = summ.lower()
+    venue = next((v for v, title in venues.items() if v in low or title.split()[0].lower() in low), None)
+    return {"summary": summ, "start": s.isoformat(), "end": en.isoformat(), "venue": venue,
+            "minutes_until": max(0, int((s - now).total_seconds() // 60)), "live": s <= now}
+
+
+async def prep_next(_req):
+    """GET /prep/next: {next: {summary,start,end,venue,minutes_until,live}|null, calendar: ok|unreadable, error?}. Never a guess: an unreadable
+    calendar says so, and no event on it is next=null (the app shows an honest empty state)."""
+    venues = {}
+    for d in prep_dirs():
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            pk = load_pack(f.stem)
+            if pk:
+                venues.setdefault(f.stem, str(pk.get("title") or f.stem))
+    try:
+        ev = await _read_events(1, 24 * 7) if (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()) else None
+    except Exception as e:   # noqa: BLE001
+        return _j({"ok": True, "next": None, "calendar": "unreadable", "error": f"{type(e).__name__}: {e}"[:200]})
+    if ev is None:
+        return _j({"ok": True, "next": None, "calendar": "unreadable", "error": "no calendar source on this Vizier"})
+    return _j({"ok": True, "next": next_interview(ev, dt.datetime.now(dt.timezone.utc), venues), "calendar": "ok"})
 
 
 _BG: set = set()

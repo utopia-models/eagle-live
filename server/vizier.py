@@ -1099,6 +1099,8 @@ async def prep_list(req):
             row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
             if (d.get("interview") or {}).get("when"):
                 row["when"] = d["interview"]["when"]
+            if (d.get("interview") or {}).get("format"):
+                row["format"] = d["interview"]["format"]
             rows.append(row)
     return web.json_response({"ok": True, "packs": rows})
 
@@ -2924,6 +2926,7 @@ def make_app() -> web.Application:
     r.add_get("/buildlog", buildlog)
     r.add_get("/settings", settings)
     r.add_get("/prep", prep_list)
+    r.add_get("/prep/next", practice_live.prep_next)
     r.add_get("/prep/{venue}", prep_pack)
     # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
     r.add_post("/calls/listen", calls_listen)
@@ -2934,6 +2937,7 @@ def make_app() -> web.Application:
     r.add_get("/api/vizier/calls/state", calls_state)
     r.add_get("/api/vizier/calls/wait", calls_wait)
     r.add_get("/api/vizier/prep", prep_list)
+    r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)
     r.add_post("/api/vizier/state/front", state_front)
     r.add_get("/desks", desks)
