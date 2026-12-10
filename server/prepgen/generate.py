@@ -92,7 +92,7 @@ def _kit_block(kind: str, question: str = "") -> tuple[str, list[str]]:
 def plan_prompt(p: Profile, j: Job) -> str:
     return (
         f"You prepare a candidate for a {j.format.lower()} for the {j.role} role at {j.company}.\n"
-        "Use ONLY the job post and research below to choose questions this interviewer would really ask for THIS role.\n"
+        "Use ONLY the job post and research below to choose questions this interviewer would really ask for THIS role, and prefer questions the CANDIDATE record below can answer with its own work (never a question that needs an experience the record lacks).\n"
         f"JOB POST:\n{j.post_text[:6000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:3000] or '(none)'}\n\nCANDIDATE:\n" + "\n".join(p.prompt_lines()) + "\n\n"
         f'Reply with only JSON: {{"technical": [{PLANNED["technical"]} questions about skills the post names, each a full question],'
         f' "story": [{PLANNED["story"]} behavioral questions the role calls for, each ONE short sentence under 120 characters], "asks": [3 questions the candidate should ask the interviewer, specific to the role]}}')
@@ -177,12 +177,20 @@ async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ct
     return None, fb, []
 
 
+def _first_question(x: str) -> str:
+    """A planned question is ONE short question: keep the first sentence that ends in ? (or the first sentence), at most 160 characters."""
+    t = clean(x)
+    m = re.match(r"(.+?[?.!])(?:\s|$)", t)
+    t = (m.group(1) if m else t).strip()
+    return t if 8 < len(t) <= 160 else ""
+
+
 async def plan(p: Profile, j: Job, ask: Ask) -> dict:
     d = mock_llm.parse_json(await ask(plan_prompt(p, j)))
     out = {}
     for k in ("technical", "story", "asks"):
         v = d.get(k)
-        out[k] = [clean(x) for x in v if isinstance(x, str) and 8 < len(x) <= 140 and len(re.findall(r"[.?!]", x)) <= 1][: PLANNED.get(k, 3)] if isinstance(v, list) else []
+        out[k] = [q for q in (_first_question(x) for x in v if isinstance(x, str)) if q][: PLANNED.get(k, 3)] if isinstance(v, list) else []
     return out
 
 

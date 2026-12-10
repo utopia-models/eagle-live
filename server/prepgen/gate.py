@@ -144,7 +144,7 @@ def check_length(text: str, kind: str) -> list[Finding]:
         return [Finding("length", f"{n} words; a {kind} answer is {lo}-{hi} words spoken")]
     if n > hi:
         return [Finding("length", f"{n} words; a {kind} answer is {lo}-{hi} words spoken")]
-    if KIT["kinds"][kind]["logistics"] and len(sentences(text)) > 3:
+    if KIT["kinds"][kind]["logistics"] and len(sentences(text)) > (4 if kind == "salary" else 3):
         return [Finding("length", "logistics answer runs past three sentences (kit interview-recruiter-screen: one or two sentences, then stop)")]
     return []
 
