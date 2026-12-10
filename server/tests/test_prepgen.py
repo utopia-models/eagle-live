@@ -362,3 +362,15 @@ def test_keeping_current_pay_private_is_the_kit_deflect_not_a_disclosure():
 def test_review_prompt_carries_the_record_and_checks_for_invented_details():
     p = gen.review_prompt("clients", "Have you worked with clients?", "I sent them a summary.", "Note [n1]: built the alerting app")
     assert "CANDIDATE RECORD" in p and "built the alerting app" in p and "FAITHFULNESS FIRST" in p
+
+
+def test_planned_questions_are_trimmed_to_one_short_question_not_dropped():
+    assert gen._first_question("How have you run workloads on AWS? Please give examples and detail the trade-offs.") == "How have you run workloads on AWS?"
+    assert gen._first_question("x") == "" and len(gen._first_question("Tell me about a time you " + "really " * 30 + "led?")) == 0
+
+
+def test_salary_may_run_four_sentences_other_logistics_three():
+    four = ("I don't have a specific number in mind yet. If you can share the range for the role, I'm happy to tell you if it's in the ballpark. "
+            "I'd like to understand the scope first. How is the work split between the AI and AWS sides of an engagement?")
+    assert "length" not in rules(four, "salary")
+    assert "length" in rules("I'm in Fairfax, Virginia. I work Eastern hours. That suits a Rochester team. What does the day look like?", "location")
