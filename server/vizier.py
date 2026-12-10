@@ -618,6 +618,14 @@ LOOP: dict = {"row": 0, "clip": None, "refused": None}
 LOOP_STATE = "staged"
 OBS_URL = os.environ.get("VIZIER_OBS_URL", "ws://127.0.0.1:4455")
 OBS_PASSWORD = os.environ.get("VIZIER_OBS_PASSWORD", "")
+OBS_PASSWORD_FILE = os.environ.get("VIZIER_OBS_PASSWORD_FILE", "")   # the laptop OBS is reached through eth-tunnel (Ra 127.0.0.1:14457 -> ETH :4455), the same bridge laptopd and `vsl` use; its password sits in a 0600 file
+
+
+def obs_password() -> str:
+    try:
+        return Path(OBS_PASSWORD_FILE).expanduser().read_text().strip() if OBS_PASSWORD_FILE else OBS_PASSWORD
+    except OSError:
+        return OBS_PASSWORD
 
 
 def loop_slug(b: dict | None = None) -> str:
@@ -768,14 +776,15 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     already = False
     if start:   # a second start (Arm then Start take, a double click) must never split or restart a take: ask OBS first
         try:
-            already = bool((await obsws.request(OBS_URL, "GetRecordStatus", OBS_PASSWORD)).get("outputActive"))
+            already = bool((await obsws.request(OBS_URL, "GetRecordStatus", obs_password())).get("outputActive"))
         except obsws.ObsError:
             already = False   # cannot tell: the old behaviour (StartRecord reports OBS's own error)
     if already and TAKE["active"]:
         return {"ok": True, "sent": None, "already_recording": True, "take_dir": str(TAKE["dir"]), "state": LOOP_STATE}, 200   # our take is running: nothing to do
+    resp: dict = {}
     if not already:
         try:
-            await obsws.request(OBS_URL, kind, OBS_PASSWORD)
+            resp = await obsws.request(OBS_URL, kind, obs_password())
         except obsws.ObsError as e:
             return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
     now = int(time.time() * 1000)
@@ -790,6 +799,8 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     elif TAKE["active"]:
         TAKE.update(active=False, stop_ms=now)
         rt = take_row_times()
+        if resp.get("outputPath"):
+            out["obs_file"] = rt["obs_file"] = resp["outputPath"]   # where OBS wrote the take (a path on the laptop)
         try:
             TAKE["dir"].mkdir(parents=True, exist_ok=True)
             (TAKE["dir"] / "row_times.json").write_text(json.dumps(rt))
