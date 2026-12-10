@@ -45,6 +45,7 @@ def test_state_shape_when_empty(vz):
 def test_append_then_interim_replaced_by_id(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         a = await (await c.post("/calls/transcript", json={"speaker": "THEM", "text": "how much", "final": False}, headers=H)).json()
         b = await (await c.post("/calls/transcript", json={"speaker": "ME", "text": "hello", "final": True}, headers=H)).json()
         a2 = await (await c.post("/calls/transcript", json={"speaker": "THEM", "text": "how much does it cost", "final": True, "id": a["id"]}, headers=H)).json()
@@ -58,6 +59,7 @@ def test_append_then_interim_replaced_by_id(vz):
 def test_cards_append_and_caps(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         for i in range(55):
             r = await c.post("/calls/card", json={"asked": f"q{i}", "say": "s", "next": "n"}, headers=H)
             assert r.status == 200

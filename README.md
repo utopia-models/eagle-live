@@ -40,6 +40,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Open <http://127.0.0.1:8786/> in a browser (or the desktop app), then post to it:
 
 ```bash
+# start a call first (POST /calls/start, or Start listening): lines with no call open are refused 409
 curl -s 127.0.0.1:8786/lines   -H 'Content-Type: application/json' -d '{"ch":"them","text":"What is your rate?"}'
 curl -s 127.0.0.1:8786/bullets -H 'Content-Type: application/json' -d '{"bullets":["My rate is 90 an hour.","What is the timeline?"]}'
 curl -s '127.0.0.1:8786/transcript?format=text'

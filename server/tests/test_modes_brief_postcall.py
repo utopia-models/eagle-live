@@ -25,6 +25,7 @@ def test_mode_defaults_to_copilot_and_rejects_unknown(vz):
 def test_listen_only_never_keeps_or_sends_a_card_but_keeps_the_transcript(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         await post(c, "/calls/card", {"say": "before"}, H)
         await post(c, "/calls/mode", {"mode": "listen"})
         ws = await c.ws_connect("/feed")
@@ -50,6 +51,7 @@ def test_listen_only_never_keeps_or_sends_a_card_but_keeps_the_transcript(vz):
 def test_copilot_and_practice_show_cards(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         out = []
         for m in ("copilot", "practice"):
             await post(c, "/calls/mode", {"mode": m})
@@ -76,6 +78,7 @@ def test_mode_and_brief_survive_call_start_and_reset_clears_them(vz):
 def test_used_marks_one_card_or_all(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         i = [(await (await post(c, "/calls/card", {"say": s}, H)).json())["id"] for s in "abc"]
         r1 = await (await post(c, "/calls/used", {"id": i[0]})).json()
         r2 = await (await post(c, "/calls/used", {"id": i[0]})).json()
@@ -89,6 +92,7 @@ def test_used_marks_one_card_or_all(vz):
 def test_call_end_fills_the_postcall_panel(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         await post(c, "/call/start", {"title": "Acme"})
         await post(c, "/lines", {"ch": "them", "text": "Can you send pricing?"})
         await post(c, "/lines", {"ch": "me", "text": "Yes."})

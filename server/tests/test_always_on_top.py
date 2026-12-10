@@ -15,8 +15,8 @@ def test_topmost_defaults_on():
 
 def test_reasserted_on_blur_and_alt_v():
     assert re.search(r"WindowEvent::Focused\(false\) => reassert_top", MAIN)
-    restore = MAIN.split("park::Toggle::Restore")[1][:600]
-    assert "reassert_top" in restore
+    show = MAIN[MAIN.index("fn show_window("):][:900]
+    assert "reassert_top" in show
 
 
 def test_pin_button_does_not_toggle_off():

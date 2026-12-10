@@ -18,17 +18,18 @@ def test_alt_v_is_a_global_shortcut():
 def test_one_alt_v_pops_vizier_up_or_hides_it():
     """the deployment's issue 13798 (the user's card 2026-11-15 2:09 PM): "Alt+V pops Vizier bottom-left, small". One press, not two."""
     assert "park::alt_v(" not in MAIN, "Alt+V is a single press now (it was Alt+V Alt+V)"
-    assert ".minimize()" in MAIN, "nothing ever hides the window"
-    restore = MAIN[MAIN.index("park::Toggle::Restore =>"):]
-    restore = restore[: restore.index("}")]
-    assert ".unminimize()" in restore and "set_focus" in restore, "Alt+V must bring Vizier back and focus it (not re-placed: since #18 it stays where the reader put it)"
+    # Cluely window (12-10): the window never minimizes; Alt+V hide()s and show()s it
+    assert "fn hide_window(" in MAIN and ".hide()" in MAIN, "nothing ever hides the window"
+    show = MAIN[MAIN.index("fn show_window("):]
+    show = show[: show.index("\n}\n")]
+    assert ".show()" in show and "reassert_top" in show, "Alt+V must bring Vizier back on top (no focus grab: the window is click-through, Cluely avoid-stealing-focus)"
 
 
-def test_keeper_leaves_a_parked_window_alone():
+def test_keeper_leaves_a_hidden_window_alone_and_unminimizes_a_shown_one():
     loop = MAIN[MAIN.index("std::thread::spawn(move || loop {"):]
     loop = loop[: loop.index("keep_rendering(&keep);")]   # the keeper no longer re-places the window (#18)
     assert "park::keep(" in loop, "the 2 s keeper restores a minimized window without asking park.rs"
-    assert ".unminimize()" not in loop, "the keeper never un-minimizes: a minimize sticks however it was made (park.rs keep, 2026-11-17)"
+    assert ".unminimize()" in loop, "the keeper un-minimizes: Vizier never stays minimized, however it was minimized (Cluely window, 12-10)"
     assert loop.index("set_content_protected") < loop.index("park::keep("), "content protection must hold while parked"
 
 

@@ -109,6 +109,7 @@ def test_wait_returns_at_once_on_a_change_and_times_out_otherwise(vz):
     import asyncio as aio, time as t
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         st = await (await c.get("/calls/state")).json()
         since = st["updated_at"]
         t0 = t.time(); r = await (await c.get(f"/calls/wait?since={since}&timeout=0.3")).json(); idle = t.time() - t0
@@ -127,6 +128,7 @@ def test_wait_returns_at_once_on_a_change_and_times_out_otherwise(vz):
 def test_a_card_carries_its_source(vz):
     v, *_ = vz
     async def f(c):
+        await c.post("/calls/start", json={"title": "t"}, headers=H)   # a call must be open: Calls shows real call lines only
         await c.post("/calls/card", json={"asked": "q", "say": "a", "next": "n", "source": "brief: History, texted twice"}, headers=H)
         return (await (await c.get("/calls/state")).json())["cards"][0]
     assert run(v, f)["source"] == "brief: History, texted twice"

@@ -47,6 +47,7 @@ def test_bullets_render_a_card_on_calls(v):
 
 def test_lines_land_on_calls_and_an_interim_is_replaced(v):
     async def f(c):
+        await c.post("/calls/start", json={"title": "Demo call"}, headers=H)
         await c.post("/lines", json={"ch": "them", "text": "Can you", "final": False})
         await c.post("/lines", json={"ch": "them", "text": "Can you start Monday?"})
         await c.post("/lines", json={"ch": "me", "text": "Yes."})
@@ -98,3 +99,34 @@ def test_dead_call_view_is_gone():
 def test_capture_exclusion_untouched():
     main = (ROOT / "app" / "src" / "main.rs").read_text()
     assert "WDA_EXCLUDEFROMCAPTURE" in main or "content_protected" in main or "contentProtected" in main
+
+
+def test_no_call_open_no_line_card_or_bullet_lands(v):
+    """12-10: a fleet worker's post_line put 'Fleet worker asks Tyler...' on the Calls tab with no call open. Every writer is refused 409 until a call is open."""
+    async def f(c):
+        out = []
+        out.append((await c.post("/lines", json={"ch": "me", "text": "Fleet worker asks Tyler: what questions do you have?"})).status)
+        out.append((await c.post("/lines", json={"lines": [{"ch": "them", "text": "x"}]})).status)
+        out.append((await c.post("/bullets", json={"bullets": ["a"]})).status)
+        out.append((await c.post("/calls/transcript", json={"speaker": "ME", "text": "hi", "final": True}, headers=H)).status)
+        out.append((await c.post("/calls/card", json={"asked": "q", "say": "a"}, headers=H)).status)
+        st = await (await c.get("/calls/state")).json()
+        return out, st
+    out, st = run(v, f)
+    assert out == [409] * 5 and st["transcript"] == [] and st["cards"] == [] and st["active"] is False
+
+
+def test_the_refusal_logs_who_asked_and_a_call_re_opens_the_door(v):
+    async def f(c):
+        r = await c.post("/lines", json={"ch": "me", "text": "hello"}, headers={"User-Agent": "fleet-worker/1"})
+        assert r.status == 409 and (await r.json())["refused"] is True
+        await c.post("/calls/start", json={"title": "Real call"}, headers=H)
+        ok = await c.post("/lines", json={"ch": "them", "text": "What is your rate?"})
+        await c.post("/call/end", json={})
+        after = await c.post("/lines", json={"ch": "me", "text": "late"})
+        return ok.status, after.status
+    ok, after = run(v, f)
+    assert (ok, after) == (200, 409)
+    ev = [__import__("json").loads(l) for l in v.LOG.read_text().splitlines()]
+    (ref,) = [e for e in ev if e.get("ev") == "refused_no_call" and e["what"] == "line" and e["ua"] == "fleet-worker/1"][:1]
+    assert ref["route"] == "/lines" and ref["peer"]
