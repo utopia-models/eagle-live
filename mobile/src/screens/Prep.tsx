@@ -155,7 +155,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
       </Pressable>
     </ScrollView>
   );
-  const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
+  const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), srcs = webSources(p);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
@@ -168,7 +168,6 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}
         {!!iv.rules && <Sec title="Rules"><Text className="text-[13px]">{iv.rules}</Text></Sec>}
         {!!tests.length && <Sec title="What they test">{tests.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
-        {!!dont.length && <Sec title="Don't say or do">{dont.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
       </View>
       {!!cov.rows.length && (
         <Sec title="Question themes and your stories" className="flex-none">

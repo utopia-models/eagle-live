@@ -26,7 +26,7 @@ def convert(bank: dict, user: str) -> dict:
         if b.get("status") in SKIP or not b.get("text"):
             continue
         where = org.get(b.get("role"), "")
-        notes.append({"id": str(b["id"]), "text": (f"At {where}: " if where else "") + b["text"], "kind": "achievement"})
+        notes.append({"id": str(b["id"]), "text": (f"At {where}: " if where else "") + b["text"], "kind": "achievement", "org": where})
     for s in bank.get("skills") or []:
         if s.get("details"):
             notes.append({"id": str(s["id"]), "text": f"{s.get('label', 'Skills')}: {s['details']}", "kind": "skill"})
