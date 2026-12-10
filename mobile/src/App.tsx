@@ -21,6 +21,8 @@ function Shell() {
   const [tab, setTab] = useState<Id>("calls");
   const insets = useSafeAreaInsets();
   usePairing();
+  // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
+  useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);
   const Screen = TABS.find(t => t[0] === tab)![2];
