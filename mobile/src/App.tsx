@@ -1,6 +1,6 @@
 // One Vizier: three tabs (Calls, Prep, Prompter) and Settings, one codebase for the phone (com.utopia.vizier) and the web build the laptop's Tauri window loads.
 import { useEffect, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Image, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "./components/ui/text";
 import { cn } from "./lib/utils";
@@ -39,7 +39,7 @@ function Shell() {
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: (Platform.OS === "web" ? 0 : insets.top) + 6, paddingBottom: insets.bottom + 6, paddingHorizontal: 6, gap: 6 }}>
       <View {...ds({ hit: "1", tauriDragRegion: "" })} className="h-[50px] flex-row items-center gap-1 rounded-full pl-3 pr-2" style={glass}>
-        <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-white"><Text className="text-[14px] font-extrabold text-black">V</Text></View>
+        <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] overflow-hidden rounded-[7px]"><Image source={require("../assets/icon.png")} accessibilityLabel="Vizier" style={{ width: 26, height: 26 }} /></View>
         <View accessibilityRole="tablist" className="flex-1 flex-row items-center">
           {TABS.map(([id, label]) => (
             <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} className={cn("rounded-full px-3 py-1.5", tab === id && "bg-white/15")}>
