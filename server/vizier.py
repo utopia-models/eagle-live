@@ -286,10 +286,24 @@ async def call_end(req):
                               "postcall": CALLS["postcall"]})
 
 
+def call_open() -> bool:
+    """True only while a call is open: Start listening / POST /calls/start set it, an ended call clears it. The Calls tab shows real call lines only."""
+    return bool(CALLS.get("active"))
+
+
+def refuse_no_call(req, what: str) -> "web.Response":
+    """A transcript line or card with no call open (12-10: a fleet worker's post_line put 'Fleet worker asks Tyler...' on the Calls tab): refused 409, and the
+    caller is logged (route, peer address, user agent) so the writer can be found. The rehearsal tool opens a call first (POST /calls/start), so it is unaffected."""
+    log_event({"t": time.time(), "ev": "refused_no_call", "what": what, "route": req.path, "peer": req.remote, "ua": req.headers.get("User-Agent", "")[:80]})
+    return web.json_response({"ok": False, "refused": True, "error": "no call is open: Calls shows real call lines only (Start listening first)"}, status=409)
+
+
 async def lines(req):
     """POST /lines: one {"ch", "text", "final"?} or {"lines": [...]}. A final line is kept in the transcript and
     drawn; a non-final one ("final": false) is the live interim under it. A line with no call open starts one."""
     b = await body(req)
+    if not call_open():
+        return refuse_no_call(req, "line")
     items = b["lines"] if isinstance(b.get("lines"), list) else [b]
     out = []
     for it in items:
@@ -339,6 +353,8 @@ async def bullets(req):
         items = [s for s in (x.strip().removeprefix("- ").strip() for x in items.splitlines()) if s]
     if not isinstance(items, list) or not items or not all(isinstance(x, str) and x.strip() for x in items):
         return bad('"bullets" must be a non-empty list of strings')
+    if not call_open():
+        return refuse_no_call(req, "bullets")
     c = await ensure_call(req.app)
     if calls_no_cards():   # listen-only: nothing to show, nothing sent to any feed listener
         return web.json_response({"suppressed": True, "mode": "listen", "call_id": c.id})
@@ -2529,6 +2545,8 @@ async def calls_transcript(req):
     if why:
         return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
+    if not call_open():
+        return refuse_no_call(req, "transcript")
     if policy_off(CALLS.get("title")) and CALLS.get("active"):
         return capture_refused("transcript", CALLS.get("title"))
     text = _calls_text(b.get("text"))
@@ -2557,6 +2575,8 @@ async def calls_card(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    if not call_open():
+        return refuse_no_call(req, "card")
     card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"), b.get("source"))
     return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 

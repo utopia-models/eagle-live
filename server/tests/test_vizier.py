@@ -19,7 +19,9 @@ def vz(tmp_path, monkeypatch):
             monkeypatch.delenv(k)
     monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
     import vizier
-    return importlib.reload(vizier)
+    v = importlib.reload(vizier)
+    v.CALLS["active"] = True   # these tests are the display API of an OPEN call; with no call open /lines, /bullets and the card routes refuse (test_bullets_land_on_calls)
+    return v
 
 
 def run(app, fn):

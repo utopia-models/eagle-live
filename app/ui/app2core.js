@@ -1108,7 +1108,6 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
   const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Vizier stays above other windows)" : "off"); };
-  document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
   document.getElementById("wpin").onclick = () => inv("win_ctl", { action: "pin" }).then(pin).catch(() => {});
