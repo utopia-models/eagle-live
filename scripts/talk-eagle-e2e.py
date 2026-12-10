@@ -29,15 +29,22 @@ def serve_proxy():
 threading.Thread(target=serve_proxy, daemon=True).start()
 
 tmp = Path(tempfile.mkdtemp(prefix="vizier-talk-")); (tmp / "secret").write_text("s3cret\n")
-cal = tmp / "ev.json"; cal.write_text("[]")
-port = free_port()
-env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_WRITE_SECRET_FILE": str(tmp / "secret"), "VIZIER_EAGLE_MODE_URL": f"http://127.0.0.1:{px_port}/mode",
-       "VIZIER_CAL_EVENTS_FILE": str(cal), "VIZIER_PRACTICE_PRELOAD": "0"}
-srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-S = f"http://127.0.0.1:{port}"
-for _ in range(60):
-    try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
-    except OSError: time.sleep(0.2)
+cal = tmp / "ev.json"
+
+
+def start_server(events):
+    """A fresh server per scenario: the calendar read is cached for 60 s by design, so a changed calendar needs a new one."""
+    cal.write_text(json.dumps(events)); port = free_port()
+    env = {**os.environ, "VIZIER_DATA": str(tmp / f"data{port}"), "VIZIER_WRITE_SECRET_FILE": str(tmp / "secret"), "VIZIER_EAGLE_MODE_URL": f"http://127.0.0.1:{px_port}/mode",
+           "VIZIER_CAL_EVENTS_FILE": str(cal), "VIZIER_PRACTICE_PRELOAD": "0"}
+    proc = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
+        except OSError: time.sleep(0.2)
+    return proc, f"http://127.0.0.1:{port}"
+
+
+srv, S = start_server([])
 def post(path, body, hdr=None):
     r = urllib.request.Request(S + path, data=json.dumps(body).encode(), headers={"content-type": "application/json", **(hdr or {})})
     return json.loads(urllib.request.urlopen(r).read())
@@ -67,9 +74,11 @@ try:
         pg.get_by_role("button", name="Talk to Eagle").click(); pg.get_by_label("Voice LIVE").wait_for(timeout=8000)
         pg.get_by_role("button", name="Stop talking").click(); pg.get_by_label("Voice OFF").wait_for(timeout=8000)
         check(MODE["mode"] == "idle", "Stop puts the room back to idle")
+        srv.terminate(); MODE["mode"] = "idle"
         now = dt.datetime.now(dt.timezone.utc)
-        cal.write_text(json.dumps([{"summary": "AI interview: micro1", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(), "all_day": False, "status": "confirmed"}]))
-        time.sleep(0.2)
+        srv, S = start_server([{"summary": "AI interview: micro1", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(), "all_day": False, "status": "confirmed"}])
+        pg.goto(S + "/app/"); pg.wait_for_selector("text=Calls", timeout=20000)
+        pg.get_by_role("tab", name="Prep").click(); pg.get_by_text("Alignerr").first.click()
         pg.get_by_role("button", name="Talk to Eagle").click(); pg.get_by_label("Voice REFUSED").wait_for(timeout=10000)
         check(MODE["mode"] == "idle" and pg.get_by_text("AI interview: micro1").count() >= 1, "during an 'AI interview' slot the switch is REFUSED with the reason and the room stays idle")
         b.close()
