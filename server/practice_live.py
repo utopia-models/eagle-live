@@ -78,7 +78,7 @@ async def _read_events() -> list[dict]:
     now = dt.datetime.now(dt.timezone.utc)
     cmd = [a.replace("{start}", (now - dt.timedelta(hours=12)).isoformat()).replace("{end}", (now + dt.timedelta(hours=12)).isoformat())
            for a in cmd]
-    p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    p = await asyncio.create_subprocess_exec(*_full_speed(*cmd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     out, _ = await asyncio.wait_for(p.communicate(), 60)
     if p.returncode != 0:
         raise RuntimeError(f"calendar command exit {p.returncode}")
@@ -103,19 +103,35 @@ def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
     return None
 
 
+_BG: set = set()
+
+
+async def _refresh_cal() -> None:
+    _CAL["busy"] = True
+    now = time.time()
+    try:
+        _CAL.update(events=await _read_events(), err="", ok_t=now)
+    except Exception as e:   # noqa: BLE001
+        _CAL["err"] = f"{type(e).__name__}: {e}"[:200]
+        if now - _CAL.get("ok_t", 0) > 900:   # no good read in 15 min: unknown calendar = no capture
+            _CAL["events"] = None
+    finally:
+        _CAL["t"] = time.time()
+        _CAL["busy"] = False
+
+
 async def capture_block(what: str = "capture") -> str | None:
     """None = allowed. Else the reason; a log line is written. Calendar unreadable = refused (never capture on a guess)."""
     if not (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()):
         return None
     now = time.time()
-    if _CAL["events"] is None or now - _CAL["t"] > 60:   # the events list covers +-12 h, so a recent read still answers "is one on now"
-        try:
-            _CAL.update(events=await _read_events(), err="", ok_t=now)
-        except Exception as e:   # noqa: BLE001
-            _CAL["err"] = f"{type(e).__name__}: {e}"[:200]
-            if now - _CAL.get("ok_t", 0) > 900:   # no good read in 15 min: unknown calendar = no capture
-                _CAL["events"] = None
-        _CAL["t"] = now
+    if _CAL["events"] is None and not _CAL.get("ok_t"):   # nothing read yet (the startup preload normally has): wait for the first read
+        await _refresh_cal()
+    elif now - _CAL["t"] > 60:   # stale-while-revalidate: the answer path never waits on a slow calendar call
+        if not _CAL.get("busy"):
+            t = asyncio.get_event_loop().create_task(_refresh_cal())
+            _BG.add(t)
+            t.add_done_callback(_BG.discard)
     if _CAL["events"] is None:
         msg = f"{what} refused: calendar unreadable ({_CAL['err']})"
         LOG(msg)
@@ -467,6 +483,7 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         async def preload(_app):
             async def go():
                 try:
+                    await _refresh_cal()   # prime the calendar read so no answer waits on it
                     await warm_tts()
                     async with STT.lock:
                         if STT.p is None:

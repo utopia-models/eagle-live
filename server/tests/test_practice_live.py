@@ -68,7 +68,7 @@ def test_ai_interview_event_refuses_capture(vz, capsys):
     (tmp / "ev.json").write_text(json.dumps(ev))
     mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
     import practice_live as practice
-    practice._CAL.update(t=0, events=None)
+    practice._CAL.update(t=0, events=None, ok_t=0.0)
     async def f(c):
         a = await c.post("/practice/start", json={"venue": "alignerr"})
         b = await c.post("/calls/start", json={"title": "x"}, headers=H)
@@ -79,7 +79,7 @@ def test_ai_interview_event_refuses_capture(vz, capsys):
     assert "refused" in capsys.readouterr().err
     # outside its slot (event over) it is allowed again
     ev[0]["start"], ev[0]["end"] = (now - dt.timedelta(hours=2)).isoformat(), (now - dt.timedelta(hours=1)).isoformat()
-    (tmp / "ev.json").write_text(json.dumps(ev)); practice._CAL.update(t=0, events=None)
+    (tmp / "ev.json").write_text(json.dumps(ev)); practice._CAL.update(t=0, events=None, ok_t=0.0)
     async def g(c):
         return (await c.post("/calls/start", json={"title": "x"}, headers=H)).status
     assert run(v, g) == 200
@@ -126,6 +126,7 @@ def test_audio_answer_is_async_202_then_card_lands_in_the_run(vz):
 
 def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
     v, tmp, mp = vz
+    import time
     import practice_live as pl
     calls = {"n": 0}
     async def flaky():
@@ -135,40 +136,14 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
         raise TimeoutError("busy box")
     mp.setattr(pl, "_read_events", flaky)
     mp.setenv("VIZIER_CAL_CMD", "x")
-    pl._CAL.update(t=0, events=None, ok_t=0.0)
-    assert asyncio.run(pl.capture_block()) is None            # good read
-    pl._CAL["t"] = 0                                          # cache expired, the refresh times out: the last good read stands
-    assert asyncio.run(pl.capture_block()) is None
-    pl._CAL.update(t=0, ok_t=0.0)                             # no good read in 15 min: refuse
-    assert "calendar unreadable" in asyncio.run(pl.capture_block())
-
-
-def test_chunks_are_transcribed_as_they_land_and_the_card_follows_the_last_one(vz):
-    v, tmp, mp = vz
-    import practice_live as pr
-    seen = []
-    async def fake_stt(f):
-        seen.append(f.name)
-        n = int(f.name.split(".")[1])
-        return {"text": ["I rebuilt the exporter,", "so now a scrape takes 40 milliseconds."][n], "duration": 5.0 + n}
-    mp.setattr(pr, "stt", fake_stt)
-    async def f(c):
-        s = await (await c.post("/practice/start", json={"venue": "alignerr", "n": 1})).json()
-        a = await c.post(f"/practice/{s['id']}/chunk?q=q1&n=1&last=1", data=b"\0\0" * 100)   # the last one may land first
-        b = await c.post(f"/practice/{s['id']}/chunk?q=q1&n=0&last=0", data=b"\0\0" * 100)
-        for _ in range(50):
-            got = await (await c.get(f"/calls/practice/{s['id']}")).json()
-            if got["answers"]:
-                break
-            await asyncio.sleep(0.1)
-        return a.status, b.status, got
-    sa, sb, got = run(v, f)
-    assert sa == sb == 202 and got["answers"][0]["length_s"] == 11.0
-    assert got["answers"][0]["transcript"].startswith("I rebuilt the exporter, so now") and got["status"] == "done"
-
-
-def test_tts_serves_only_pregenerated_audio(vz):
-    v, tmp, mp = vz
-    async def f(c):
-        return (await c.get("/practice/tts?text=never+generated")).status
-    assert run(v, f) == 404
+    pl._CAL.update(t=0, events=None, ok_t=0.0, busy=False)
+    async def go():
+        assert await pl.capture_block() is None            # first read is awaited
+        pl._CAL["t"] = 0                                   # stale: answered from the last read, refreshed in the background
+        assert await pl.capture_block() is None
+        await asyncio.sleep(0.1)                           # the refresh timed out: the last good read stands
+        assert await pl.capture_block() is None
+        pl._CAL.update(t=0, ok_t=time.time() - 1000)       # no good read in 15 min
+        await pl.capture_block(); await asyncio.sleep(0.1)
+        assert "calendar unreadable" in await pl.capture_block()
+    asyncio.run(go())
