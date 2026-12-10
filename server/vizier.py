@@ -271,9 +271,10 @@ def postcall_build(c, b: dict) -> dict:
 async def call_end(req):
     b = await body(req)
     c = await end_call(req.app)
+    CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
-        _calls_save()
+    _calls_save()
     return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"]})
 
@@ -2212,12 +2213,19 @@ def _calls_load() -> dict:
 CALLS = _calls_load()
 
 
+CALLS_WAITERS: list = []   # futures of GET /calls/wait handlers, woken by every save (a push instead of a poll)
+
+
 def _calls_save() -> None:
     CALLS["updated_at"] = time.time()
     try:
         atomic_write(calls_path(), json.dumps(CALLS))
     except OSError:
         pass
+    for f in CALLS_WAITERS:
+        if not f.done():
+            f.get_loop().call_soon_threadsafe(lambda f=f: f.done() or f.set_result(True))
+    CALLS_WAITERS.clear()
 
 
 def _calls_id() -> int:
@@ -2311,6 +2319,26 @@ async def calls_clear(req):
     _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": bool(CALLS["active"])})
+
+
+async def calls_wait(req):
+    """GET /calls/wait?since=<updated_at>&timeout=<s, max 25>: /calls/state, but held open until the call state changes after
+    `since` (or the timeout), so the card producer reacts to a transcript line at once instead of on its next 1 s poll."""
+    try:
+        since, timeout = float(req.query.get("since", "0")), min(25.0, max(0.0, float(req.query.get("timeout", "20"))))
+    except ValueError:
+        return bad("since and timeout must be numbers")
+    if CALLS["updated_at"] <= since and timeout:
+        fut = asyncio.get_running_loop().create_future()
+        CALLS_WAITERS.append(fut)
+        try:
+            await asyncio.wait_for(fut, timeout)
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            if fut in CALLS_WAITERS:
+                CALLS_WAITERS.remove(fut)
+    return await calls_state(req)
 
 
 async def calls_state(req):
@@ -2495,6 +2523,7 @@ def make_app() -> web.Application:
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
     r.add_get("/calls/state", calls_state)
+    r.add_get("/calls/wait", calls_wait)
     r.add_post("/calls/transcript", calls_transcript)
     r.add_post("/calls/card", calls_card)
     r.add_post("/calls/start", calls_start)
