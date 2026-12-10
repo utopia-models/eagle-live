@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# vizier-apk: build the Vizier Android APK from a vizier git ref and install it on a named device. Runs on nova; any agent with sudo there (eagle, chief) can run it:
+#   sudo -n -u svc-ops /usr/local/sbin/vizier-apk [REF] [DEVICE]     REF default main; DEVICE default 571 (a name or alias in the fleet device registry), or --no-install
+# Keys come from the vault (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64/_PASSWORD, EAGLE_ACCESS_CLIENT_ID/_SECRET) into a 0700 temp dir that is deleted on exit.
+# Install is `adb install -r` only: it never launches the app or touches the foreground (a person or Persona may be in front). versionCode = minutes since epoch, so each build upgrades.
+# Last line printed is JSON: {ref, sha, buildId (mobile/src tree hash = Settings build id), versionName, versionCode, device, installed}.
+set -euo pipefail
+[ "$(id -un)" = svc-ops ] || exec sudo -n -u svc-ops "$0" "$@"
+REF=main; DEV=571; [ "${1:-}" ] && [ "$1" != --no-install ] && { REF=$1; shift; }
+[ "${1:-}" = --no-install ] && DEV="" || { [ "${1:-}" ] && DEV=$1; }
+exec 9>"$HOME/.vizier-apk.lock"; flock -n 9 || { echo "vizier-apk: a build is already running" >&2; exit 1; }
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+W="$(mktemp -d)"; chmod 700 "$W"; trap 'rm -rf "$W"' EXIT
+git clone -q https://github.com/utopia-models/vizier "$W/src"; git -C "$W/src" checkout -q "$REF"
+SHA="$(git -C "$W/src" rev-parse --short=7 HEAD)"; BID="$(git -C "$W/src" rev-parse --short=12 HEAD:mobile/src)"
+V="bash $HOME/.claude/scripts/infisical-get.sh fleet-infra"
+$V VIZIER_MOBILE_UPLOAD_KEYSTORE_B64 | base64 -d > "$W/k.p12"; $V VIZIER_MOBILE_UPLOAD_KEYSTORE_PASSWORD > "$W/pw"
+EAGLE_ACCESS_ID="$($V EAGLE_ACCESS_CLIENT_ID prod)"; EAGLE_ACCESS_SECRET="$($V EAGLE_ACCESS_CLIENT_SECRET prod)"; export EAGLE_ACCESS_ID EAGLE_ACCESS_SECRET
+VIZIER_KEYSTORE="$W/k.p12" VIZIER_KEYSTORE_PASSWORD_FILE="$W/pw" VIZIER_VERSION_CODE="$(( $(date +%s) / 60 ))" \
+  bash "$W/src/mobile/scripts/build-apk.sh" "$W/src/mobile" "$W/out" >&2
+APK="$(ls "$W"/out/vizier-*.apk)"; VC="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versionCode"])' "$W/out/vizier-build.json")"
+INST=false; SER=""
+if [ -n "$DEV" ]; then
+  SER="$(python3 /srv/utopia-fleet/lib/_infra/scripts/devices.py serial "$DEV")"; adb connect "$SER" >/dev/null
+  adb -s "$SER" install -r "$APK" >&2 && INST=true
+  adb -s "$SER" shell dumpsys package com.utopia.vizier | grep -E "versionName|versionCode" >&2 || true
+  echo "foreground (untouched): $(adb -s "$SER" shell dumpsys activity activities | grep -o 'topResumedActivity=.*' | head -1)" >&2
+fi
+printf '{"ref":"%s","sha":"%s","buildId":"%s","versionName":"1.0.0","versionCode":%s,"device":"%s","installed":%s}\n' "$REF" "$SHA" "$BID" "$VC" "$SER" "$INST"

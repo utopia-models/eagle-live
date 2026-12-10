@@ -247,3 +247,7 @@ a signed release. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY
 [Apache License 2.0](LICENSE), with attribution in [NOTICE](NOTICE) · © 2026 Utopia Models, Inc.
 
 Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no trademark rights (Apache-2.0 §6).
+
+## Android APK
+
+On nova: `sudo -n /usr/local/sbin/vizier-apk [REF] [DEVICE]` (eagle, chief) builds the APK from a vizier ref (default main), signs it with the vaulted key, and `adb install -r`s it on the device (default 571) without launching it. Source: `mobile/scripts/vizier-apk`; the last output line is JSON with the build id and versionCode.
