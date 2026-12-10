@@ -15,6 +15,8 @@
 #     apk_secrets DIR  -> write DIR/k.p12 and DIR/pw (the signing key), may export EAGLE_ACCESS_ID/_SECRET for the build;
 #     apk_device NAME  -> print the adb serial for a device name),
 #   VIZIER_APK_BUILDER (default the clone's mobile/scripts/build-apk.sh).
+#   VIZIER_API_URL, VIZIER_FALLBACK_URL, VIZIER_CLEARTEXT_HOSTS: a team's default server baked into its APK (default none:
+#     the user sets the server on the pairing screen).
 # A team keeps its pack and config private (examples/connector-pack/apk_vault.sh is a template).
 # Install is `adb install -r` only: it never launches the app or touches the foreground. versionCode = minutes since epoch.
 # Last line printed is JSON: {ref, sha, buildId (mobile/src tree hash = Settings build id), versionName, versionCode, apk, device, installed}.

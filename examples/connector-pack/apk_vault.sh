@@ -2,7 +2,9 @@
 #
 # A pack may define two bash functions; vizier-apk uses its own default for any it leaves out:
 #   apk_secrets DIR   write the upload key to DIR/k.p12 and its password to DIR/pw (DIR is 0700 and deleted after the build);
-#                     may export EAGLE_ACCESS_ID / EAGLE_ACCESS_SECRET for a server behind Cloudflare Access.
+#                     may export VIZIER_ACCESS_ID / VIZIER_ACCESS_SECRET (or the older EAGLE_ACCESS_*) for a server behind
+#                     Cloudflare Access; they are sent only to VIZIER_FALLBACK_URL. The team's server itself (VIZIER_API_URL,
+#                     VIZIER_FALLBACK_URL, VIZIER_CLEARTEXT_HOSTS) goes in its private apk.env.
 #   apk_device NAME   print the adb serial for a device name (a team's device registry).
 #
 # This one reads secrets with a vault command you name, the way a team plugs in its own secret store, and resolves device names

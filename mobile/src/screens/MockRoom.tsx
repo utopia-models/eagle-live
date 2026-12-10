@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, View } from "react-native";
 import { Button } from "../components/ui/button";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
-import { call, TAILNET } from "../api";
+import { call, serverBase } from "../api";
 import { bandPct, CAP_S, clock, endOfAnswer, LENGTHS, MODES, nextAsk, VOICE_RMS, type Turn } from "../mock";
 
 type Phase = "setup" | "asking" | "listening" | "thinking" | "done";
@@ -14,7 +14,7 @@ const J = (body: unknown): RequestInit => ({ method: "POST", headers: { "content
 
 async function speak(text: string) {
   try {
-    const r = await fetch(`${TAILNET}/api/vizier/practice/tts?text=${encodeURIComponent(text)}`);
+    const r = await fetch(`${await serverBase()}/api/vizier/practice/tts?text=${encodeURIComponent(text)}`);
     if (!r.ok) throw 0;
     const a = new Audio(URL.createObjectURL(await r.blob()));
     await new Promise((ok, no) => { a.onended = ok; a.onerror = no; a.play().catch(no); });
@@ -62,7 +62,7 @@ export default function MockRoom({ venue, title, themes, onClose }: { venue: str
     if (!alive.current || !run.current) return;
     setPhase("thinking");
     try {
-      const r = await fetch(`${TAILNET}/api/vizier/practice/${run.current.id}/answer?q=${run.current.qid}`, { method: "POST", headers: { "content-type": "audio/pcm", "x-duration": String(seconds) }, body: pcm.buffer as ArrayBuffer });
+      const r = await fetch(`${await serverBase()}/api/vizier/practice/${run.current.id}/answer?q=${run.current.qid}`, { method: "POST", headers: { "content-type": "audio/pcm", "x-duration": String(seconds) }, body: pcm.buffer as ArrayBuffer });
       const j: Turn & { error?: string } = await r.json().catch(() => ({} as any));
       if (!r.ok) { setErr(j.error ?? "HTTP " + r.status); setPhase("listening"); return; }
       step(j);
