@@ -130,6 +130,38 @@ def next_interview(events: list[dict], now: dt.datetime, venues: dict[str, str])
             "minutes_until": max(0, int((s - now).total_seconds() // 60)), "live": s <= now}
 
 
+def _requests_file() -> Path:
+    return DATA / "prep-requests.jsonl"
+
+
+def _requested(summary: str, start: str) -> bool:
+    try:
+        return any(json.loads(l).get("key") == f"{summary}|{start}" for l in _requests_file().read_text().splitlines() if l.strip())
+    except (OSError, ValueError):
+        return False
+
+
+async def prep_request(req):
+    """POST /prep/request {summary,start}: the phone's "no pack for this event" card files the request (one line per event in DATA/prep-requests.jsonl,
+    printed to the Vizier log) so Eagle builds the pack. Idempotent per event."""
+    try:
+        b = await req.json()
+    except Exception:   # noqa: BLE001
+        b = {}
+    summary, start = str(b.get("summary") or "").strip()[:200], str(b.get("start") or "").strip()[:40]
+    if not summary or not _parse(start):
+        return _j({"ok": False, "error": "summary and a start time are required"}, 400)
+    if _requested(summary, start):
+        return _j({"ok": True, "filed": False, "requested": True})
+    row = {"key": f"{summary}|{start}", "summary": summary, "start": start, "end": str(b.get("end") or "")[:40],
+           "filed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "for": "eagle"}
+    f = _requests_file(); f.parent.mkdir(parents=True, exist_ok=True)
+    with f.open("a") as fh:
+        fh.write(json.dumps(row) + "\n")
+    print(f"vizier: prep pack requested for {summary!r} at {start} (queue: {f})", flush=True)
+    return _j({"ok": True, "filed": True, "requested": True})
+
+
 async def prep_next(_req):
     """GET /prep/next: {next: {summary,start,end,venue,minutes_until,live}|null, calendar: ok|unreadable, error?}. Never a guess: an unreadable
     calendar says so, and no event on it is next=null (the app shows an honest empty state)."""
@@ -148,7 +180,10 @@ async def prep_next(_req):
         return _j({"ok": True, "next": None, "calendar": "unreadable", "error": f"{type(e).__name__}: {e}"[:200]})
     if ev is None:
         return _j({"ok": True, "next": None, "calendar": "unreadable", "error": "no calendar source on this Vizier"})
-    return _j({"ok": True, "next": next_interview(ev, dt.datetime.now(dt.timezone.utc), venues), "calendar": "ok"})
+    n = next_interview(ev, dt.datetime.now(dt.timezone.utc), venues)
+    if n and not n["venue"]:
+        n["requested"] = _requested(n["summary"], n["start"])
+    return _j({"ok": True, "next": n, "calendar": "ok"})
 
 
 _BG: set = set()
@@ -701,6 +736,7 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
     async def start(req):
         return await practice_start(req, set_mode)
     for pre in ("", "/api/vizier"):   # the phone reaches Vizier under /api/vizier
+        r.add_post(pre + "/prep/request", prep_request)
         r.add_post(pre + "/practice/start", start)
         r.add_post(pre + "/practice/{id}/answer", practice_answer)
         r.add_post(pre + "/practice/{id}/chunk", practice_chunk)

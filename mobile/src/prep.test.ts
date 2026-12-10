@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardFor, dueSummary, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
+import { cardFor, dueSummary, countdown, nextTap, NO_PACK_LINE, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
 
 const pack: PackFull = {
   venue: "x", title: "X", stories: [{ id: "s1", title: "A" }, { id: "s2", title: "B" }, { id: "s3", title: "C" }],
@@ -47,4 +47,13 @@ test("home: due counts new, missed and due hits; parked hits are not due; weak =
   assert.deepEqual(dueSummary(12, st, 1000), { due: 11, weak: 1 });
   assert.deepEqual(dueSummary(12, st, 4 * D), { due: 12, weak: 1 });
   assert.deepEqual(dueSummary(12, {}, 0), { due: 12, weak: 0 });
+});
+
+test("a next-interview card with a pack opens it; one without a pack still answers with the no-pack line and files the request once", () => {
+  const n = { summary: "Interview: Innovative Solutions phone call", start: "2026-12-10T18:00:00Z", end: "2026-12-10T19:00:00Z", venue: "innovative-solutions" as string | null, minutes_until: 5, live: false };
+  assert.deepEqual(nextTap(n), { action: "open", venue: "innovative-solutions" });
+  const none = { ...n, venue: null };
+  assert.deepEqual(nextTap(none), { action: "details", line: "No prep pack yet; Eagle builds one", file: true });
+  assert.equal(NO_PACK_LINE, "No prep pack yet; Eagle builds one");
+  assert.equal((nextTap({ ...none, requested: true }) as { file: boolean }).file, false);
 });

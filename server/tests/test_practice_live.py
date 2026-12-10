@@ -216,6 +216,29 @@ def test_next_interview_counts_any_interview_or_phone_screen_and_maps_pack_by_co
     assert pl.next_interview(live, now, venues)["live"] and pl.match_interview(live, now) is None
 
 
+def test_packless_next_interview_is_requested_once_and_reported(vz):
+    v, tmp, mp = vz
+    import practice_live as pl
+    pl._CAL.update(t=0, events=None, ok_t=0.0)
+    now = dt.datetime.now(dt.timezone.utc)
+    st, en = (now + dt.timedelta(hours=2)).isoformat(), (now + dt.timedelta(hours=3)).isoformat()
+    (tmp / "ev.json").write_text(json.dumps([{"summary": "Interview: Zorblax Corp", "start": st, "end": en}]))
+    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    async def f(c):
+        a = await (await c.get("/prep/next")).json()
+        r1 = await (await c.post("/api/vizier/prep/request", json={"summary": "Interview: Zorblax Corp", "start": st, "end": en})).json()
+        r2 = await (await c.post("/prep/request", json={"summary": "Interview: Zorblax Corp", "start": st})).json()
+        bad = await c.post("/prep/request", json={})
+        b = await (await c.get("/prep/next")).json()
+        return a, r1, r2, bad.status, b
+    a, r1, r2, bad, b = run(v, f)
+    assert a["next"]["venue"] is None and a["next"]["requested"] is False
+    assert r1["filed"] is True and r2["filed"] is False and r2["requested"] is True and bad == 400
+    assert b["next"]["requested"] is True
+    rows = [json.loads(l) for l in (pl.DATA / "prep-requests.jsonl").read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["summary"] == "Interview: Zorblax Corp" and rows[0]["for"] == "eagle"
+
+
 RUN = run
 
 
