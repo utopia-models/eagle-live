@@ -51,6 +51,7 @@ from aiohttp import web
 
 import obsws
 import player
+import practice
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -2347,10 +2348,28 @@ async def calls_state(req):
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"]})
 
 
+# Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
+# capture refuses to start and refuses lines. Practice runs before it, never during (a separate store: /calls/practice).
+AI_INTERVIEW_RE = re.compile(r"\bAI[\s_-]*interview\b", re.I)
+
+
+def policy_off(title) -> bool:
+    return bool(AI_INTERVIEW_RE.search(str(title or "")))
+
+
+def capture_refused(what: str, title) -> "web.Response":
+    print(f"vizier: AI interview: capture refused ({what}) for event {str(title)[:120]!r}: policy off", flush=True)
+    return web.json_response({"ok": False, "refused": True, "policy": "off",
+                              "error": "AI interview: capture is off during this event"}, status=409)
+
+
+
 async def calls_transcript(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return capture_refused("transcript", CALLS.get("title"))
     text = _calls_text(b.get("text"))
     if not text:
         return bad("text is required", 400)
@@ -2384,6 +2403,8 @@ async def calls_start(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    if policy_off(b.get("title")) or policy_off((CALLS.get("armed") or {}).get("title")) and not b.get("title"):
+        return capture_refused("start", b.get("title") or (CALLS.get("armed") or {}).get("title"))
     keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
@@ -2409,6 +2430,8 @@ async def calls_heartbeat(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    if policy_off(CALLS.get("title")):
+        return capture_refused("heartbeat", CALLS.get("title"))
     now = time.time()
     CAPTURE["hb_t"] = now
     if isinstance(b.get("stt_lag"), (int, float)) and not isinstance(b.get("stt_lag"), bool):
@@ -2497,6 +2520,79 @@ async def calls_postcall_set(req):
     return web.json_response({"ok": True, "postcall": new})
 
 
+# ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
+# POST /calls/practice/start {venue, questions?} -> {id, questions}; POST /calls/practice/<id>/answer {i, text, seconds};
+# POST /calls/practice/<id>/finish -> the score card, written to DATA/practice/<id>.json; GET /calls/practice/<id> reads it.
+# The voice (Polly/Kokoro out, faster-whisper in) runs in the app; the text and the timing come here.
+PRACTICE: dict[str, dict] = {}
+
+
+def practice_dir() -> Path:
+    return DATA / "practice"
+
+
+def practice_questions(venue: str) -> list[str]:
+    try:
+        pack = json.loads((DATA / "prep" / f"{venue}.json").read_text())
+        qs = [q["q"] if isinstance(q, dict) else str(q) for q in (pack.get("questions") if isinstance(pack, dict) else pack)]
+        if qs:
+            return qs
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return list(practice.DEFAULT_PACKS.get(venue, []))
+
+
+async def practice_start(req):
+    b = await body(req)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return bad("an AI interview is in its slot: practice runs before it, never during", 409)
+    venue = re.sub(r"[^a-z0-9_-]", "", str(b.get("venue") or "alignerr").lower())[:40] or "alignerr"
+    qs = [str(q)[:400] for q in (b.get("questions") or []) if str(q).strip()][:20] or practice_questions(venue)
+    if not qs:
+        return bad(f"no questions for venue {venue!r}", 404)
+    sid = f"{int(time.time())}-{venue}"
+    PRACTICE[sid] = {"id": sid, "venue": venue, "questions": qs, "answers": [None] * len(qs), "t": time.time()}
+    return web.json_response({"ok": True, "id": sid, "mode": "practice", "questions": qs})
+
+
+async def practice_answer(req):
+    s = PRACTICE.get(req.match_info["id"])
+    if not s:
+        return bad("unknown practice id", 404)
+    b = await body(req)
+    i = b.get("i")
+    if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(s["questions"]):
+        return bad('"i" must be a question index', 400)
+    try:
+        secs = float(b.get("seconds"))
+    except (TypeError, ValueError):
+        return bad('"seconds" is required', 400)
+    s["answers"][i] = {"q": s["questions"][i], "text": _calls_text(b.get("text"), 8000), "seconds": max(0.0, secs)}
+    return web.json_response({"ok": True, "replay": practice.score_answer(s["answers"][i]["text"], secs)})
+
+
+async def practice_finish(req):
+    s = PRACTICE.get(req.match_info["id"])
+    if not s:
+        return bad("unknown practice id", 404)
+    card = practice.score_card(s)
+    try:
+        practice_dir().mkdir(parents=True, exist_ok=True)
+        atomic_write(practice_dir() / f"{s['id']}.json", json.dumps(card))
+    except OSError as e:
+        return bad(f"could not write the score card: {e}", 500)
+    return web.json_response({"ok": True, **card})
+
+
+async def practice_get(req):
+    sid = re.sub(r"[^a-z0-9_-]", "", req.match_info["id"].lower())
+    try:
+        return web.json_response(json.loads((practice_dir() / f"{sid}.json").read_text()))
+    except (OSError, ValueError):
+        return bad("no score card", 404)
+
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors])
     app[STATE] = State(Feed(), None, restored_script())
@@ -2535,6 +2631,10 @@ def make_app() -> web.Application:
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
+    r.add_post("/calls/practice/start", practice_start)
+    r.add_post("/calls/practice/{id}/answer", practice_answer)
+    r.add_post("/calls/practice/{id}/finish", practice_finish)
+    r.add_get("/calls/practice/{id}", practice_get)
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)
