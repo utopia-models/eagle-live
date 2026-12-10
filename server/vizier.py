@@ -54,6 +54,7 @@ import obsws
 import player
 import practice
 import callrec
+import livecoach
 import practice_live
 
 HERE = Path(__file__).resolve().parent
@@ -2463,10 +2464,24 @@ async def calls_wait(req):
     return await calls_state(req)
 
 
+def calls_analysis_view() -> dict:
+    """The live analysis of the open call's transcript (livecoach.py). Listen-only mode gets none: it bans assistance."""
+    if calls_no_cards():
+        return {"suppressed": True, "mode": "listen"}
+    return livecoach.analyze(CALLS["transcript"], time.time())
+
+
+async def calls_analysis(req):
+    """GET /calls/analysis: real-time metrics, signals and nudges for the call in progress, recomputed on every read."""
+    return web.json_response({"ok": True, "active": bool(CALLS["active"]), "title": CALLS["title"], "mode": calls_mode(),
+                              "analysis": calls_analysis_view()})
+
+
 async def calls_state(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
                               "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
-                              "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"]})
+                              "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
+                              "analysis": calls_analysis_view()})
 
 
 # Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
@@ -2881,6 +2896,8 @@ def make_app() -> web.Application:
     r.add_get("/api/vizier/practice", practice_page)
     r.add_get("/calls/state", calls_state)
     r.add_get("/calls/wait", calls_wait)
+    r.add_get("/calls/analysis", calls_analysis)
+    r.add_get("/api/vizier/calls/analysis", calls_analysis)
     r.add_post("/calls/transcript", calls_transcript)
     r.add_post("/calls/card", calls_card)
     r.add_post("/calls/start", calls_start)

@@ -267,3 +267,11 @@ Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no
 ## Android APK
 
 On nova: `sudo -n /usr/local/sbin/vizier-apk [REF] [DEVICE]` (eagle, chief) builds the APK from a vizier ref (default main), signs it with the vaulted key, and `adb install -r`s it on the device (default 571) without launching it. Source: `mobile/scripts/vizier-apk`; the last output line is JSON with the build id and versionCode.
+
+## Live call analysis
+
+`GET /calls/analysis` (also under `/api/vizier/`, and as the `analysis` block of `/calls/state` and `/calls/wait`) recomputes, on every
+read, metrics for the call in progress from its transcript: talk ratio (whole call and last 2 minutes), pace, the running monologue,
+silence, questions (open, unanswered), filler rate, signals from the other side (buying, objection, pricing, competitor, timeline, next
+step, stakeholder), a rolling tone, an engagement score, and short `alerts` with stable codes. No model call, no stored state
+(`server/livecoach.py`). In listen-only mode it returns `{"suppressed": true}`.
