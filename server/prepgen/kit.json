@@ -1,0 +1,49 @@
+{
+  "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote.",
+  "entries": {
+    "interview-recruiter-screen": {
+      "sources": ["https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions", "https://www.techinterviewhandbook.org/negotiation-rules/", "https://www.freecodecamp.org/news/ten-rules-for-negotiating-a-job-offer-ee17cccbdab6"],
+      "rules": [
+        "Answer the question asked in one or two spoken sentences, then stop or hand the turn back with a question about the role.",
+        "Logistics (location, hours, travel, start date, work authorization) are answered only when asked, never offered, never phrased as a favour.",
+        "No unprompted concession: do not volunteer flexibility, a floor, a deadline or a gap.",
+        "Say a fact once, plainly, as a person would, in a full sentence. A clipped fragment is wrong.",
+        "After a logistics answer, return to value: a short line on the work or a question about the role."
+      ]
+    },
+    "interview-salary-deflect": {
+      "sources": ["https://fearlesssalarynegotiation.com/the-dreaded-salary-question/", "https://interviewing.io/blog/negotiate-salary-recruiter", "https://www.freecodecamp.org/news/ten-rules-for-negotiating-a-job-offer-ee17cccbdab6"],
+      "rules": [
+        "Never name a number first and never give current pay.",
+        "Say there is no specific number yet and ask for the range, offering to say whether it is in the ballpark.",
+        "If the posting already shows a range, confirming it is in the ballpark is not a concession: say it once, warmly, then move to scope.",
+        "Never say a number below the posted range and never ask for the upper end unprompted."
+      ]
+    },
+    "interview-story-answers": {
+      "sources": ["https://hellointerview.substack.com/p/how-behavioral-interviews-really", "https://www.hellointerview.com/blog/how-behavioral-interviews-really-work"],
+      "rules": [
+        "Lead with the most important point, then add detail (inverted pyramid).",
+        "Make the problem clear in the first sentence, before any background.",
+        "Weight the answer toward what the speaker did and the result; say a number as 'about'.",
+        "Stay at the level the interviewer can follow; go low-level only when asked.",
+        "Never blame a past employer.",
+        "Write it as natural speech, not a recited script."
+      ]
+    }
+  },
+  "kinds": {
+    "opener":        {"entry": "interview-recruiter-screen", "words": [4, 60],   "logistics": false},
+    "intro":         {"entry": "interview-story-answers",    "words": [60, 200], "logistics": false},
+    "why_role":      {"entry": "interview-story-answers",    "words": [45, 170], "logistics": false},
+    "technical":     {"entry": "interview-story-answers",    "words": [60, 210], "logistics": false},
+    "story":         {"entry": "interview-story-answers",    "words": [75, 225], "logistics": false},
+    "clients":       {"entry": "interview-story-answers",    "words": [30, 150], "logistics": false},
+    "leave":         {"entry": "interview-recruiter-screen", "words": [20, 100],  "logistics": false},
+    "location":      {"entry": "interview-recruiter-screen", "words": [6, 45],   "logistics": true},
+    "authorization": {"entry": "interview-recruiter-screen", "words": [6, 45],   "logistics": true},
+    "salary":        {"entry": "interview-salary-deflect",   "words": [20, 80],  "logistics": true},
+    "start":         {"entry": "interview-recruiter-screen", "words": [4, 45],   "logistics": true},
+    "travel":        {"entry": "interview-recruiter-screen", "words": [10, 60],  "logistics": true}
+  }
+}

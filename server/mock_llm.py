@@ -19,11 +19,13 @@ class LLMUnavailable(Exception):
     pass
 
 
-async def ask(prompt: str, timeout: float = 90) -> str:
+async def ask(prompt: str, timeout: float = 90, nice: int = 0) -> str:
     c = os.environ.get("VIZIER_LLM_CMD")
     cmd = shlex.split(c) if c and c.strip() else DEFAULT_CMD
     if c is not None and c.strip() in ("", "off"):
         raise LLMUnavailable("no model backend configured (VIZIER_LLM_CMD=off)")
+    if nice:   # background work (pack generation) yields to the voice services on a loaded box
+        cmd = ["nice", "-n", str(nice), *cmd]
     try:
         p = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                                                  cwd=tempfile.gettempdir(), env={**os.environ, "FLEET_NOTIFY": "off"})

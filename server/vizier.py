@@ -56,6 +56,7 @@ import practice
 import callrec
 import livecoach
 import practice_live
+from prepgen import profile as prof, generate as pgen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1150,6 +1151,79 @@ async def prep_pack(req):
     if d is None:
         return bad("no pack for " + venue, 404)
     return web.json_response({"ok": True, "venue": venue, **d})
+
+
+# ---------- PREP GENERATION + PROFILE (UTO-11765). Profile: $VIZIER_DATA/profiles/<user>.json, 0600; writes need the write secret ----------
+PREP_JOBS: dict[str, dict] = {}
+
+
+def _user(req) -> str:
+    return (req.query.get("user") or "default").lower()
+
+
+async def profile_get(req):
+    """GET /profile?user=: the user's profile, or 404. Never listed to anyone but the caller of this loopback server."""
+    try:
+        p = prof.load(DATA, _user(req))
+    except prof.ProfileError as e:
+        return bad(str(e), 400)
+    return web.json_response({"ok": True, "profile": p.to_dict(), "hard_checks": p.hard_checks()}) if p else bad("no profile for " + _user(req), 404)
+
+
+async def profile_put(req):
+    """PUT /profile?user= (write secret): validate and store the whole profile."""
+    if not write_allowed(req):
+        return bad("writes need the X-Vizier-Write secret", 403)
+    try:
+        p = prof.from_dict(await req.json(), _user(req))
+    except ValueError as e:
+        return bad(str(e), 400)
+    prof.save(DATA, p)
+    return web.json_response({"ok": True, "user": p.user, "hard_checks": p.hard_checks()})
+
+
+async def _gen_job(jid: str, p, job):
+    import mock_llm
+    try:
+        pack = await pgen.generate(p, job)
+        if len(pack["questions"]) < 3:
+            raise mock_llm.LLMUnavailable("fewer than 3 answers passed the copy gate; nothing saved")
+        PREP_DIR.mkdir(parents=True, exist_ok=True)
+        atomic_write(PREP_DIR / f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))
+        PREP_JOBS[jid].update(state="done", venue=pack["venue"], questions=len(pack["questions"]), dropped=pack["generated"]["dropped"])
+    except Exception as e:  # noqa: BLE001 - the job reports the real reason, never a placeholder pack
+        PREP_JOBS[jid].update(state="failed", error=f"{type(e).__name__}: {e}")
+
+
+async def prep_generate(req):
+    """POST /prep/generate (write secret) {company, role, venue?, post_text?, research?, when?, format?, user?} -> 202 {job}. Poll GET /prep/generate/<job>."""
+    if not write_allowed(req):
+        return bad("writes need the X-Vizier-Write secret", 403)
+    if (b := await _prep_blocked()):
+        return b
+    try:
+        d = await req.json()
+        user = str(d.get("user") or "default").lower()
+        p = prof.load(DATA, user)
+    except ValueError as e:
+        return bad(str(e), 400)
+    if p is None:
+        return bad(f"no profile for {user}: PUT /profile first (a pack reads only the user's own profile)", 409)
+    company, role = str(d.get("company") or "").strip(), str(d.get("role") or "").strip()
+    venue = str(d.get("venue") or pgen.slug(company)).strip()
+    if not company or not role or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
+        return bad("company, role and a valid venue are required", 400)
+    job = pgen.Job(company=company, role=role, venue=venue, post_text=str(d.get("post_text") or ""), research=str(d.get("research") or ""),
+                   when=str(d.get("when") or ""), format=str(d.get("format") or pgen.Job.format))
+    jid = f"{int(time.time())}-{venue}"
+    PREP_JOBS[jid] = {"state": "running", "venue": venue, "started": time.time()}
+    asyncio.get_running_loop().create_task(_gen_job(jid, p, job))
+    return web.json_response({"ok": True, "job": jid}, status=202)
+
+
+async def prep_generate_status(req):
+    j = PREP_JOBS.get(req.match_info["job"])
+    return web.json_response({"ok": True, **j}) if j else bad("no such job", 404)
 
 
 async def _run_json(cmd: str, timeout: float = 10) -> object:
@@ -2994,6 +3068,10 @@ def make_app() -> web.Application:
     r.add_get("/prep", prep_list)
     r.add_get("/prep/next", practice_live.prep_next)
     r.add_get("/prep/{venue}", prep_pack)
+    r.add_post("/prep/generate", prep_generate)
+    r.add_get("/prep/generate/{job}", prep_generate_status)
+    r.add_get("/profile", profile_get)
+    r.add_put("/profile", profile_put)
     # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
     r.add_post("/calls/listen", calls_listen)
     r.add_get("/calls/listen/check", calls_listen_check)
@@ -3005,6 +3083,10 @@ def make_app() -> web.Application:
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)
+    r.add_post("/api/vizier/prep/generate", prep_generate)
+    r.add_get("/api/vizier/prep/generate/{job}", prep_generate_status)
+    r.add_get("/api/vizier/profile", profile_get)
+    r.add_put("/api/vizier/profile", profile_put)
     r.add_post("/api/vizier/state/front", state_front)
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)

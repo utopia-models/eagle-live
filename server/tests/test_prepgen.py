@@ -1,0 +1,220 @@
+"""UTO-11765: per-user profile, copy gate, pack generator, routes."""
+import asyncio
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from test_queue import vz, run, W  # noqa: F401,E402
+from prepgen import gate as G, generate as gen, profile as P  # noqa: E402
+
+PROF = {"user": "ada", "name": "Ada Lee", "title": "Backend Engineer", "location": "Fairfax, VA (US Eastern time)",
+        "work_authorization": "authorized to work in the US, no sponsorship needed", "never_mention": ["Egypt", "Cairo"],
+        "roles": [{"org": "Acme Corp", "title": "Backend Engineer", "start": "2022", "summary": "Built the billing API."}],
+        "notes": [{"id": "n1", "text": "Moved the billing app to 3 production instances on Azure using about $50K of credits."},
+                  {"id": "n2", "text": "Rebuilt a slow monitoring service from almost a minute to about 40 milliseconds."}]}
+POST = "Cloud Engineer at Beta Inc. AWS, Kubernetes. Range $120-140K."
+
+
+def ctx(extra=POST):
+    return G.Context(P.from_dict(PROF), extra)
+
+
+# ---- profile ----
+def test_profile_validates_and_normalises():
+    p = P.from_dict(PROF)
+    assert p.city() == "Fairfax" and p.hard_checks() == {"location": ["Fairfax"], "authorization": ["authorized"]}
+    assert "Virginia" in p.corpus() and p.notes[0].id == "n1"
+    with pytest.raises(P.ProfileError):
+        P.from_dict({**PROF, "user": "Bad User"})
+    with pytest.raises(P.ProfileError):
+        P.from_dict({**PROF, "notes": [{"id": "x", "text": "a"}, {"id": "x", "text": "b"}]})
+    with pytest.raises(P.ProfileError):
+        P.from_dict({**PROF, "notes": [{"text": "a", "kind": "fact"}]})
+
+
+def test_unset_fields_are_not_hard_checks():
+    p = P.from_dict({"user": "bo", "notes": ["Wrote a parser."]})
+    assert p.hard_checks() == {} and G.check_hard("I'm in Paris.", "location", p) == []
+
+
+def test_profile_file_is_owner_only(tmp_path):
+    path = P.save(tmp_path, P.from_dict(PROF))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert P.load(tmp_path, "ada").notes[1].id == "n2" and P.load(tmp_path, "nobody") is None and P.users(tmp_path) == ["ada"]
+
+
+# ---- gate ----
+def rules(text, kind, extra=POST):
+    return {f.rule for f in G.gate(text, kind, ctx(extra))}
+
+
+def test_good_logistics_answers_pass():
+    assert not G.gate("I'm in Fairfax, Virginia, so I work Eastern hours.", "location", ctx())
+    assert not G.gate("Yes, I'm authorized to work in the US, and I don't need sponsorship.", "authorization", ctx())
+    assert not G.gate("About two weeks after an offer.", "start", ctx())
+
+
+def test_fragment_label_and_bullets_fail():
+    assert "fragment" in rules("Trips are fine.", "travel")
+    assert "fragment" in rules("Result: cut latency to about 40 milliseconds on the monitoring service we ran.", "story")
+    assert "fragment" in rules("- I build things\n- I ship", "intro")
+
+
+def test_unprompted_concession_fails_unless_asked():
+    assert "concession" in rules("I'm in Fairfax and happy to travel whenever you need, and I can start immediately.", "location")
+    assert "concession" not in rules("I can start about two weeks after an offer, and I'm glad to hear more about the role.", "start")
+
+
+def test_salary_deflects_never_names_number_first_or_current_pay():
+    ok = "I don't have a specific number in mind yet. If you can share the range for the role, I'm happy to tell you if it's in the ballpark."
+    assert not G.gate(ok, "salary", ctx())
+    assert "salary" in rules("I'm looking for about $150K, and I currently make $110K at Acme Corp.", "salary")
+    assert "salary" not in rules("The posted range of $120-140K sounds in the ballpark, and I'd like to hear more about the scope of the work.", "salary")
+
+
+def test_made_up_numbers_and_names_fail_grounding():
+    good = ("At Acme Corp I moved the billing app to about 3 production instances on Azure, running on roughly $50K of startup credits. "
+            "I also rebuilt a monitoring service that took almost a minute so it answers in about 40 milliseconds. That is the kind of ownership I would bring to this role.")
+    assert "grounding" not in rules(good, "technical")
+    fake = good.replace("$50K", "$80K")
+    assert any(f.rule == "grounding" and "80000" in f.why for f in G.gate(fake, "technical", ctx()))
+    assert "grounding" in rules(good + " Before that I led a team of 40 engineers at Initech.", "technical")
+
+
+def test_spelled_numbers_ground_against_digits():
+    assert G.numbers("about fifty thousand dollars") >= {50000.0} and G.numbers("$50K") >= {50000.0} and 40.0 in G.numbers("forty milliseconds")
+
+
+def test_hard_checks_follow_the_profile():
+    assert "hard" in rules("I'm based in Cairo, so I work Eastern hours.", "location")
+    assert "hard" in rules("Yes, I can work in the US without sponsorship.", "authorization")       # must say "authorized"
+    assert "hard" in rules("I'm in Austin, Texas, so I work Central hours.", "location")
+
+
+def test_length_band_by_kind():
+    assert "length" in rules("Sure, I would be glad to.", "story")
+    assert "length" in rules("I'm in Fairfax, Virginia. " * 20, "location")
+
+
+# ---- generator ----
+class Fake:
+    def __init__(self, answers):
+        self.answers, self.prompts, self.inflight, self.peak = answers, [], 0, 0
+
+    async def __call__(self, prompt):
+        self.prompts.append(prompt)
+        self.inflight += 1
+        self.peak = max(self.peak, self.inflight)
+        await asyncio.sleep(0.01)
+        self.inflight -= 1
+        if prompt.startswith("You prepare a candidate"):
+            return json.dumps({"technical": ["How have you run workloads on AWS and Kubernetes?", "Tell me about a service you made faster.", "What monitoring have you built?"],
+                               "story": ["Tell me about a hard problem you solved.", "Tell me about a time you worked with a stakeholder."],
+                               "asks": ["What does a great first 90 days look like?", "How are projects handed off?", "What are the next steps?"]})
+        q = prompt.split("QUESTION: ", 1)[1].split("\n", 1)[0]
+        return self.answers(q, prompt)
+
+
+LOGI = {"Where are you based?": "I'm in Fairfax, Virginia, so I work Eastern hours.",
+        "Are you authorized to work in the US?": "Yes, I'm authorized to work in the US, and I don't need sponsorship.",
+        "What are your salary expectations?": "I don't have a specific number in mind yet. If you can share the range for the role, I'm happy to tell you if it's in the ballpark.",
+        "When could you start?": "About two weeks after an offer."}
+BODY = ("At Acme Corp I moved the billing app to about 3 production instances on Azure, running on roughly $50K of startup credits. Then I rebuilt a monitoring service "
+        "that took almost a minute so it now answers in about 40 milliseconds. I own things end to end, and that is exactly what this {r} role needs from me every single day. "
+        "When something breaks I dig into what it is really measuring before I change anything, and then I write the test that would have caught it, so the fix stays fixed.")
+
+
+def job():
+    return gen.Job(company="Beta Inc", role="Cloud Engineer", venue="beta", post_text=POST)
+
+
+def test_generate_builds_a_pack_in_the_hand_made_shape():
+    f = Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud"))
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), f))
+    assert len(pack["questions"]) == 13 and len(pack["ask_them"]) == 3
+    q = pack["questions"][0]
+    assert q["a"] and q["kit"].startswith("interview-") and q["url"].startswith("https://") and pack["cards"][0]["outcome"] == q["a"]
+    assert [x["kind"] for x in pack["questions"]][-4:] == ["location", "authorization", "salary", "start"]
+    assert f.peak <= 3                                          # the Architect's cap: at most 3 model calls in flight
+
+
+def test_generate_drops_a_made_up_number_and_never_ships_it():
+    bad = BODY.format(r="cloud").replace("$50K", "$90K")
+    f = Fake(lambda q, p: LOGI.get(q) or (bad if "faster" in q else BODY.format(r="cloud")))
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), f))
+    assert "Tell me about a service you made faster." not in [x["q"] for x in pack["questions"]]
+    assert [d["q"] for d in pack["generated"]["dropped"]] == ["Tell me about a service you made faster."]
+    assert all("$90K" not in x["a"] for x in pack["questions"])
+    assert any("90000" in fi["why"] for fi in pack["generated"]["dropped"][0]["findings"])
+
+
+def test_failed_draft_is_regenerated_with_the_findings():
+    seen = {"n": 0}
+
+    def ans(q, prompt):
+        if q != "Where are you based?":
+            return LOGI.get(q) or BODY.format(r="cloud")
+        seen["n"] += 1
+        return "Trips are fine." if seen["n"] == 1 else LOGI[q]
+    f = Fake(ans)
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), f))
+    assert seen["n"] == 2 and any(x["q"] == "Where are you based?" for x in pack["questions"])
+    assert any("clipped sentence" in p for p in f.prompts if "Where are you based?" in p)
+
+
+def test_unreachable_model_is_an_error_not_a_made_up_pack():
+    import mock_llm
+
+    async def down(prompt):
+        raise mock_llm.LLMUnavailable("no backend")
+    with pytest.raises(mock_llm.LLMUnavailable):
+        asyncio.run(gen.generate(P.from_dict(PROF), job(), down))
+
+
+def test_model_calls_run_niced(monkeypatch):
+    import mock_llm
+    got = {}
+
+    async def fake_exec(*cmd, **kw):
+        got["cmd"] = cmd
+        raise OSError("stop")
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    with pytest.raises(mock_llm.LLMUnavailable):
+        asyncio.run(gen.default_ask()("hi"))
+    assert got["cmd"][:3] == ("nice", "-n", "10")
+
+
+# ---- routes ----
+def test_profile_and_generate_routes(vz, monkeypatch):
+    v, d = vz
+    monkeypatch.setattr(v.pgen, "default_ask", lambda: Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud")))
+    monkeypatch.setattr(v.practice_live, "capture_block", lambda *_: asyncio.sleep(0, None))
+
+    async def f(c):
+        assert (await c.put("/profile?user=ada", json=PROF)).status == 403
+        assert (await c.put("/profile?user=ada", json={**PROF, "notes": [{"text": ""}]}, headers=W)).status == 400
+        assert (await c.get("/profile?user=ada")).status == 404
+        r = await c.post("/prep/generate", json={"company": "Beta Inc", "role": "Cloud Engineer", "user": "ada"}, headers=W)
+        assert r.status == 409                                                  # no profile yet: a pack reads only the user's own
+        assert (await c.put("/profile?user=ada", json=PROF, headers=W)).status == 200
+        assert (await (await c.get("/profile?user=ada")).json())["profile"]["notes"][0]["id"] == "n1"
+        assert (await c.post("/prep/generate", json={"company": "Beta Inc", "role": "Cloud Engineer", "user": "ada"})).status == 403
+        r = await c.post("/prep/generate", json={"company": "Beta Inc", "role": "Cloud Engineer", "user": "ada", "post_text": POST}, headers=W)
+        assert r.status == 202
+        jid = (await r.json())["job"]
+        for _ in range(100):
+            st = await (await c.get("/prep/generate/" + jid)).json()
+            if st["state"] != "running":
+                break
+            await asyncio.sleep(0.05)
+        assert st["state"] == "done" and st["questions"] == 13, st
+        pack = await (await c.get("/prep/beta-inc")).json()
+        return pack
+    pack = run(v, f)
+    assert pack["questions"][4]["a"] and stat.S_IMODE((d / "data" / "profiles" / "ada.json").stat().st_mode) == 0o600
