@@ -26,6 +26,7 @@ speech-to-text and model, and lets any agent drive it.
 | [`server/`](server/) | the server: one Python (aiohttp) process with the display API, the feed WebSocket and a browser view |
 | [`app/`](app/) | the desktop app: one always-on-top Tauri window (Windows, macOS), hidden from screen capture |
 | [`connectors/mcp/`](connectors/mcp/) | an MCP server, so any MCP-capable agent drives the overlay with tools |
+| [`capture/`](capture/) | the capture agent: publishes a call's audio (`them` = what the computer plays, `me` = the mic) into that call's own room |
 | [`examples/`](examples/) | curl and Python examples |
 | [`docs/`](docs/) | the [OpenAPI spec](docs/openapi.yaml) of the API, and how the pieces fit |
 
@@ -151,6 +152,32 @@ part title and `"name:"` before a line.
 `media` is an optional WebRTC server (for example MediaMTX) for **Join call**: it takes your camera over WHIP at
 `<media>/<camPath>/whip` and plays the call's audio over WHEP from `<media>/<callPath>/whep`. With
 `VIZIER_CAM_WANTED_CMD` set on the server the app joins and leaves on its own; nobody clicks.
+
+## Call rooms: one LiveKit room per call
+
+Calls do not share a media room. `POST /calls` (write secret) opens call `c_<uuid>` and, with a media server configured,
+creates LiveKit room `call-<uuid>` and returns short-lived tokens for that room only. `POST /calls/<id>/token
+{"role"}` mints another (`capture` publishes `me`/`them` and subscribes to nothing; `stt` subscribes and publishes data;
+`viewer` is data only), `POST /calls/<id>/end` (also `/call/end`, `/calls/reset`, or the next `POST /calls`) ends the
+call and deletes its room, and `GET /calls/media` shows the media plane in force (never a key). Tokens are minted only
+for the open call's room and only for a room named `call-<uuid>`: no shared room is ever handed out.
+
+| variable | meaning | default |
+|---|---|---|
+| `VIZIER_MEDIA` | `local`: single user, no media server, capture posts lines to `/calls/transcript`; `livekit`: one room per call on your LiveKit; `off`: no calls API | `local` |
+| `VIZIER_LIVEKIT_URL` | the `ws(s)://` URL clients connect to (self-hosted LiveKit, Apache-2.0, or LiveKit Cloud: same code) | — |
+| `VIZIER_LIVEKIT_API_URL` | the `http(s)://` URL this server reaches RoomService on | from `VIZIER_LIVEKIT_URL` |
+| `VIZIER_LIVEKIT_API_KEY` / `VIZIER_LIVEKIT_API_SECRET` (or `_SECRET_FILE`) | your own LiveKit key pair (BYOK) | — |
+| `VIZIER_LIVEKIT_TOKEN_TTL` | token lifetime, seconds | `21600` |
+
+The capture agent, [`capture/vizier_capture.py`](capture/vizier_capture.py) (`pip install -r capture/requirements.txt`),
+asks the server for the room: `VIZIER_URL` (default `http://127.0.0.1:8786`) and `VIZIER_WRITE` (the write secret), then
+`python capture/vizier_capture.py --title "Call with Ann"` opens a call and publishes what the computer plays (WASAPI
+loopback on Windows, the monitor source on Linux) as track `them`; `--mic` adds `me`; `--join c_<uuid>` joins an open
+call; `--wav file --end` is the headless test. It refuses a fixed `LIVEKIT_TOKEN` and any token whose room is not
+`call-<uuid>`, and it exits when the call ends. `VIZIER_LIVEKIT_CLIENT_URL` overrides the LiveKit URL when the capture
+machine reaches it another way (a tunnel). A team or company running its own LiveKit is a tenant like any other: its
+`vizier.env` sets `VIZIER_MEDIA=livekit` and its key pair, kept in its private config repo.
 
 ## Tenants: one server per person
 
