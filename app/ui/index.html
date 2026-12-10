@@ -9,6 +9,7 @@
           (the one origin app/capabilities/remote.json lets call the app's commands).
        2. GET <ui>/health and <ui>/ui/app.html answer within 4 s -> the window goes to <ui>/ui/app.html.
        3. Otherwise, or with "ui": "bundled" (scripts/smoke/smoke.py tests the exe's own copy), this bundled app.html (the copy built into the exe), which goes back to this loader once the server serves /ui.
+     Before step 2 the window goes to <ui>/app/ (the Expo web build, the phone app's own code) when that answers HTML; ?expo=0 opts out.
      Served by the server itself (GET /ui/index.html), it forwards to app.html beside it. -->
 <style>html,body{margin:0;height:100%;background:#000;color:#808a99;font:14px system-ui,sans-serif}p{padding:10px}</style>
 </head><body><p id="m">Vizier…</p>
@@ -27,6 +28,17 @@
   try {
     const h = await get("/health").then(r => r.json());
     if (!h.ok || !h.ui) throw new Error("server has no /ui yet");
+    // One view (card 1a3fc5c7, "One Expo codebase"): the Expo web build the server serves at /app/ is the same app as the phone's
+    // com.utopia.vizier, so the laptop window goes there first. "expo": false in the app config, ?expo=0 or localStorage vizier.expo=0
+    // keeps the classic page below; a server without a web build (/app/ not 200 HTML) falls through to it too.
+    let expo = Q.get("expo"); if (expo === null) { try { expo = localStorage.getItem("vizier.expo"); } catch {} }
+    if (expo === null && cfg.expo !== undefined) expo = String(cfg.expo);
+    if (expo !== "0" && expo !== "false") {
+      try {
+        const r = await get("/app/");
+        if (r.ok && /text\/html/.test(r.headers.get("content-type") || "")) { log("expo page " + ui + "/app/"); location.replace(ui + "/app/" + qs); return; }
+      } catch (e) { log("no expo web build at " + ui + "/app/: " + (e.message || e)); }
+    }
     if (!(await get("/ui/app.html")).ok) throw new Error("/ui/app.html did not answer 200");
     log("served page " + ui + "/ui/app.html (ui " + h.ui.hash + " @ " + String(h.ui.commit || "").slice(0, 12) + ")");
     location.replace(ui + "/ui/app.html" + qs);
