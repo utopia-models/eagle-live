@@ -38,19 +38,30 @@ export function useCalls() {
 export const MODES: Record<string, string> = { copilot: "Copilot", listen: "Listen only", practice: "Practice", brief: "Brief" };
 export const MODE_ORDER = ["copilot", "listen", "practice", "brief"];
 
+export type Phase = "ready" | "listening" | "paused";
+export const PHASE_LABEL: Record<Phase, string> = { ready: "Ready", listening: "Listening", paused: "Paused" };
+const urlOf = (t: string) => (t.match(/https?:\/\/[^\s)>\]]+/) ?? [])[0];
+const field = (md: string, k: RegExp) => { const m = md.match(new RegExp("^\\s*[-*]?\\s*\\**(?:" + k.source + ")\\**\\s*:\\s*(.+)$", "im")); return m?.[1]?.replace(/\*\*/g, "").trim(); };
+
+/** One state, read from the backend only (/calls/state): Ready = no call open (armed or not); Listening = a call is open and capture is alive; Paused = a call is open and capture is not. */
 export function view(st: CallsState | null, now: number) {
   const mode = st?.mode && MODES[st.mode] ? st.mode : "copilot", quiet = mode === "listen";   // listen-only: a card is never drawn, whatever arrives
   const lines = st?.transcript ?? [], cards = quiet ? [] : st?.cards ?? [];
-  const last = Math.max(0, ...lines.map(l => l.t), ...cards.map(c => c.t));
   const open = cards.filter(c => !c.used).reverse();   // newest first; the first is the current card
-  const cap = st?.capture;
+  const cap = st?.capture, active = !!st?.active, brief = (st?.brief ?? "").trim();
+  const phase: Phase = !active ? "ready" : cap && cap.alive === false ? "paused" : "listening";
+  const quietFor = cap ? (cap.line_age ?? cap.hb_age ?? 99) : 0;   // the red banner: listening ON and no transcript for 20+ s, never before the call
+  const first = lines[0]?.t;
   return {
-    title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active: !!st?.active, armed: !st?.active && !!st?.armed,
-    listening: last > 0 && now / 1000 - last < 15,
+    title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase,
     lines, open, usedN: cards.length - open.length,
-    dead: !!(st?.active && mode !== "brief" && cap && !cap.alive),
-    deadMsg: cap ? "NOT LISTENING" + (cap.hb_age != null ? ` · no audio for ${Math.round(cap.hb_age)} s` : cap.line_age != null ? ` · no transcript for ${Math.round(cap.line_age)} s` : " · no transcript yet") : "",
-    brief: (st?.brief ?? "").trim(), post: st?.postcall ?? null,
+    dead: active && mode !== "brief" && !!cap && quietFor > 20,
+    deadMsg: "NO TRANSCRIPT" + (cap?.line_age != null ? ` for ${Math.round(cap.line_age)} s` : " yet") + (phase === "paused" ? " · capture is off" : ""),
+    brief, post: st?.postcall ?? null,
+    who: (st?.title || st?.armed?.title || "").split(/[:\u2013-]/)[0].trim() || undefined,
+    when: field(brief, /when|time|date/) ?? (st?.armed?.t ? clockOf(st.armed.t) : undefined),
+    join: urlOf(field(brief, /join|link|meet|zoom/) ?? "") ?? urlOf(brief),
+    elapsed: active && first ? Math.max(0, Math.round(now / 1000 - first)) : 0,
   };
 }
 export const clockOf = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };

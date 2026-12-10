@@ -2,20 +2,20 @@
 // Never listens by itself: the Listen switch POSTs /calls/listen only when he taps it (card ba2ed8dd "Armed, you flip it").
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
+import type { LayoutChangeEvent } from "react-native";
 import { Text } from "../components/ui/text";
-import { Switch } from "../components/ui/switch";
 import { Md } from "../components/Md";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 const post = (path: string, body: unknown) => call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-import { MODE_ORDER, clockOf, useCalls, view, type Card } from "../calls";
+import { MODE_ORDER, PHASE_LABEL, clockOf, useCalls, view, type Card } from "../calls";
 
 type Panel = "live" | "brief" | "post";
 
 export default function Calls() {
   const { st, err, now, refresh } = useCalls();
   const v = view(st, now);
-  const [panel, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
+  const [w, setW] = useState(0), [panel, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
   const trs = useRef<any>(null), seenPost = useRef(0);
   const postAt = v.post?.ended_at ?? 0;
   useEffect(() => { if (postAt && postAt !== seenPost.current) { seenPost.current = postAt; setPanel("post"); } }, [postAt]);
@@ -24,7 +24,8 @@ export default function Calls() {
 
   const act = async (what: string, path: string, body: unknown) => { setBusy(what); setNote(""); try { await post(path, body); refresh(); } catch (e: any) { setNote(String(e?.message ?? e)); } setBusy(""); };
   const cycle = () => act("mode", "/calls/mode", { mode: MODE_ORDER[(MODE_ORDER.indexOf(v.mode) + 1) % MODE_ORDER.length] });
-  const listen = (on: boolean) => { if (on && !v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
+  const wide = w >= 900;
+  const listen = () => { if (!v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
 
   const transcript = (
     <ScrollView ref={trs} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
@@ -45,18 +46,23 @@ export default function Calls() {
   );
 
   return (
-    <View className="flex-1 bg-background">
-      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
-        <View className="w-full flex-row items-center gap-3">
-          <View className={cn("h-3 w-3 rounded-full", v.listening ? "bg-success" : "bg-faint")} accessibilityLabel={v.listening ? "listening" : "quiet"} />
-          <Text className="flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
+    <View className="flex-1 bg-background" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
+      <View className="gap-y-1 border-b border-border px-4 py-2">
+        <View className="flex-row items-center gap-3">
+          <Text className="min-w-0 flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
+          <View className={cn("flex-row items-center gap-2 rounded-full px-3 py-1", v.phase === "listening" ? "bg-success/20" : v.phase === "paused" ? "bg-destructive/20" : "bg-muted")} accessibilityLabel={"State " + PHASE_LABEL[v.phase]}>
+            <View className={cn("h-2.5 w-2.5 rounded-full", v.phase === "listening" ? "bg-success" : v.phase === "paused" ? "bg-destructive" : "bg-faint")} />
+            <Text className="text-[13px] font-bold uppercase tracking-widest">{PHASE_LABEL[v.phase]}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Call mode" onPress={cycle} disabled={!!busy} className="rounded-full border-2 border-primary px-3 py-0.5">
+            <Text className="text-[13px] font-bold uppercase tracking-widest text-primary">{v.modeLabel}</Text>
+          </Pressable>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Call mode" onPress={cycle} disabled={!!busy} className="rounded-full border-2 border-primary px-3 py-0.5">
-          <Text className="text-[13px] font-bold uppercase tracking-widest text-primary">{v.modeLabel}</Text>
-        </Pressable>
-        <View className="flex-row items-center gap-2">
-          <Text className={cn("text-[13px] font-bold uppercase tracking-widest", v.active ? "text-success" : "text-muted-foreground")}>{v.active ? "Listening" : v.armed ? "Armed · Listen" : "Listen"}</Text>
-          <Switch checked={v.active} disabled={v.active || !!busy} onCheckedChange={listen} accessibilityLabel="Listen" />
+        <View className="flex-row flex-wrap items-center gap-x-4">
+          {!!v.who && <Text className="text-sm text-muted-foreground">With {v.who}</Text>}
+          {!!v.when && <Text className="text-sm text-muted-foreground">{v.when}</Text>}
+          {v.active && <Text className="text-sm text-muted-foreground" style={{ fontFamily: "monospace" }}>{Math.floor(v.elapsed / 60)}:{String(v.elapsed % 60).padStart(2, "0")}</Text>}
+          {!!v.join && <Pressable onPress={() => Linking.openURL(v.join!)}><Text className="text-sm font-semibold text-primary">Join link</Text></Pressable>}
         </View>
       </View>
       <View className="flex-row gap-2 border-b border-border px-4 py-1.5">
@@ -75,7 +81,18 @@ export default function Calls() {
       )}
       {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
-      {panel === "live" && <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>}   {/* one column, phone and laptop alike */}
+      {panel === "live" && !v.active && !v.lines.length && (
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+          {v.brief ? <Md md={v.brief} /> : <Text className="text-lg text-muted-foreground">No brief for this call yet.</Text>}
+          <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-2xl bg-primary py-5 active:opacity-80">
+            <Text className="text-[22px] font-bold text-primary-foreground">Start listening</Text>
+          </Pressable>
+          <Text className="mt-2 text-center text-sm text-muted-foreground">Nothing listens until you tap.</Text>
+        </ScrollView>
+      )}
+      {panel === "live" && (v.active || v.lines.length > 0) && (wide
+        ? <View className="flex-1 flex-row"><View className="flex-1 border-r border-border">{transcript}</View><View className="flex-1">{cards}</View></View>
+        : <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>)}
       {panel === "brief" && <ScrollView contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
         <ScrollView contentContainerStyle={{ padding: 20 }}>
