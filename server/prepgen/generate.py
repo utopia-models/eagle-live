@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 import mock_llm
-from . import kitclient
+from . import kitclient, retrieve
 from .gate import KIT, Context, Finding, gate, words
 from .profile import Profile
 
@@ -94,17 +94,21 @@ def plan_prompt(p: Profile, j: Job) -> str:
         f' "story": [{PLANNED["story"]} behavioral questions the role calls for, each ONE short sentence under 120 characters], "asks": [3 questions the candidate should ask the interviewer, specific to the role]}}')
 
 
-def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[Finding]) -> str:
+def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[Finding], hits: list | None = None) -> str:
     kit, _ = _kit_block(kind)
+    ex = ''
+    if hits:
+        ex = ('RETRIEVED KIT EXAMPLES (real answers; follow their shape and register, never their facts). You must name the ones you followed:\n'
+              + '\n'.join(f'[{h.id}] "{h.text}" ({h.source})' for h in hits) + '\n\n')
     lo, hi = KIT["kinds"][kind]["words"]
     fb = ("\nYOUR LAST DRAFT FAILED THESE CHECKS, fix every one:\n" + "\n".join(f"- {f.why}" for f in feedback)) if feedback else ""
     return (
         f"Write the exact words the candidate says aloud, first person, to answer this question in a {j.format.lower()} for the {j.role} role at {j.company}.\n"
         f"QUESTION: {question}\n\nCANDIDATE (the ONLY source of facts; never invent a number, employer, tool, date or place):\n" + "\n".join(p.prompt_lines()) + "\n\n"
-        f"JOB POST:\n{j.post_text[:4000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:2000] or '(none)'}\n\n{kit}\n\n"
+        f"JOB POST:\n{j.post_text[:4000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:2000] or '(none)'}\n\n{kit}\n\n{ex}"
         f"FORM: {lo}-{hi} words of natural speech in complete sentences, contractions, no bullet points, no labels, no stage directions, no quotation marks. "
         "Say a number as 'about'. If the candidate's record does not cover the question, answer honestly from what it does cover and pivot to the role; never make something up."
-        f"{fb}\nReply with only the answer text.")
+        f"{fb}\n" + ('Reply with only JSON: {"answer": "<the words>", "from": ["<ids of the retrieved examples you followed>"]}' if hits else "Reply with only the answer text."))
 
 
 def clean(text: str) -> str:
@@ -131,18 +135,40 @@ async def review(kind: str, question: str, answer: str, ask: Ask) -> list[Findin
     return [Finding("review", str(r)[:200]) for r in (d.get("reasons") or ["failed the kit review"])][:4]
 
 
-async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ctx: Context) -> tuple[str | None, list[Finding]]:
-    """-> (answer, []) when one passes the gate within RETRIES regenerations, else (None, the last findings)."""
+def check_citation(used: list, hits: list) -> list[Finding]:
+    """With retrieved examples, an answer must cite at least one of them and nothing else (a source it was not given is invented)."""
+    if not hits:
+        return []
+    ids = {h.id for h in hits}
+    if not used:
+        return [Finding("source", "cites no retrieved kit example: return the ids you followed in `from`")]
+    bad = [u for u in used if u not in ids]
+    return [Finding("source", f"cites {bad[0]!r}, which was not retrieved; cite only {sorted(ids)}")] if bad else []
+
+
+async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ctx: Context):
+    """-> (answer, [], hits_used) when one passes gate, citation and kit review within RETRIES regenerations, else (None, last findings, [])."""
     fb: list[Finding] = []
+    hits = retrieve.retrieve(f"{question} {j.role}", kind)
     for _ in range(RETRIES + 1):
-        a = clean(await ask(answer_prompt(p, j, kind, question, fb)))
+        raw = await ask(answer_prompt(p, j, kind, question, fb, hits))
+        used: list = []
+        if hits:
+            try:
+                d = mock_llm.parse_json(raw)
+                a, used = clean(str(d.get("answer") or "")), [str(x) for x in (d.get("from") or [])]
+            except mock_llm.LLMUnavailable:
+                a = ""
+        else:
+            a = clean(raw)
         _last[question] = a
-        fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question))
+        fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question)) if a else [Finding("format", "reply had no answer text")]
+        fb += check_citation(used, hits)
         if not fb and REVIEW:
             fb = await review(kind, question, a, ask)
         if not fb:
-            return a, []
-    return None, fb
+            return a, [], [h for h in hits if h.id in used]
+    return None, fb, []
 
 
 async def plan(p: Profile, j: Job, ask: Ask) -> dict:
@@ -182,7 +208,7 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
             raise r
         if isinstance(r, Exception):
             raise r
-        a, fb = r
+        a, fb, used = r
         if a is None:
             dropped.append({"q": q, "kind": k, "findings": [{"rule": f.rule, "why": f.why} for f in fb], "draft": _last.get(q, "")})
             continue
@@ -191,7 +217,7 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
         sources += [s for s in src if s not in sources]
         i = len(questions)
         questions.append({"id": f"q{i}", "q": q, "a": a, "kind": k, "story": f"a{i}", "answer_points": [a], "theme": "Likely question", "only_if_asked": KIT["kinds"][k]["logistics"],
-                          "kit": e, "source": f"Source: {e}", "url": src[0] if src else "", "kit_sources": src, "kit_structure": ke.get("structure") or [], "review": {"verdict": "pass", "note": "Passed the copy gate (fragments, concessions, grounding, profile checks).", "reviewer": "copy-gate"}})
+                          "kit": e, "source": f"Source: {e}", "url": (used[0].source if used else (src[0] if src else "")), "kit_sources": src, "from": [{"id": h.id, "source": h.source, "text": h.text} for h in used], "kit_structure": ke.get("structure") or [], "review": {"verdict": "pass", "note": "Passed the copy gate (fragments, concessions, grounding, profile checks).", "reviewer": "copy-gate"}})
     title = f"{j.company} {j.role}: interview prep"
     return {"venue": j.venue or slug(j.company), "title": title,
             "interview": {"when": j.when, "role": j.role, "role_source": j.role_source, "format": j.format, "rules": "Answer what is asked, then stop or ask a question back. Logistics only if asked."},
