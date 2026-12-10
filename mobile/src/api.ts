@@ -1,9 +1,12 @@
 // Talks to Vizier on Ra through the Eagle host. Tailnet IP over http first; the public origin with the Cloudflare Access token when that cannot be reached.
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 
 const X = (Constants.expoConfig?.extra ?? {}) as { api: string; fallback: string; access?: { id?: string; secret?: string } };
-export const TAILNET = X.api;
-export const PUBLIC = X.fallback;
+// On the web build (the laptop Tauri window, or a browser) Vizier serves the app itself: same origin, no token. On the phone: tailnet, then public.
+const WEB = Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : "";
+export const TAILNET = WEB || X.api;
+export const PUBLIC = WEB ? "" : X.fallback;
 const access = (base: string): Record<string, string> => X.access?.id && X.access?.secret && base === PUBLIC ? { "CF-Access-Client-Id": X.access.id, "CF-Access-Client-Secret": X.access.secret } : {};
 
 export class ApiError extends Error { constructor(public status: number, m: string) { super(m); } }

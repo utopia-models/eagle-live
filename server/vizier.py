@@ -42,6 +42,7 @@ import hashlib
 import hmac
 import json
 import os
+import mimetypes
 import re
 import shlex
 import time
@@ -1010,6 +1011,39 @@ async def handoff(req):
 async def settings(req):
     """GET: the read-only rows of the SETTINGS panel. call_live is the call state this server already holds."""
     return web.json_response({"call_live": bool(CALLS["active"])})
+
+
+# ---------- PREP: interview packs (UTO-11765). One JSON file per venue in $VIZIER_DATA/prep/<venue>.json ----------
+PREP_DIR = Path(os.environ.get("VIZIER_PREP_DIR", DATA / "prep"))
+
+
+def _prep_pack(path: Path) -> dict | None:
+    try:
+        d = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+async def prep_list(req):
+    """GET /prep: the venues that have a pack: {venue, title, questions (count)}."""
+    rows = []
+    for f in sorted(PREP_DIR.glob("*.json")) if PREP_DIR.is_dir() else []:
+        d = _prep_pack(f)
+        if d:
+            rows.append({"venue": f.stem, "title": str(d.get("title") or f.stem), "questions": len(d.get("questions") or [])})
+    return web.json_response({"ok": True, "packs": rows})
+
+
+async def prep_pack(req):
+    """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
+    venue = req.match_info["venue"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
+        return bad("bad venue", 400)
+    d = _prep_pack(PREP_DIR / f"{venue}.json")
+    if d is None:
+        return bad("no pack for " + venue, 404)
+    return web.json_response({"ok": True, "venue": venue, **d})
 
 
 async def _run_json(cmd: str, timeout: float = 10) -> object:
@@ -2087,6 +2121,21 @@ def ui_version() -> dict:
     return {"commit": git_head(), "hash": _UI_HASH["hash"]}
 
 
+WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST", ""))   # the Expo web export (mobile/dist): the one app, served at /app
+
+
+async def web_app(req):
+    """GET /app/...: the Expo web build (the same app as com.utopia.vizier); the laptop's Tauri window loads /app/."""
+    if not str(WEB_DIST) or not WEB_DIST.is_dir():
+        raise web.HTTPNotFound(text="set VIZIER_WEB_DIST to the Expo web export (mobile: npm run build:web)")
+    base = WEB_DIST.resolve()
+    f = (base / req.match_info.get("tail", "")).resolve()
+    if base not in f.parents and f != base or not f.is_file():
+        f = base / "index.html"   # single-page app: any other path is the shell
+    ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    return web.Response(body=f.read_bytes(), content_type=ctype.split(";")[0], headers={"Cache-Control": "no-cache"})
+
+
 async def ui_file(req):
     """GET /ui/<file>: one file of app/ui/, read from disk now (never cached: a merge shows on the next load)."""
     name = req.match_info["file"]
@@ -2504,6 +2553,8 @@ def make_app() -> web.Application:
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)
+    r.add_get("/app", lambda req: web.HTTPFound("/app/"))
+    r.add_get("/app/{tail:.*}", web_app)
     r.add_get("/ui/{file}", ui_file)
     r.add_get("/openapi.yaml", openapi)
     r.add_post("/call/start", call_start)
@@ -2540,6 +2591,14 @@ def make_app() -> web.Application:
     r.add_get("/feed", feed)
     r.add_get("/buildlog", buildlog)
     r.add_get("/settings", settings)
+    r.add_get("/prep", prep_list)
+    r.add_get("/prep/{venue}", prep_pack)
+    # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
+    r.add_get("/api/vizier/calls/state", calls_state)
+    r.add_get("/api/vizier/calls/wait", calls_wait)
+    r.add_get("/api/vizier/prep", prep_list)
+    r.add_get("/api/vizier/prep/{venue}", prep_pack)
+    r.add_post("/api/vizier/state/front", state_front)
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)
     r.add_get("/agents", agents)
