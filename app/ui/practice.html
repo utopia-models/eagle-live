@@ -47,11 +47,11 @@ async function ask(){
   $("done").hidden=true;$("skip").hidden=true;$("state").textContent="Asking...";$("state").className="dim";
   await speak(q.q);startRec()}
 async function startRec(){
-  // 16 kHz mono PCM, sent in ~5 s chunks WHILE he talks, so the server has transcribed all but the last piece when he stops
+  // 16 kHz mono PCM, sent in ~3 s chunks WHILE he talks, so the server has transcribed all but the last piece when he stops
   ctx=new AudioContext({sampleRate:16000});const src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);
   const ratio=ctx.sampleRate/16000;buf=[];cnt=0;seq=0;ups=[];const q=run.questions[i].id;recQ=q;
   proc.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),n=Math.floor(d.length/ratio),o=new Int16Array(n);
-    for(let k=0;k<n;k++)o[k]=Math.max(-1,Math.min(1,d[Math.floor(k*ratio)]))*32767;buf.push(o);cnt+=n;if(cnt>=80000)flush(false)};
+    for(let k=0;k<n;k++)o[k]=Math.max(-1,Math.min(1,d[Math.floor(k*ratio)]))*32767;buf.push(o);cnt+=n;if(cnt>=48000)flush(false)};
   src.connect(proc);proc.connect(ctx.destination);recording=true;
   $("state").textContent="REC: answer now";$("state").className="rec";$("done").hidden=false;$("skip").hidden=false;
   recT=setTimeout(()=>$("done").click(),120000)}
@@ -64,7 +64,7 @@ $("done").onclick=async()=>{if(!recording)return;stopRec();flush(true);$("done")
   if(bad){$("state").textContent="Error: "+(bad.j.error||bad.s);if(bad.j.refused)$("run").classList.add("refused");return}
   let got=null;for(let k=0;k<600&&!got;k++){const s=await j(`${BASE}/calls/practice/${run.id}`);got=(s.j.answers||[]).find(a=>a.question_id===q.id);
     if(!got&&s.j.errors&&s.j.errors[q.id]){$("state").textContent="Error: "+s.j.errors[q.id];return}
-    if(got){card(got);next({summary:s.j.summary});return}await new Promise(ok=>setTimeout(ok,400))}
+    if(got){card(got);next({summary:s.j.summary});return}await new Promise(ok=>setTimeout(ok,300))}
   $("state").textContent="Timed out waiting for the transcript"};
 $("skip").onclick=()=>{if(recording)stopRec();next({})};
 function card(c){
