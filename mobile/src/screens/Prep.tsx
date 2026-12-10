@@ -4,7 +4,6 @@ import { Linking, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call, TAILNET } from "../api";
-import TalkToEagle from "./TalkToEagle";
 
 type Pack = { venue: string; title: string; questions: number };
 type Q = { q: string; a: string; source?: string };
@@ -32,7 +31,6 @@ export default function Prep() {
           <Text className="text-sm font-semibold text-primary-foreground">Practice this interview</Text>
         </Pressable>
       )}
-      {!!venue && <TalkToEagle venue={venue} />}
       {!!err && <Text className="mx-4 text-xs text-destructive">{err}</Text>}
       {packs && !packs.length && !err && <Text className="mx-4 text-muted-foreground">No packs on this Vizier yet.</Text>}
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 10 }}>
