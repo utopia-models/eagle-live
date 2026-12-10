@@ -1,0 +1,304 @@
+{
+ "venue": "terac",
+ "title": "Terac interview prep: software engineer evaluator",
+ "interview": {
+  "when": "Thu 12-10 13:45 Cairo",
+  "role": "Software engineer evaluator (AI data expert network)",
+  "format": "Interview on Terac's platform with camera, microphone and screen share; the AI moderator asks one question at a time and follows up. No public list of questions exists, so these come from Terac's interview guide, hiring blog and software engineer task listings.",
+  "rules": "Quiet, well-lit room; camera and mic on; share entire screen; disconnect external monitors; stay in the interview window (tab switches are logged); say you are done to end. Vizier stays hidden."
+ },
+ "stories": [
+  {
+   "id": "s1",
+   "title": "The 55-second scrape",
+   "source": "bank.yaml master-b02",
+   "summary": "At Kratos a Prometheus exporter took 55 seconds per scrape. I rebuilt it to poll in the background and serve a cache, and the scrape dropped to 40 ms (Python, Helm, Grafana, 13 alert rules)."
+  },
+  {
+   "id": "s2",
+   "title": "The health check that lied",
+   "source": "bank.yaml master-b03",
+   "summary": "A database check stayed green through real outages and a roll-up sat at 0% healthy. I rebuilt the check on a direct connection-status gauge so the signal matched reality."
+  },
+  {
+   "id": "s3",
+   "title": "My agent platform",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "summary": "I run tasks through AI coding agents, each in its own systemd unit and git worktree, with attempt caps and LLM-judge evals. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "title": "Sole engineer on the 24/7 alerting app",
+   "source": "bank.yaml master-b04",
+   "summary": "I built the alerting app a 24/7 operations center uses as the sole engineer: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, with tests in CI."
+  },
+  {
+   "id": "s5",
+   "title": "The schema bug caught before merge",
+   "source": "bank.yaml master-b08",
+   "summary": "I designed four tasking-schema tables and caught a trigger and column-type mismatch before merge that would have failed every insert."
+  },
+  {
+   "id": "s6",
+   "title": "GitOps and Kubernetes migration",
+   "source": "bank.yaml master-b05",
+   "summary": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars on a stack of about 440,000 active series at 6,300 samples/s, and migrated services from Docker Compose to Kubernetes."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "Tell me about your background and the kind of work you want.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform.",
+    "I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak.",
+    "I also run my own agent platform where AI coding agents write code that I review.",
+    "I want evaluator work where I judge AI-written code, which is what I do daily."
+   ],
+   "star": {
+    "situation": "The onboarding interview asks about background and wanted work.",
+    "task": "Give a short, specific summary.",
+    "action": "I led with the alerting app I built alone, then the agent platform that ties to evaluating AI code.",
+    "result": "A concrete picture of production work plus daily review of AI-written code."
+   },
+   "a": "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform. I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I also run my own agent platform where AI coding agents write code that I review. I want evaluator work where I judge AI-written code, which is what I do daily."
+  },
+  {
+   "id": "q2",
+   "q": "Give a specific, real example from your experience of debugging something that looked fine.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A database health check stayed green through real outages and a roll-up sat at 0% healthy.",
+    "I traced both to what they actually measured, not what they claimed.",
+    "I rebuilt the DB check on a direct connection-status gauge.",
+    "Result: health signals matched reality again."
+   ],
+   "star": {
+    "situation": "Health signals across ground-equipment endpoints were false.",
+    "task": "Find why they lied and fix it.",
+    "action": "Checked each metric against real behavior, then replaced the check with a direct connection-status gauge.",
+    "result": "False health signals eliminated."
+   },
+   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again."
+  },
+  {
+   "id": "q3",
+   "q": "How do you judge whether AI-written code is correct?",
+   "url": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I read the diff against the task and run the tests.",
+    "Then I write the test the model skipped, plus edge and failure cases.",
+    "I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed.",
+    "I name exactly where it went wrong, so every claim is checked against evidence."
+   ],
+   "star": {
+    "situation": "My platform sends tasks to AI coding agents, each in its own systemd unit and git worktree.",
+    "task": "Decide whether each result is truly done.",
+    "action": "Attempt caps, LLM-judge evals, and my own review of the diff and the tests.",
+    "result": "Bad 'done' claims get caught before they merge."
+   },
+   "a": "I read the diff against the task and run the tests. Then I write the test the model skipped, plus edge and failure cases. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. I name exactly where it went wrong, so every claim is checked against evidence."
+  },
+  {
+   "id": "q4",
+   "q": "Tell me about a performance problem you owned end to end.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "A Prometheus exporter took 55 seconds per scrape.",
+    "I redesigned it to poll in the background and serve from a cache.",
+    "Built in Python with a Helm chart, Grafana dashboards and 13 alert rules.",
+    "Result: scrape time went from 55 seconds to 40 milliseconds."
+   ],
+   "star": {
+    "situation": "The exporter's scrape took 55 s.",
+    "task": "Cut the cost without losing data.",
+    "action": "Moved polling to the background and served cached results.",
+    "result": "55 s to 40 ms."
+   },
+   "a": "A Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve from a cache. Built in Python with a Helm chart, Grafana dashboards and 13 alert rules. Result: scrape time went from 55 seconds to 40 milliseconds."
+  },
+  {
+   "id": "q5",
+   "q": "Terac says it values agency: tell me about a time you acted without waiting to be assigned.",
+   "url": "https://terac.com/blog/how-we-hire-at-terac",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I built my own agent platform on one Linux server, unprompted.",
+    "Each task runs in its own systemd unit and git worktree with attempt caps.",
+    "I added LLM-judge evals when I saw agents claiming done without proof.",
+    "Result: I trust the output because every claim is checked."
+   ],
+   "star": {
+    "situation": "I wanted AI coding agents I could rely on.",
+    "task": "Build the platform and the checks.",
+    "action": "Wrote the infrastructure as code and the eval loop myself.",
+    "result": "A working platform I use daily."
+   },
+   "note": "Source is Terac's own hiring blog (agency is a stated signal); the page lists no questions.",
+   "a": "I built my own agent platform on one Linux server, unprompted. Each task runs in its own systemd unit and git worktree with attempt caps. I added LLM-judge evals when I saw agents claiming done without proof. Result: I trust the output because every claim is checked."
+  },
+  {
+   "id": "q6",
+   "q": "Tell me about a side project or something you built on your own.",
+   "url": "https://terac.com/blog/how-we-hire-at-terac",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "My self-hosted agent platform runs on one Linux server as infrastructure as code.",
+    "Tasks go to AI coding agents, each isolated in a systemd unit and git worktree.",
+    "I review what they produce and catch tests edited to pass.",
+    "Result: dependable AI-assisted output I can verify."
+   ],
+   "star": {
+    "situation": "I wanted to test how far AI coding agents can be trusted.",
+    "task": "Build and run the platform.",
+    "action": "Isolation per task, attempt caps, LLM-judge evals.",
+    "result": "I catch wrong-file changes and unproved 'done' claims."
+   },
+   "note": "Source is Terac's hiring blog (side projects are a stated signal).",
+   "a": "My self-hosted agent platform runs on one Linux server as infrastructure as code. Tasks go to AI coding agents, each isolated in a systemd unit and git worktree. I review what they produce and catch tests edited to pass. Result: dependable AI-assisted output I can verify."
+  },
+  {
+   "id": "q7",
+   "q": "How comfortable are you navigating and debugging an unfamiliar codebase on your own?",
+   "url": "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "I review schemas and code carefully before merge.",
+    "On a tasking schema I found a trigger and column-type mismatch.",
+    "It would have failed every insert.",
+    "Result: caught before merge."
+   ],
+   "star": {
+    "situation": "I designed four tasking-schema tables with integrity constraints.",
+    "task": "Make sure they actually work.",
+    "action": "Read the trigger against the column types and found the mismatch.",
+    "result": "Bug fixed before it shipped."
+   },
+   "note": "Task listing on Jobgether (requirements: debugging unfamiliar codebases, GitHub workflow); no candidate interview report exists publicly.",
+   "a": "I review schemas and code carefully before merge. On a tasking schema I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge."
+  },
+  {
+   "id": "q8",
+   "q": "Describe a system you built alone, including the stack and how you tested it.",
+   "url": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I was the sole engineer on the 24/7 alerting app.",
+    "Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO.",
+    "Database-first override writes and versioned real-time updates.",
+    "Automated tests in CI, and an operations center relies on it."
+   ],
+   "star": {
+    "situation": "A 24/7 operations center needed an alerting application.",
+    "task": "Build it end to end.",
+    "action": "Chose the stack, wrote it, and put tests in CI.",
+    "result": "It runs for the operations center."
+   },
+   "note": "Role listing on Simplify (professional SWE experience required); no public Terac interview report.",
+   "a": "I was the sole engineer on the 24/7 alerting app. Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO. Database-first override writes and versioned real-time updates. Automated tests in CI, and an operations center relies on it."
+  },
+  {
+   "id": "q9",
+   "q": "Walk me through how you work with command-line tools and GitHub workflows.",
+   "url": "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems",
+   "story": "s6",
+   "source": "bank.yaml master-b05",
+   "answer_points": [
+    "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars.",
+    "The stack holds about 440,000 active series at 6,300 samples per second.",
+    "I migrated services from Docker Compose to Kubernetes.",
+    "Result: changes ship through git."
+   ],
+   "star": {
+    "situation": "Dashboards and alerts were managed by hand.",
+    "task": "Move them to GitOps.",
+    "action": "Helm charts and Grafana sidecars, then the Compose to Kubernetes move.",
+    "result": "Reviewable, repeatable changes."
+   },
+   "note": "Jobgether task listing; no public interview report.",
+   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Result: changes ship through git."
+  },
+  {
+   "id": "q10",
+   "q": "Tell me about a mistake that almost got through to production.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "A trigger and column-type mismatch in a tasking schema.",
+    "It would have failed every insert.",
+    "I caught it before merge.",
+    "Result: no failed inserts in production."
+   ],
+   "star": {
+    "situation": "I designed four tasking tables with integrity constraints.",
+    "task": "Verify before merge.",
+    "action": "Checked the trigger against column types.",
+    "result": "Fixed before it reached anyone."
+   },
+   "note": "Terac guidance asks for specific real examples; screening questions depend on the opportunity.",
+   "a": "A trigger and column-type mismatch in a tasking schema. It would have failed every insert. I caught it before merge. Result: no failed inserts in production."
+  },
+  {
+   "id": "q11",
+   "q": "How do you handle a quick pause or a question you need to think about?",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "I say 'let me think' and keep pauses short.",
+    "Then I give one concrete example.",
+    "For example the 55-second scrape that I got to 40 ms.",
+    "Result: a clear answer in my own words."
+   ],
+   "star": {
+    "situation": "A question needs a moment.",
+    "task": "Stay clear and specific.",
+    "action": "Pause aloud, then pick one story.",
+    "result": "Short, grounded answer."
+   },
+   "note": "Terac interview tips: listen to the whole question, short pauses, specific examples.",
+   "a": "I say 'let me think' and keep pauses short. Then I give one concrete example. For example the 55-second scrape that I got to 40 ms. Result: a clear answer in my own words."
+  },
+  {
+   "id": "q12",
+   "q": "What makes you excellent at something specific?",
+   "url": "https://terac.com/blog/how-we-hire-at-terac",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "My depth is production observability and backend work.",
+    "I make sure metrics measure what they claim.",
+    "I fixed a health check that read green through outages.",
+    "Result: signals people can trust."
+   ],
+   "star": {
+    "situation": "Terac wants depth in one area.",
+    "task": "Show mine.",
+    "action": "Told the health-check story.",
+    "result": "Trustworthy health signals."
+   },
+   "note": "Terac hiring blog lists depth in one area as a signal.",
+   "a": "My depth is production observability and backend work. I make sure metrics measure what they claim. I fixed a health check that read green through outages. Result: signals people can trust."
+  }
+ ],
+ "sources": [
+  "https://www.terac.com/docs/experts/working/interviews",
+  "https://terac.com/blog/how-we-hire-at-terac",
+  "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
+  "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems"
+ ]
+}

@@ -1,0 +1,354 @@
+{
+ "venue": "alignerr",
+ "title": "Alignerr interview prep: Senior Software Engineer, AI Evaluation",
+ "interview": {
+  "when": "Thu 12-10 12:10 Cairo",
+  "role": "Senior Software Engineer, AI Evaluation (Zara AI interviewer; L3+ software engineering), $60-120/hr, 20-40 h/week, remote",
+  "format": "Automated AI interview with Zara, about 15 minutes, resume-focused, camera and microphone on",
+  "rules": "Quiet, well-lit room, face centred; no AI help or outside assistance."
+ },
+ "stories": [
+  {
+   "id": "s1",
+   "title": "The 55-second scrape",
+   "source": "bank.yaml master-b02",
+   "summary": "At Kratos a Prometheus exporter took 55 seconds per scrape. I rebuilt it to poll in the background and serve a cache, which brought it to 40 ms."
+  },
+  {
+   "id": "s2",
+   "title": "The health check that lied",
+   "source": "bank.yaml master-b03",
+   "summary": "A database check read green through real outages and a roll-up sat at 0%. I rebuilt the check on a direct connection-status gauge, which is evaluation work: does the metric measure what it claims."
+  },
+  {
+   "id": "s3",
+   "title": "My agent platform",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "summary": "Tasks go to AI coding agents, each in its own systemd unit and git worktree, with attempt caps and LLM-judge evals. I catch 'done' with nothing proved, tests edited to pass and the wrong file changed."
+  },
+  {
+   "id": "s4",
+   "title": "Sole engineer on the 24/7 alerting app",
+   "source": "bank.yaml master-b04",
+   "summary": "I built the alerting application a 24/7 operations center uses, as the sole engineer: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak, with automated tests in CI."
+  },
+  {
+   "id": "s5",
+   "title": "The schema bug caught before merge",
+   "source": "bank.yaml master-b08",
+   "summary": "I designed four tasking-schema tables with integrity constraints. Before merge I caught a trigger and column-type mismatch that would have failed every insert."
+  },
+  {
+   "id": "s6",
+   "title": "GitOps and Kubernetes migration",
+   "source": "bank.yaml master-b05",
+   "summary": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars on a stack of about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "Describe the specific technical role you played on a past engineering project and how your contributions affected the outcome.",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "I designed and built the exporter end to end at Kratos: Python, Helm chart, Grafana dashboards, 13 alert rules.",
+    "Scrapes took 55 seconds.",
+    "I moved polling to the background and served a cache.",
+    "Scrape time dropped to 40 ms."
+   ],
+   "star": {
+    "situation": "A Prometheus exporter took 55 seconds per scrape.",
+    "task": "Own the design and fix it.",
+    "action": "Poll in the background, serve a cache, ship with Helm, dashboards and 13 alert rules.",
+    "result": "Scrapes now take 40 ms."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "I designed and built the exporter end to end at Kratos: Python, Helm chart, Grafana dashboards, 13 alert rules. Scrapes took 55 seconds. I moved polling to the background and served a cache. Scrape time dropped to 40 ms."
+  },
+  {
+   "id": "q2",
+   "q": "What was the single most difficult technical problem you faced in a recent project, and how did you debug or resolve it?",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A database check read green through real outages and a roll-up sat at 0% healthy.",
+    "I traced both to what they actually measured, not what they claimed.",
+    "I rebuilt the check on a direct connection-status gauge.",
+    "Health now reflects real state."
+   ],
+   "star": {
+    "situation": "Health signals at Kratos were false: green during outages, 0% roll-up.",
+    "task": "Find why and make them true.",
+    "action": "Traced each to what it measured, rebuilt the DB check on a direct connection-status gauge, fixed the roll-up.",
+    "result": "The signals match reality."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "A database check read green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. Health now reflects real state."
+  },
+  {
+   "id": "q3",
+   "q": "How do you judge whether AI-written code is correct?",
+   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "I use AI coding agents daily on my own platform, each run in its own systemd unit and git worktree.",
+    "I read the diff against the task, run the tests, then check the claim against evidence.",
+    "I catch 'done' with nothing proved, tests edited to pass and the wrong file changed.",
+    "I name exactly where it went wrong and why."
+   ],
+   "star": {
+    "situation": "Agents report work as done on my platform.",
+    "task": "Decide whether each claim is true.",
+    "action": "Diff against the task, run and extend the tests, check failure paths, back it with LLM-judge evals.",
+    "result": "Claims are evidence-checked, so bad passes get caught."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "I use AI coding agents daily on my own platform, each run in its own systemd unit and git worktree. I read the diff against the task, run the tests, then check the claim against evidence. I catch 'done' with nothing proved, tests edited to pass and the wrong file changed. I name exactly where it went wrong and why."
+  },
+  {
+   "id": "q4",
+   "q": "Design an evaluation pipeline that measures AI model output.",
+   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "Define what correct means per task, with a held-out set of known answers.",
+    "Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels.",
+    "I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages.",
+    "Track pass rates per category across model versions."
+   ],
+   "star": {
+    "situation": "A pipeline must score model output trustworthily.",
+    "task": "Make the score mean what it says.",
+    "action": "Held-out answers, automated checks, calibrated judges, and an audit of the metric itself.",
+    "result": "Scores you can trust, not green lights that lie."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "Define what correct means per task, with a held-out set of known answers. Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels. I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages. Track pass rates per category across model versions."
+  },
+  {
+   "id": "q5",
+   "q": "Explain an instance where you had to evaluate trade-offs between speed, scalability and code maintainability.",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s1",
+   "source": "bank.yaml master-b02",
+   "answer_points": [
+    "The exporter was too slow at 55 seconds per scrape.",
+    "Polling in the background with a cache traded a little freshness for speed.",
+    "It stayed simple: Python, a Helm chart, 13 alert rules.",
+    "Result: 40 ms scrapes."
+   ],
+   "star": {
+    "situation": "Scrape cost was 55 seconds.",
+    "task": "Cut cost without a fragile design.",
+    "action": "Background polling plus cache, packaged in Helm.",
+    "result": "40 ms, still easy to maintain."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. Result: 40 ms scrapes."
+  },
+  {
+   "id": "q6",
+   "q": "How do you ensure code accuracy and reliability when building features under strict timelines?",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "I check the design against how it will really run before merging.",
+    "On a tasking schema I caught a trigger and column-type mismatch before merge.",
+    "It would have failed every insert.",
+    "Automated tests in CI back my other work."
+   ],
+   "star": {
+    "situation": "Four new tasking-schema tables with a deadline.",
+    "task": "Ship them correct.",
+    "action": "Reviewed the trigger and column types against each other before merge.",
+    "result": "Caught a mismatch that would have failed every insert."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "I check the design against how it will really run before merging. On a tasking schema I caught a trigger and column-type mismatch before merge. It would have failed every insert. Automated tests in CI back my other work."
+  },
+  {
+   "id": "q7",
+   "q": "Walk me through a project listed on your resume and explain end to end how you built it.",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I was the sole engineer on the 24/7 operations-center alerting app at Kratos.",
+    "Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO.",
+    "Overrides write to the database first, with versioned real-time updates.",
+    "Automated tests run in CI."
+   ],
+   "star": {
+    "situation": "A 24/7 operations center needed an alerting app.",
+    "task": "Build it alone, end to end.",
+    "action": "Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak, CI tests.",
+    "result": "An app the operations center uses around the clock."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "I was the sole engineer on the 24/7 operations-center alerting app at Kratos. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, with versioned real-time updates. Automated tests run in CI."
+  },
+  {
+   "id": "q8",
+   "q": "Analyze a code snippet, find subtle bugs, and explain the correction.",
+   "url": "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+   "story": "s5",
+   "source": "bank.yaml master-b08",
+   "answer_points": [
+    "I compare each piece to what it will actually do at runtime.",
+    "Example: a trigger and column type that disagreed.",
+    "I explain the defect and the fix in one sentence each.",
+    "That one would have failed every insert."
+   ],
+   "star": {
+    "situation": "Schema tables with triggers and constraints.",
+    "task": "Spot defects before they ship.",
+    "action": "Read trigger and column definitions side by side.",
+    "result": "Found the mismatch pre-merge."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "I compare each piece to what it will actually do at runtime. Example: a trigger and column type that disagreed. I explain the defect and the fix in one sentence each. That one would have failed every insert."
+  },
+  {
+   "id": "q9",
+   "q": "Compare two model responses. Which is better and why?",
+   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
+   "story": "s3",
+   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
+   "answer_points": [
+    "Correctness first, then whether it did what was asked, then clarity, then style.",
+    "I name the one concrete defect that decides it.",
+    "I do this daily reviewing AI agents' output.",
+    "I back it with a test or evidence, not a feeling."
+   ],
+   "star": {
+    "situation": "Two outputs for one task.",
+    "task": "Pick the better, defensibly.",
+    "action": "Check correctness with tests and the diff, then instruction-following, clarity, style.",
+    "result": "One named defect decides it."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "Correctness first, then whether it did what was asked, then clarity, then style. I name the one concrete defect that decides it. I do this daily reviewing AI agents' output. I back it with a test or evidence, not a feeling."
+  },
+  {
+   "id": "q10",
+   "q": "Tell me about your background and the tools you use.",
+   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
+   "story": "s6",
+   "source": "bank.yaml master-b05",
+   "answer_points": [
+    "Software engineer at Kratos since June 2025; BS in CS from George Mason.",
+    "Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm.",
+    "I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second.",
+    "I also migrated services from Docker Compose to Kubernetes."
+   ],
+   "star": {
+    "situation": "Observability platform at Kratos.",
+    "task": "Run it as code.",
+    "action": "GitOps with Helm and Grafana sidecars; Docker Compose to Kubernetes.",
+    "result": "A stack handling 6,300 samples per second."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "Software engineer at Kratos since June 2025; BS in CS from George Mason. Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes."
+  },
+  {
+   "id": "q11",
+   "q": "What is your availability, start date and rate?",
+   "url": "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I can do 20 to 40 hours a week, starting now.",
+    "My rate is $100 an hour.",
+    "If pushed: in line with the posted range and with shipping production systems.",
+    "I review AI-written code daily."
+   ],
+   "star": {
+    "situation": "The role is 20 to 40 hours a week remote.",
+    "task": "State terms plainly.",
+    "action": "One number, no hedging.",
+    "result": "Clear terms."
+   },
+   "fillers_to_avoid": [
+    "I was thinking maybe around",
+    "it depends"
+   ],
+   "a": "I can do 20 to 40 hours a week, starting now. My rate is $100 an hour. If pushed: in line with the posted range and with shipping production systems. I review AI-written code daily."
+  },
+  {
+   "id": "q12",
+   "q": "What was the hardest challenge in your previous work, how did you overcome it, and what did you learn?",
+   "url": "https://www.glassdoor.com.au/Interview/Alignerr-Remote-AI-Trainer-Interview-Questions-EI_IE10042963.0,8_KO9,26.htm",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "Hardest: signals that looked healthy but weren't.",
+    "I traced them to what they measured and rebuilt on a direct gauge.",
+    "Learned: always ask whether a metric measures what it claims.",
+    "That applies directly to evaluating model output."
+   ],
+   "star": {
+    "situation": "Green dashboards during real outages.",
+    "task": "Make health trustworthy.",
+    "action": "Traced, rebuilt on a direct connection-status gauge.",
+    "result": "True health, and a habit of auditing the metric."
+   },
+   "fillers_to_avoid": [
+    "um, like, basically",
+    "I think maybe",
+    "honestly"
+   ],
+   "a": "Hardest: signals that looked healthy but weren't. I traced them to what they measured and rebuilt on a direct gauge. Learned: always ask whether a metric measures what it claims. That applies directly to evaluating model output."
+  }
+ ],
+ "sources": [
+  "https://prachub.com/interview-guide/alignerr-software-engineer-interview-questions-guide-2026",
+  "https://www.glassdoor.com.au/Interview/Alignerr-Remote-AI-Trainer-Interview-Questions-EI_IE10042963.0,8_KO9,26.htm",
+  "/var/tmp/claude-1005/-home-eagle/c4729436-9181-4e46-bcb9-432d597d211a/scratchpad/alignerr-prep-1210.md"
+ ]
+}

@@ -53,6 +53,7 @@ from aiohttp import web
 import obsws
 import player
 import practice
+import practice_live
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -88,6 +89,7 @@ def _config_arg() -> str | None:
 
 CONFIG_FILE = load_config(_config_arg()) if __name__ == "__main__" else None
 DATA = Path(os.environ.get("VIZIER_DATA", Path.home() / ".vizier"))
+practice_live.setup(DATA)
 LOG = Path(os.environ.get("VIZIER_LOG", DATA / "events.jsonl"))
 TOKEN = os.environ.get("VIZIER_TOKEN", "")
 SCRIPTS = Path(os.environ.get("VIZIER_SCRIPTS", DATA / "scripts.md"))
@@ -1018,21 +1020,33 @@ async def settings(req):
 PREP_DIR = Path(os.environ.get("VIZIER_PREP_DIR", DATA / "prep"))
 
 
+def shipped_prep() -> Path:
+    """The packs that ship with the server (UTO-11760); a file in PREP_DIR wins."""
+    return Path(os.environ.get("VIZIER_SHIPPED_PREP") or HERE / "prep")
+
+
 def _prep_pack(path: Path) -> dict | None:
-    try:
-        d = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    return d if isinstance(d, dict) else None
+    for p in (path, shipped_prep() / path.name):
+        try:
+            d = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict):
+            return d
+    return None
 
 
 async def prep_list(req):
     """GET /prep: the venues that have a pack: {venue, title, questions (count)}."""
     rows = []
-    for f in sorted(PREP_DIR.glob("*.json")) if PREP_DIR.is_dir() else []:
-        d = _prep_pack(f)
+    names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
+    for n in names:
+        d = _prep_pack(PREP_DIR / n)
         if d:
-            rows.append({"venue": f.stem, "title": str(d.get("title") or f.stem), "questions": len(d.get("questions") or [])})
+            row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
+            if (d.get("interview") or {}).get("when"):
+                row["when"] = d["interview"]["when"]
+            rows.append(row)
     return web.json_response({"ok": True, "packs": rows})
 
 
@@ -2152,6 +2166,11 @@ async def ui_file(req):
                         headers={"Cache-Control": "no-cache"})
 
 
+async def practice_page(_):
+    return web.Response(body=(UI_DIR / "practice.html").read_bytes(), content_type="text/html", charset="utf-8",
+                        headers={"Cache-Control": "no-cache"})
+
+
 async def openapi(_):
     return web.FileResponse(ROOT / "docs" / "openapi.yaml", headers={"Content-Type": "application/yaml"})
 
@@ -2416,6 +2435,9 @@ def capture_refused(what: str, title) -> "web.Response":
 async def calls_transcript(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
+    why = await practice_live.capture_block("capture")
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
     if policy_off(CALLS.get("title")) and CALLS.get("active"):
         return capture_refused("transcript", CALLS.get("title"))
@@ -2448,9 +2470,17 @@ async def calls_card(req):
     return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 
 
+def _practice_set_mode(m: str) -> None:
+    CALLS["mode"] = m
+    _calls_save()
+
+
 async def calls_start(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
+    why = await practice_live.capture_block("capture")   # never capture during a calendar "AI interview" event
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
     if policy_off(b.get("title")) or policy_off((CALLS.get("armed") or {}).get("title")) and not b.get("title"):
         return capture_refused("start", b.get("title") or (CALLS.get("armed") or {}).get("title"))
@@ -2643,7 +2673,7 @@ async def practice_get(req):
 
 
 def make_app() -> web.Application:
-    app = web.Application(middlewares=[cors])
+    app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
     app.on_shutdown.append(close_feeds)
     r = app.router
@@ -2669,6 +2699,8 @@ def make_app() -> web.Application:
     r.add_post("/prompter/position", prompter_position)
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
+    practice_live.register(r, set_mode=_practice_set_mode)
+    r.add_get("/practice", practice_page)
     r.add_get("/calls/state", calls_state)
     r.add_get("/calls/wait", calls_wait)
     r.add_post("/calls/transcript", calls_transcript)

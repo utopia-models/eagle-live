@@ -7,7 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_queue import vz, run  # noqa: F401,E402
 
 
-def test_prep_list_and_pack(vz):
+def test_prep_list_and_pack(vz, monkeypatch):
+    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
     v, d = vz
     pd = d / "data" / "prep"
     pd.mkdir(parents=True)
@@ -27,7 +28,8 @@ def test_prep_list_and_pack(vz):
     assert miss == 404 and bad in (400, 404)
 
 
-def test_prep_empty(vz):
+def test_prep_empty(vz, monkeypatch):
+    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
     v, _ = vz
     async def f(c):
         return await (await c.get("/prep")).json()
