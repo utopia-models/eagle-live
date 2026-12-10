@@ -2786,6 +2786,15 @@ async def calls_policy(req):
     return web.json_response({"ok": True, **d})
 
 
+async def calls_policy_settings(req):
+    """GET /calls/policy: the call-policy tenant settings this server runs with (build domain, cap, build lane; no names)."""
+    import callpolicy
+    try:
+        return web.json_response({"ok": True, **callpolicy.settings()})
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 async def calls_ask(req):
     """POST /calls/ask {"text","contact"?,"call_id"?}: the ask detector. An ask becomes a scoped build job (acceptance, sandbox
     subdomain, $25 cap) read back on the Calls panel as the card's `say`; nothing is dispatched or sent from here."""
@@ -2795,7 +2804,10 @@ async def calls_ask(req):
         return web.json_response({"ok": True, "ask": False, "suppressed": True})
     if not callpolicy.detect_ask(b.get("text")):
         return web.json_response({"ok": True, "ask": False})
-    job = callpolicy.build_job(b.get("text"), b.get("contact", ""), b.get("call_id", ""))
+    try:
+        job = callpolicy.build_job(b.get("text"), b.get("contact", ""), b.get("call_id", ""))
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
     CALLS.setdefault("builds", []).append(job)
     _calls_save()
     return web.json_response({"ok": True, "ask": True, "job": job})
@@ -3049,6 +3061,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/mode", calls_mode_set)
     r.add_post("/calls/arm", calls_arm)
     r.add_post("/calls/policy", calls_policy)
+    r.add_get("/calls/policy", calls_policy_settings)
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
