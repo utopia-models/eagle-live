@@ -46,7 +46,7 @@ def test_mock_run_end_to_end_writes_score_card(vz):
         s = await (await c.post("/practice/start", json={"venue": "alignerr", "n": 3})).json()
         cards = []
         for q in s["questions"]:
-            r = await c.post(f"/practice/{s['id']}/answer?q={q['id']}", data=b"RIFFxx", headers={"Content-Type": "audio/wav"})
+            r = await c.post(f"/practice/{s['id']}/answer?q={q['id']}&wait=1", data=b"RIFFxx", headers={"Content-Type": "audio/wav"})
             cards.append(await r.json())
         got = await (await c.get(f"/calls/practice/{s['id']}")).json()
         st = await (await c.get("/calls/state")).json()
@@ -101,3 +101,24 @@ def test_shipped_packs_listed_by_prep(vz):
     l, a = run(v, f)
     assert {"alignerr", "terac", "micro1", "mercor", "braintrust"} <= {p["venue"] for p in l["packs"]}
     assert len(a["questions"]) >= 10 and all(q["a"] and q["source"] for q in a["questions"])
+
+
+def test_audio_answer_is_async_202_then_card_lands_in_the_run(vz):
+    v, tmp, mp = vz
+    import practice_live as pr
+    async def slow_stt(f):
+        await asyncio.sleep(0.2)
+        return {"text": "I rebuilt it. The result is 40 milliseconds.", "duration": 20.0}
+    mp.setattr(pr, "stt", slow_stt)
+    async def f(c):
+        s = await (await c.post("/practice/start", json={"venue": "alignerr", "n": 1})).json()
+        r = await c.post(f"/practice/{s['id']}/answer?q=q1", data=b"x", headers={"Content-Type": "audio/webm"})
+        first = (r.status, await r.json())
+        for _ in range(50):
+            got = await (await c.get(f"/calls/practice/{s['id']}")).json()
+            if got["answers"]:
+                break
+            await asyncio.sleep(0.1)
+        return first, got
+    (st, j), got = run(v, f)
+    assert st == 202 and j["pending"] and got["answers"][0]["length_s"] == 20.0 and got["status"] == "done"
