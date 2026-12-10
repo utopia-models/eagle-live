@@ -93,3 +93,32 @@ def test_arming_loads_the_brief_but_never_starts_listening(vz):
     assert r["active"] is False and a["active"] is False and a["armed"]["title"] == "Acme call"
     assert a["brief"] == "# Acme" and a["mode"] == "practice" and a["transcript"] == [] and a["cards"] == []
     assert b["active"] is True and b["armed"] is None and b["brief"] == "# Acme"   # the flip starts it; the brief stays
+
+
+def test_ended_call_is_not_active(vz):
+    v, *_ = vz
+    async def f(c):
+        await c.post("/calls/start", json={"title": "x"}, headers=H)
+        await c.post("/call/end", json={"summary": "s"})
+        return (await (await c.get("/calls/state")).json())
+    st = run(v, f)
+    assert st["active"] is False and st["postcall"]["summary"] == "s"
+
+
+def test_wait_returns_at_once_on_a_change_and_times_out_otherwise(vz):
+    import asyncio as aio, time as t
+    v, *_ = vz
+    async def f(c):
+        st = await (await c.get("/calls/state")).json()
+        since = st["updated_at"]
+        t0 = t.time(); r = await (await c.get(f"/calls/wait?since={since}&timeout=0.3")).json(); idle = t.time() - t0
+        async def late():
+            await aio.sleep(0.2)
+            await c.post("/calls/transcript", json={"speaker": "THEM", "text": "hello there?", "final": True}, headers=H)
+        task = aio.ensure_future(late())
+        t0 = t.time(); r2 = await (await c.get(f"/calls/wait?since={since}&timeout=10")).json(); pushed = t.time() - t0
+        await task
+        return idle, r, pushed, r2, (await c.get("/calls/wait?since=abc")).status
+    idle, r, pushed, r2, bad = run(v, f)
+    assert 0.25 < idle < 1.0 and r["transcript"] == []
+    assert pushed < 1.0 and r2["transcript"][-1]["text"] == "hello there?" and bad == 400

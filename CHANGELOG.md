@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`GET /calls/wait`**: `/calls/state` held open until the call changes (max 25 s), so the card producer reacts to a transcript line at once instead of on a 1 s poll. An ended call (`/call/end`) is no longer active.
+
 - **NOT LISTENING.** `POST /calls/heartbeat` from the transcript producer; `GET /calls/state` carries `capture` and the Calls tab shows a red banner on an open call whose capture is dead (the phone shows it too: `/ui/app.html?tab=calls`, one column under 760 px).
 - **Armed, never auto-listening.** `POST /calls/arm` loads the title, brief and mode from the calendar; nothing listens until the person starts the call (`POST /calls/start`).
 - **Rehearsal.** `tools/rehearse/rehearse.py` replays a recorded call through `/calls/transcript` and the copilot, and writes a JSON report (question-to-card lag, sourced cards, phone parity, post-call row).
