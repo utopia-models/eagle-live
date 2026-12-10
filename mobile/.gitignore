@@ -2,6 +2,7 @@ node_modules/
 .expo/
 dist/
 android/
+!modules/vizier-ota/android/
 ios/
 google-services.json
 *.keystore

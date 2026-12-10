@@ -1,0 +1,10 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'com.utopia.vizier.ota'
+version = '1.0.0'
+
+android {
+  namespace "com.utopia.vizier.ota"
+}
