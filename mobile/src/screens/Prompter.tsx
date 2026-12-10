@@ -21,7 +21,7 @@ const clock = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.
 import LaptopPrompter from "./LaptopPrompter";
 import { Platform, useWindowDimensions } from "react-native";
 // Wide web window (the laptop): the OBS take path on the server's speaker script. The phone keeps the offline queue reader and its take log.
-export default function Prompter() { const w = useWindowDimensions().width, wide = Platform.OS === "web" && w >= 900; return wide ? <LaptopPrompter /> : <Reader />; }
+export default function Prompter() { const w = useWindowDimensions().width, wide = Platform.OS === "web" && w >= 720; return wide ? <LaptopPrompter /> : <Reader />; }
 
 function Reader() {
   useKeepAwake();

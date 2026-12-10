@@ -28,7 +28,7 @@ export default function Calls() {
 
   const act = async (what: string, path: string, body: unknown) => { setBusy(what); setNote(""); try { await post(path, body); refresh(); } catch (e: any) { setNote(String(e?.message ?? e)); } setBusy(""); };
   const cycle = () => act("mode", "/calls/mode", { mode: MODE_ORDER[(MODE_ORDER.indexOf(v.mode) + 1) % MODE_ORDER.length] });
-  const wide = w >= 900;
+  const wide = w >= 720;
   const listen = () => { if (!v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
 
   const transcript = (
