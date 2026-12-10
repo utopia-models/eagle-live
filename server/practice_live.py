@@ -202,6 +202,14 @@ def summarize(r: dict) -> dict:
 
 
 # STT / TTS run as subprocesses in the venvs that have them (module-level so tests swap them)
+def _full_speed(*cmd: str, wait: bool = False) -> list[str]:
+    """Run at Nice=0 in its own transient unit: the display service is Nice=10, and on this loaded box a niced Kokoro/whisper takes
+    minutes (a 5 s clip was 20 s+). FLEET_NOTIFY=off: a worker dying is not a board issue."""
+    if not Path("/usr/bin/systemd-run").exists() or os.environ.get("VIZIER_NO_SYSTEMD_RUN"):
+        return list(cmd)
+    return ["systemd-run", "--user", "--quiet", "--collect", "--wait" if wait else "--pipe", "-p", "Nice=0", "-E", "FLEET_NOTIFY=off", *cmd]
+
+
 def _py(env: str, *cands: str) -> str | None:
     for c in (os.environ.get(env), *cands):
         if c and Path(c).expanduser().exists():
@@ -219,7 +227,7 @@ class SttWorker:
         py = _py("VIZIER_STT_PY", "~/.cache/eagle-ears-venv/bin/python")
         if not py:
             raise RuntimeError("no faster-whisper venv (VIZIER_STT_PY)")
-        self.p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_stt.py"), "--serve", stdin=asyncio.subprocess.PIPE,
+        self.p = await asyncio.create_subprocess_exec(*_full_speed(py, str(HERE / "practice_stt.py"), "--serve"), stdin=asyncio.subprocess.PIPE,
                                                       stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         await asyncio.wait_for(self.p.stdout.readline(), 120)   # {"ready": true}
 
@@ -268,7 +276,7 @@ async def warm_tts() -> int:
     (runs_dir() / "tts").mkdir(parents=True, exist_ok=True)
     jf = runs_dir() / "tts" / "warm-jobs.json"
     jf.write_text(json.dumps([[str(tts_path(q)), q] for q in todo]))
-    p = await asyncio.create_subprocess_exec(py, str(HERE / "practice_tts.py"), "--batch", str(jf),
+    p = await asyncio.create_subprocess_exec(*_full_speed(py, str(HERE / "practice_tts.py"), "--batch", str(jf), wait=True),
                                              stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     await p.wait()
     LOG(f"tts warmed: {sum(1 for q in todo if tts_path(q).exists())}/{len(todo)} clips")
