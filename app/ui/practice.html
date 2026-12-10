@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vizier practice</title>
+<style>
+:root{--bg:#0e1116;--fg:#e8ecf2;--dim:#8b95a5;--card:#171c24;--line:#262d38;--acc:#5aa9ff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b942}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7f9;--fg:#14181f;--dim:#5b6573;--card:#fff;--line:#d9dee6}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding:16px;max-width:860px;margin:auto}
+h1{font-size:20px;margin:0 0 4px}.dim{color:var(--dim);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+button,select{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--acc);color:#04121f;cursor:pointer}
+button.sec{background:transparent;color:var(--fg)}button:disabled{opacity:.5;cursor:default}
+#q{font-size:22px;margin:6px 0}.rec{color:var(--bad);font-weight:700}.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:13px;margin:2px 4px 2px 0;border:1px solid var(--line)}
+.ok{color:var(--ok)}.miss{color:var(--bad)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stat{min-width:110px}.stat b{display:block;font-size:22px}.refused{border-color:var(--bad)}pre{white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;margin:0}
+</style></head><body>
+<h1>Practice interview</h1>
+<div class="dim">A mock interviewer asks the pack's questions; you answer out loud; you get a score card. Nothing is recorded until you click Start practice, and only for each answer.</div>
+<div class="card row" id="setup">
+  <select id="venue"></select>
+  <select id="n"><option value="3">3 questions</option><option value="5">5 questions</option><option value="0">all questions</option></select>
+  <button id="start">Start practice</button><span class="dim" id="msg"></span>
+</div>
+<div class="card" id="run" hidden>
+  <div class="dim" id="prog"></div><div id="q"></div><div class="dim" id="src"></div>
+  <div class="row" style="margin-top:10px"><span id="state" class="dim"></span><button id="done" hidden>Done answering</button><button class="sec" id="skip" hidden>Skip</button></div>
+</div>
+<div id="cards"></div>
+<div class="card" id="sum" hidden></div>
+<script>
+const BASE=location.pathname.replace(/\/practice\/?$/,"");
+const $=id=>document.getElementById(id);let run=null,i=0,stream=null,audio=null,ctx,proc,buf=[],cnt=0,seq=0,ups=[],recQ,recT,recording=false;
+const j=async(u,o)=>{const r=await fetch(u,o);return {s:r.status,j:await r.json().catch(()=>({}))}};
+(async()=>{const {j:p}=await j(BASE+"/prep");$("venue").innerHTML=(p.packs||[]).map(v=>`<option value="${v.venue}">${v.venue} (${v.questions} q${v.when?", "+v.when:""})</option>`).join("");
+ const u=new URLSearchParams(location.search).get("venue");if(u)$("venue").value=u})();
+$("start").onclick=async()=>{
+  $("msg").textContent="";$("cards").innerHTML="";$("sum").hidden=true;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){$("msg").textContent="Mic not available: "+e.message;return}
+  const n=+$("n").value;const r=await j(BASE+"/practice/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({venue:$("venue").value,n:n||undefined})});
+  if(r.s!==200){stream.getTracks().forEach(t=>t.stop());const m=$("msg");m.textContent=r.j.error||"could not start";m.className="miss";return}
+  run=r.j;i=0;$("setup").hidden=true;$("run").hidden=false;ask()};
+async function speak(t){
+  try{const r=await fetch(BASE+"/practice/tts?text="+encodeURIComponent(t));if(!r.ok)throw 0;const a=new Audio(URL.createObjectURL(await r.blob()));audio=a;
+    await new Promise((ok,no)=>{a.onended=ok;a.onerror=no;a.play().catch(no)});return}catch(e){}
+  if("speechSynthesis" in window){await new Promise(ok=>{const u=new SpeechSynthesisUtterance(t);u.onend=ok;u.onerror=ok;speechSynthesis.speak(u)})}}
+async function ask(){
+  const q=run.questions[i];$("prog").textContent=`Question ${i+1} of ${run.questions.length} · ${run.venue}`;$("q").textContent=q.q;$("src").textContent="";
+  $("done").hidden=true;$("skip").hidden=true;$("state").textContent="Asking...";$("state").className="dim";
+  await speak(q.q);startRec()}
+async function startRec(){
+  // 16 kHz mono PCM, sent in ~3 s chunks WHILE he talks, so the server has transcribed all but the last piece when he stops
+  ctx=new AudioContext({sampleRate:16000});const src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);
+  const ratio=ctx.sampleRate/16000;buf=[];cnt=0;seq=0;ups=[];const q=run.questions[i].id;recQ=q;
+  proc.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),n=Math.floor(d.length/ratio),o=new Int16Array(n);
+    for(let k=0;k<n;k++)o[k]=Math.max(-1,Math.min(1,d[Math.floor(k*ratio)]))*32767;buf.push(o);cnt+=n;if(cnt>=48000)flush(false)};
+  src.connect(proc);proc.connect(ctx.destination);recording=true;
+  $("state").textContent="REC: answer now";$("state").className="rec";$("done").hidden=false;$("skip").hidden=false;
+  recT=setTimeout(()=>$("done").click(),120000)}
+function flush(last){
+  const out=new Int16Array(cnt);let p=0;for(const b of buf){out.set(b,p);p+=b.length}buf=[];cnt=0;const n=seq++;
+  ups.push(fetch(`${BASE}/practice/${run.id}/chunk?q=${recQ}&n=${n}&last=${last?1:0}`,{method:"POST",headers:{"Content-Type":"audio/pcm"},body:out.buffer}).then(r=>r.json().then(j=>({s:r.status,j}))))}
+function stopRec(){recording=false;clearTimeout(recT);proc.disconnect();ctx.close()}
+$("done").onclick=async()=>{if(!recording)return;stopRec();flush(true);$("done").hidden=true;$("skip").hidden=true;$("state").textContent="Scoring...";$("state").className="dim";
+  const q=run.questions[i];const rs=await Promise.all(ups);const bad=rs.find(x=>x.s>=300);
+  if(bad){$("state").textContent="Error: "+(bad.j.error||bad.s);if(bad.j.refused)$("run").classList.add("refused");return}
+  let got=null;for(let k=0;k<600&&!got;k++){const s=await j(`${BASE}/calls/practice/${run.id}`);got=(s.j.answers||[]).find(a=>a.question_id===q.id);
+    if(!got&&s.j.errors&&s.j.errors[q.id]){$("state").textContent="Error: "+s.j.errors[q.id];return}
+    if(got){card(got);next({summary:s.j.summary});return}await new Promise(ok=>setTimeout(ok,300))}
+  $("state").textContent="Timed out waiting for the transcript"};
+$("skip").onclick=()=>{if(recording)stopRec();next({})};
+function card(c){
+  const d=document.createElement("div");d.className="card";
+  const star=["situation","task","action","result"].map(k=>`<span class="pill ${c.star.present.includes(k)?"ok":"miss"}">${k}: ${c.star.present.includes(k)?"present":"missing"}</span>`).join("");
+  d.innerHTML=`<b></b><div class="row" style="margin:8px 0"><div class="stat"><b>${c.length_s}s</b><span class="dim">${c.length_verdict}</span></div>
+   <div class="stat"><b>${c.fillers.count}</b><span class="dim">filler words</span></div><div class="stat"><b>${c.wpm}</b><span class="dim">words/min</span></div></div>
+   <div>${star}</div><div style="margin-top:8px">${c.story.used?'<span class="ok">Used the right story</span>':'Should have used: <b class="miss"></b>'}
+   <span class="dim"> (${c.story.source||""})</span></div><details style="margin-top:8px"><summary class="dim">What you said</summary><pre></pre></details>`;
+  d.querySelector("b").textContent=c.q;d.querySelector("pre").textContent=c.transcript||"(nothing heard)";
+  const m=d.querySelector(".miss");if(m&&m.tagName==="B")m.textContent=c.story.should_have_used||"";
+  $("cards").appendChild(d)}
+function next(r){i++;if(i<run.questions.length){ask();return}
+  stream.getTracks().forEach(t=>t.stop());$("run").hidden=true;const s=r.summary||{};
+  $("sum").hidden=false;$("sum").innerHTML=`<b>Run complete</b><div class="dim">Average ${s.avg_length_s||0}s per answer, ${s.total_fillers||0} filler words. Saved: <a href="${BASE}/calls/practice/${run.id}" style="color:var(--acc)">/calls/practice/${run.id}</a></div><div style="margin-top:8px"><button onclick="location.reload()">Practice again</button></div>`}
+</script></body></html>

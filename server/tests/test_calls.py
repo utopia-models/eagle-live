@@ -65,7 +65,7 @@ def test_cards_append_and_caps(vz):
             await c.post("/calls/transcript", json={"speaker": "ME", "text": f"l{i}", "final": True}, headers=H)
         return await (await c.get("/calls/state")).json()
     st = run(v, f)
-    assert len(st["cards"]) == 50 and st["cards"][-1]["asked"] == "q54" and set(st["cards"][0]) == {"id", "t", "asked", "say", "next", "used"}
+    assert len(st["cards"]) == 50 and st["cards"][-1]["asked"] == "q54" and set(st["cards"][0]) == {"id", "t", "asked", "say", "next", "source", "used"}
     assert len(st["transcript"]) == 300 and st["transcript"][-1]["text"] == "l309"
 
 
@@ -109,3 +109,25 @@ def test_posts_need_the_secret_and_get_is_open(vz, path):
         return r1.status, r2.status, r3.status, await r3.json()
     s1, s2, s3, j = run(v, f)
     assert (s1, s2, s3) == (403, 403, 200) and j["transcript"] == [] and j["cards"] == []
+
+
+def test_listen_needs_a_paired_device_token(vz):
+    """POST /calls/listen opens the call only for a paired device (X-Vizier-Listen = DATA/listen.token); /calls/state stays armed and never goes active by itself."""
+    v, *_ = vz
+
+    async def f(c):
+        await c.post("/calls/arm", json={"title": "Yusuf"})
+        before = await (await c.get("/calls/state")).json()
+        none = await c.post("/calls/listen", json={})
+        bad = await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": "nope"})
+        still = await (await c.get("/calls/state")).json()
+        tok = v.listen_token()
+        ok = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
+        after = await (await c.get("/calls/state")).json()
+        again = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
+        return before, none.status, bad.status, still, ok, after, again, oct(v.DATA.joinpath("listen.token").stat().st_mode & 0o777)
+    before, n, b, still, ok, after, again, mode = run(v, f)
+    assert before["active"] is False and before["armed"]["title"] == "Yusuf"
+    assert n == 403 and b == 403 and still["active"] is False
+    assert ok["active"] is True and ok["title"] == "Yusuf" and after["active"] is True and again.get("already") is True
+    assert mode == "0o600"

@@ -1,0 +1,494 @@
+"""PRACTICE: a mock AI interviewer (Yoodli / Final Round AI shape: the question, your answer out loud, a score card).
+
+(GET /prep, /prep/<venue>: in vizier.py; the packs are server/prep/<venue>.json)
+POST /practice/start {venue,n}   starts a run (mode -> practice); refused during a calendar event titled "AI interview..."
+GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 when it is not on this box (the page then speaks it itself)
+POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> faster-whisper -> a score card
+GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
+The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." is on; practice
+happens before an interview, never during. The calendar is read with VIZIER_CAL_CMD (JSON events, default fleet_calendar.py events).
+"""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shlex
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from aiohttp import web
+
+HERE = Path(__file__).resolve().parent
+DATA: Path = Path.home() / ".vizier"
+LOG = lambda m: print(f"[practice] {m}", file=sys.stderr, flush=True)   # noqa: E731
+FLEET_CAL = "/srv/utopia-fleet/lib/_infra/scripts/fleet_calendar.py"
+EVENT_RE = re.compile(r"^\s*ai[\s-]+interview", re.I)
+
+
+def setup(data: Path) -> None:
+    global DATA
+    DATA = data
+
+
+def prep_dirs() -> list[Path]:
+    """DATA/prep (VIZIER_PREP_DIR) wins over the packs shipped in server/prep."""
+    return [Path(os.environ.get("VIZIER_PREP_DIR") or DATA / "prep"), HERE / "prep"]
+
+
+def load_pack(venue: str) -> dict | None:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue or ""):
+        return None
+    for d in prep_dirs():
+        try:
+            p = json.loads((d / f"{venue}.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(p, dict) and isinstance(p.get("questions"), list):
+            return p
+    return None
+
+
+# ---------- policy: never capture during an "AI interview" event ----------
+
+_CAL: dict = {"t": 0.0, "events": None, "err": "", "ok_t": 0.0}
+
+
+def _cal_cmd() -> list[str] | None:
+    c = os.environ.get("VIZIER_CAL_CMD")
+    if c is not None:
+        return shlex.split(c) if c.strip() and c.strip() != "off" else None
+    if os.environ.get("PYTEST_CURRENT_TEST") or not Path(FLEET_CAL).exists():
+        return None
+    return [sys.executable, FLEET_CAL, "events", "{start}", "{end}"]
+
+
+async def _read_events() -> list[dict]:
+    f = os.environ.get("VIZIER_CAL_EVENTS_FILE")   # a fixed list (tests, and the live check's "AI interview: test" event)
+    if f:
+        return json.loads(Path(f).read_text())
+    cmd = _cal_cmd()
+    if not cmd:
+        return []
+    now = dt.datetime.now(dt.timezone.utc)
+    cmd = [a.replace("{start}", (now - dt.timedelta(hours=12)).isoformat()).replace("{end}", (now + dt.timedelta(hours=12)).isoformat())
+           for a in cmd]
+    p = await asyncio.create_subprocess_exec(*_full_speed(*cmd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await asyncio.wait_for(p.communicate(), 60)
+    if p.returncode != 0:
+        raise RuntimeError(f"calendar command exit {p.returncode}")
+    return json.loads(out)
+
+
+def _parse(s) -> dt.datetime | None:
+    try:
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
+    for e in events or []:
+        if e.get("all_day") or e.get("status") == "cancelled" or not EVENT_RE.match(str(e.get("summary") or "")):
+            continue
+        s, en = _parse(e.get("start")), _parse(e.get("end"))
+        if s and en and s <= now < en:
+            return e
+    return None
+
+
+_BG: set = set()
+
+
+async def _refresh_cal() -> None:
+    _CAL["busy"] = True
+    now = time.time()
+    try:
+        _CAL.update(events=await _read_events(), err="", ok_t=now)
+    except Exception as e:   # noqa: BLE001
+        _CAL["err"] = f"{type(e).__name__}: {e}"[:200]
+        if now - _CAL.get("ok_t", 0) > 900:   # no good read in 15 min: unknown calendar = no capture
+            _CAL["events"] = None
+    finally:
+        _CAL["t"] = time.time()
+        _CAL["busy"] = False
+
+
+async def capture_block(what: str = "capture") -> str | None:
+    """None = allowed. Else the reason; a log line is written. Calendar unreadable = refused (never capture on a guess)."""
+    if not (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()):
+        return None
+    now = time.time()
+    if _CAL["events"] is None and not _CAL.get("ok_t"):   # nothing read yet (the startup preload normally has): wait for the first read
+        await _refresh_cal()
+    elif now - _CAL["t"] > 60:   # stale-while-revalidate: the answer path never waits on a slow calendar call
+        if not _CAL.get("busy"):
+            t = asyncio.get_event_loop().create_task(_refresh_cal())
+            _BG.add(t)
+            t.add_done_callback(_BG.discard)
+    if _CAL["events"] is None:
+        msg = f"{what} refused: calendar unreadable ({_CAL['err']})"
+        LOG(msg)
+        return msg
+    e = match_interview(_CAL["events"], dt.datetime.now(dt.timezone.utc))
+    if e:
+        msg = f"{what} refused: calendar event '{e.get('summary')}' is on until {e.get('end')} (practice happens before, never during)"
+        LOG(msg)
+        return msg
+    return None
+
+
+# ---------- the score card ----------
+
+FILLER_RE = re.compile(r"\b(um+|uh+|uhm|er|erm|ah|hmm+|you know|i mean|kind of|sort of|basically|literally)\b", re.I)
+STAR_RE = {
+    "situation": r"\b(when|at kratos|at my job|we had|there was|the problem|was taking|was showing|used to|our team|the team|in my last|currently)\b",
+    "task": r"\b(i needed|i had to|my job|my task|the goal|i was asked|i was responsible|needed to|had to|the challenge|my role)\b",
+    "action": r"\b(i (built|rebuilt|wrote|traced|changed|designed|added|moved|made|set up|ran|read|checked|fixed|replaced|switched|created|"
+              r"tested|reviewed|caught|decided|started|used))\b",
+    "result": r"\b(result|now|cut|reduced|dropped|from \d+|to \d+|\d+ ?(ms|milliseconds|seconds|s|%|percent|x)\b|faster|never|true|accurate)",
+}
+
+
+def _tok(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 4}
+
+
+def score_answer(q: dict, story: dict | None, text: str, duration: float) -> dict:
+    words = re.findall(r"[A-Za-z0-9']+", text)
+    fl: dict = {}
+    for m in FILLER_RE.findall(text):
+        k = (m[0] if isinstance(m, tuple) else m).lower()
+        fl[k] = fl.get(k, 0) + 1
+    star = {k: bool(re.search(p, text, re.I)) for k, p in STAR_RE.items()}
+    used = False
+    if story:
+        keys = _tok(f"{story.get('title','')} {story.get('summary','')}") - {"which", "about", "would", "there", "their", "these"}
+        used = len(keys & _tok(text)) >= 3
+    d = max(0.0, float(duration or 0))
+    verdict = "too short (under 30 s)" if d < 30 else "too long (over 90 s)" if d > 90 else "good (30-90 s)" if d > 60 else "good (30-60 s)"
+    return {"question_id": q.get("id"), "q": q.get("q"), "length_s": round(d, 1), "length_verdict": verdict, "words": len(words),
+            "wpm": round(len(words) / d * 60) if d >= 1 else 0, "fillers": {"count": sum(fl.values()), "by_word": fl},
+            "star": {"present": [k for k, v in star.items() if v], "missing": [k for k, v in star.items() if not v]},
+            "story": {"id": (story or {}).get("id"), "title": (story or {}).get("title"), "source": q.get("source"),
+                      "used": used, "should_have_used": None if used else (story or {}).get("title")},
+            "answer_points": q.get("answer_points", []), "transcript": text}
+
+
+# ---------- runs ----------
+
+def runs_dir() -> Path:
+    return DATA / "practice"
+
+
+def run_path(rid: str) -> Path | None:
+    return runs_dir() / f"{rid}.json" if re.fullmatch(r"[a-z0-9-]{4,40}", rid or "") else None
+
+
+def save_run(r: dict) -> None:
+    runs_dir().mkdir(parents=True, exist_ok=True)
+    p = run_path(r["id"])
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(r, indent=1))
+    tmp.replace(p)
+
+
+def load_run(rid: str) -> dict | None:
+    p = run_path(rid)
+    try:
+        return json.loads(p.read_text()) if p else None
+    except (OSError, ValueError):
+        return None
+
+
+def summarize(r: dict) -> dict:
+    a = r["answers"]
+    if not a:
+        return {}
+    return {"answered": len(a), "of": len(r["questions"]), "avg_length_s": round(sum(x["length_s"] for x in a) / len(a), 1),
+            "total_fillers": sum(x["fillers"]["count"] for x in a),
+            "star_missing": {k: sum(1 for x in a if k in x["star"]["missing"]) for k in ("situation", "task", "action", "result")},
+            "stories_missed": [x["story"]["should_have_used"] for x in a if x["story"]["should_have_used"]]}
+
+
+# STT / TTS run as subprocesses in the venvs that have them (module-level so tests swap them)
+def _full_speed(*cmd: str, wait: bool = False) -> list[str]:
+    """Run at Nice=0 in its own transient unit: the display service is Nice=10, and on this loaded box a niced Kokoro/whisper takes
+    minutes (a 5 s clip was 20 s+). FLEET_NOTIFY=off: a worker dying is not a board issue."""
+    if not Path("/usr/bin/systemd-run").exists() or os.environ.get("VIZIER_NO_SYSTEMD_RUN"):
+        return list(cmd)
+    return ["systemd-run", "--user", "--quiet", "--collect", "--wait" if wait else "--pipe", "-p", "Nice=0", "-E", "FLEET_NOTIFY=off", *cmd]
+
+
+def _py(env: str, *cands: str) -> str | None:
+    for c in (os.environ.get(env), *cands):
+        if c and Path(c).expanduser().exists():
+            return str(Path(c).expanduser())
+    return None
+
+
+class SttWorker:
+    """One long-lived faster-whisper process (the model stays loaded: no per-answer load, and a busy box only costs inference)."""
+    def __init__(self):
+        self.p = None
+        self.lock = asyncio.Lock()
+
+    async def _spawn(self):
+        py = _py("VIZIER_STT_PY", "~/.cache/eagle-ears-venv/bin/python")
+        if not py:
+            raise RuntimeError("no faster-whisper venv (VIZIER_STT_PY)")
+        self.p = await asyncio.create_subprocess_exec(*_full_speed(py, str(HERE / "practice_stt.py"), "--serve"), stdin=asyncio.subprocess.PIPE,
+                                                      stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        await asyncio.wait_for(self.p.stdout.readline(), 120)   # {"ready": true}
+
+    async def run(self, path: Path, pcm: bool) -> dict:
+        async with self.lock:
+            if self.p is None or self.p.returncode is not None:
+                await self._spawn()
+            self.p.stdin.write((json.dumps({"path": str(path), "pcm": pcm}) + "\n").encode())
+            await self.p.stdin.drain()
+            line = await asyncio.wait_for(self.p.stdout.readline(), 300)
+            if not line:
+                self.p = None
+                raise RuntimeError("stt worker died")
+            out = json.loads(line)
+            if "error" in out:
+                raise RuntimeError("stt failed: " + out["error"])
+            return out
+
+
+STT = SttWorker()
+
+
+async def stt(audio: Path) -> dict:
+    return await STT.run(audio, audio.suffix == ".pcm")
+
+
+def all_pack_questions() -> list[str]:
+    out = []
+    for d in prep_dirs():
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            p = load_pack(f.stem)
+            out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
+    return list(dict.fromkeys(out))
+
+
+def tts_path(text: str) -> Path:
+    return runs_dir() / "tts" / (hashlib.sha256(text.encode()).hexdigest()[:20] + ".wav")
+
+
+async def warm_tts() -> int:
+    """Generate every pack question's audio that is not cached yet, in one Kokoro process. Nothing is generated while he practices."""
+    py = _py("VIZIER_TTS_PY", "/opt/voice-v3/venv/bin/python")
+    todo = [q for q in all_pack_questions() if not tts_path(q).exists()]
+    if not py or not todo:
+        return 0
+    (runs_dir() / "tts").mkdir(parents=True, exist_ok=True)
+    jf = runs_dir() / "tts" / "warm-jobs.json"
+    jf.write_text(json.dumps([[str(tts_path(q)), q] for q in todo]))
+    p = await asyncio.create_subprocess_exec(*_full_speed(py, str(HERE / "practice_tts.py"), "--batch", str(jf), wait=True),
+                                             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    await p.wait()
+    LOG(f"tts warmed: {sum(1 for q in todo if tts_path(q).exists())}/{len(todo)} clips")
+    return len(todo)
+
+
+# ---------- handlers ----------
+
+def _j(d, status=200):
+    return web.json_response(d, status=status)
+
+
+async def practice_start(req, set_mode=None):
+    try:
+        b = await req.json()
+    except ValueError:
+        b = {}
+    why = await capture_block("practice")
+    if why:
+        return _j({"ok": False, "error": why, "refused": True}, 409)
+    venue = str(b.get("venue") or "").lower()
+    pack = load_pack(venue)
+    if not pack:
+        return _j({"ok": False, "error": "no prep pack for that venue"}, 404)
+    qs = pack["questions"]
+    n = b.get("n")
+    if isinstance(n, int) and not isinstance(n, bool) and 0 < n < len(qs):
+        qs = qs[:n]
+    stories = {s["id"]: s for s in pack.get("stories", []) if isinstance(s, dict) and s.get("id")}
+    r = {"id": time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4], "venue": venue, "started_at": time.time(), "questions": qs,
+         "stories": stories, "answers": [], "status": "running", "summary": {}}
+    save_run(r)
+    if set_mode:
+        set_mode("practice")
+    LOG(f"run {r['id']} started: {venue}, {len(qs)} questions")
+    return _j({"ok": True, "id": r["id"], "venue": venue, "questions": [{k: q.get(k) for k in ("id", "q", "story", "source")} for q in qs]})
+
+
+async def practice_answer(req):
+    rid = req.match_info["id"]
+    r = load_run(rid)
+    if not r:
+        return _j({"ok": False, "error": "no such run"}, 404)
+    why = await capture_block("practice answer")
+    if why:
+        return _j({"ok": False, "error": why, "refused": True}, 409)
+    q = next((x for x in r["questions"] if x.get("id") == req.query.get("q")), None)
+    if not q:
+        return _j({"ok": False, "error": "unknown question id (q=)"}, 400)
+    raw = await req.read()
+    ctype = req.headers.get("Content-Type", "")
+    audio = None
+    if ctype.startswith("application/json"):   # a typed/synthetic answer: {"text", "duration_s"}
+        try:
+            b = json.loads(raw or b"{}")
+        except ValueError:
+            b = {}
+        res = {"text": str(b.get("text") or ""), "duration": float(b.get("duration_s") or 0)}
+    else:
+        if not raw:
+            return _j({"ok": False, "error": "empty audio"}, 400)
+        ext = ".wav" if "wav" in ctype else ".webm"
+        ad = runs_dir() / r["id"]
+        ad.mkdir(parents=True, exist_ok=True)
+        audio = ad / f"{q['id']}{ext}"
+        audio.write_bytes(raw)
+        res = None
+    if req.query.get("wait") == "1" or audio is None:
+        return await _finish(r["id"], q, audio, res)
+    # STT can take minutes on a busy box and the server kills a handler at 75 s: answer 202 now, the card lands in the run
+    # (GET /calls/practice/<id>: answers[], or errors[<q>])
+    t = asyncio.get_event_loop().create_task(_finish(r["id"], q, audio, None, quiet=True))
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+    return _j({"ok": True, "pending": True, "question_id": q["id"]}, 202)
+
+
+_TASKS: set = set()
+_RUN_LOCK: dict = {}
+
+
+async def _finish(rid: str, q: dict, audio, res, quiet: bool = False):
+    lock = _RUN_LOCK.setdefault(rid, asyncio.Lock())
+    try:
+        if res is None:
+            res = await stt(audio)
+    except Exception as e:   # noqa: BLE001
+        LOG(f"stt error: {e}")
+        async with lock:
+            r = load_run(rid)
+            r.setdefault("errors", {})[q["id"]] = str(e)[:300]
+            save_run(r)
+        return None if quiet else _j({"ok": False, "error": str(e)[:300]}, 502)
+    async with lock:
+        r = load_run(rid)
+        card = score_answer(q, r["stories"].get(q.get("story")), res["text"], res["duration"])
+        r["answers"] = [a for a in r["answers"] if a["question_id"] != q["id"]] + [card]
+        r.get("errors", {}).pop(q["id"], None)
+        r["summary"] = summarize(r)
+        if len(r["answers"]) >= len(r["questions"]):
+            r["status"] = "done"
+        save_run(r)
+    return None if quiet else _j({"ok": True, "card": card, "status": r["status"], "summary": r["summary"]})
+
+
+_CHUNKS: dict = {}
+
+
+async def practice_chunk(req):
+    """POST /practice/<id>/chunk?q=&n=&last=0|1: raw s16le 16 kHz mono PCM of the answer so far (the page sends ~5 s at a time while
+    he talks). Each chunk is transcribed as it lands, so after he stops only the last piece is left (a few seconds)."""
+    rid = req.match_info["id"]
+    r = load_run(rid)
+    q = next((x for x in (r or {}).get("questions", []) if x.get("id") == req.query.get("q")), None)
+    if not q:
+        return _j({"ok": False, "error": "unknown run or question"}, 404)
+    try:
+        n = int(req.query.get("n", "0"))
+    except ValueError:
+        return _j({"ok": False, "error": "n"}, 400)
+    if n == 0:
+        why = await capture_block("practice answer")
+        if why:
+            return _j({"ok": False, "error": why, "refused": True}, 409)
+    raw = await req.read()
+    ad = runs_dir() / rid
+    ad.mkdir(parents=True, exist_ok=True)
+    f = ad / f"{q['id']}.{n}.pcm"
+    f.write_bytes(raw[: len(raw) // 2 * 2])
+    st = _CHUNKS.setdefault((rid, q["id"]), {"text": {}, "samples": {}, "last": None})
+    if req.query.get("last") == "1":
+        st["last"] = n
+    t = asyncio.get_event_loop().create_task(_chunk_done(rid, q, n, f, st))
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+    return _j({"ok": True, "pending": True, "n": n}, 202)
+
+
+async def _chunk_done(rid, q, n, f, st):
+    try:
+        res = await stt(f)
+    except Exception as e:   # noqa: BLE001
+        LOG(f"stt error: {e}")
+        r = load_run(rid)
+        r.setdefault("errors", {})[q["id"]] = str(e)[:300]
+        save_run(r)
+        return
+    st["text"][n], st["samples"][n] = res["text"], res["duration"]
+    if st["last"] is not None and all(i in st["text"] for i in range(st["last"] + 1)):
+        _CHUNKS.pop((rid, q["id"]), None)
+        await _finish(rid, q, None, {"text": " ".join(st["text"][i] for i in range(st["last"] + 1) if st["text"][i]).strip(),
+                                      "duration": round(sum(st["samples"].values()), 2)}, quiet=True)
+
+
+async def practice_tts(req):
+    text = (req.query.get("text") or "").strip()[:600]
+    f = tts_path(text)
+    if not text or not f.exists():   # never generated live: the page speaks it with the browser's voice
+        return _j({"ok": False, "error": "not pre-generated"}, 404)
+    return web.FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+
+
+async def runs_list(_):
+    d = runs_dir()
+    out = []
+    for f in sorted(d.glob("*.json"), reverse=True)[:50] if d.is_dir() else []:
+        r = load_run(f.stem)
+        if r:
+            out.append({"id": r["id"], "venue": r["venue"], "status": r["status"], "summary": r.get("summary", {})})
+    return _j({"ok": True, "runs": out})
+
+
+async def run_get(req):
+    r = load_run(req.match_info["id"])
+    return _j({"ok": True, **r}) if r else _j({"ok": False, "error": "no such run"}, 404)
+
+
+def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = None) -> None:
+    async def start(req):
+        return await practice_start(req, set_mode)
+    for pre in ("", "/api/vizier"):   # the phone reaches Vizier under /api/vizier
+        r.add_post(pre + "/practice/start", start)
+        r.add_post(pre + "/practice/{id}/answer", practice_answer)
+        r.add_post(pre + "/practice/{id}/chunk", practice_chunk)
+        r.add_get(pre + "/practice/tts", practice_tts)
+        r.add_get(pre + "/calls/practice", runs_list)
+    if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":
+        async def preload(_app):
+            async def go():
+                try:
+                    await _refresh_cal()   # prime the calendar read so no answer waits on it
+                    await warm_tts()
+                    async with STT.lock:
+                        if STT.p is None:
+                            await STT._spawn()
+                except Exception as e:   # noqa: BLE001
+                    LOG(f"preload: {e}")
+            asyncio.get_event_loop().create_task(go())
+        app.on_startup.append(preload)

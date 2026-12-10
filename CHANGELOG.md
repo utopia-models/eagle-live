@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **`scripts/vizier-load`.** Script files (copy-draft v1s with `copied_from:` front matter, or plain prose) go into the record queue as real, recordable scripts: ready, counted, reached by Next, every spoken line on the VSLs tab. No read-only draft list (ask 8504).
+- **Practice mode (mock AI interviewer).** `GET /prep` and `GET /prep/<venue>` serve question packs (alignerr, micro1, terac, mercor, braintrust; each question names the story and source to use and the public URL it came from). `/practice` is the page: Start practice, the question is spoken (Kokoro, Voice v3, else the browser's voice), the answer is recorded from the browser mic for that answer only, transcribed locally (faster-whisper) and scored (length, filler words, STAR parts present or missing, the story it should have used). Each run is written to `/calls/practice/<id>`. Policy: while a calendar event titled "AI interview..." is on, practice and capture (`/calls/start`, `/calls/transcript`) refuse with 409 and a log line (`VIZIER_CAL_CMD`).
+
 - **`GET /calls/wait`**: `/calls/state` held open until the call changes (max 25 s), so the card producer reacts to a transcript line at once instead of on a 1 s poll. An ended call (`/call/end`) is no longer active.
 
 - **NOT LISTENING.** `POST /calls/heartbeat` from the transcript producer; `GET /calls/state` carries `capture` and the Calls tab shows a red banner on an open call whose capture is dead (the phone shows it too: `/ui/app.html?tab=calls`, one column under 760 px).
