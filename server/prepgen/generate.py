@@ -1,0 +1,156 @@
+"""Prep pack generator (UTO-11765): profile + job post + research + kit rules -> a pack of real questions with full spoken answers.
+
+  plan   one model call reads the post and picks the role-specific questions (technical, story) and what to ask them back
+  answer one model call per question (at most 3 in flight, run at nice 10: a loaded box must keep its voice services),
+         prompted with the profile, the post and the kit rules for that kind
+  gate   prepgen.gate checks every answer; a failing answer is regenerated twice with the findings fed back, then DROPPED.
+         A made-up number or name never ships (it is dropped, not softened).
+The model call is injected (`ask`) so tests run without one. The output is the existing pack shape (interview, questions, cards, ask_them,
+process, sources) so the Prep screen, the drill and the mock all read it unchanged."""
+from __future__ import annotations
+
+import asyncio
+import re
+from dataclasses import dataclass, field
+from typing import Awaitable, Callable
+
+import mock_llm
+from .gate import KIT, Context, Finding, gate, words
+from .profile import Profile
+
+MAX_PARALLEL = 3
+NICE = 10
+RETRIES = 2
+Ask = Callable[[str], Awaitable[str]]
+
+# (kind, question) in the order a recruiter screen runs; {company}/{role} come from the job
+BASE = [
+    ("intro", "Tell me about yourself."),
+    ("why_role", "Why are you interested in this role?"),
+    ("leave", "Why are you looking to leave your current role?"),
+    ("clients", "Have you worked directly with clients or stakeholders?"),
+    ("location", "Where are you based?"),
+    ("authorization", "Are you authorized to work in the US?"),
+    ("salary", "What are your salary expectations?"),
+    ("start", "When could you start?"),
+]
+PLANNED = {"technical": 3, "story": 2}
+
+
+@dataclass
+class Job:
+    company: str
+    role: str
+    venue: str = ""
+    post_text: str = ""
+    research: str = ""
+    when: str = ""
+    format: str = "Recruiter phone screen, about 30 minutes."
+    interviewer: str = ""
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "pack"
+
+
+def _kit_block(kind: str) -> tuple[str, list[str]]:
+    e = KIT["kinds"][kind]["entry"]
+    ent = KIT["entries"][e]
+    return f"KIT RULES ({e}):\n" + "\n".join("- " + r for r in ent["rules"]), ent["sources"]
+
+
+def plan_prompt(p: Profile, j: Job) -> str:
+    return (
+        f"You prepare a candidate for a {j.format.lower()} for the {j.role} role at {j.company}.\n"
+        "Use ONLY the job post and research below to choose questions this interviewer would really ask for THIS role.\n"
+        f"JOB POST:\n{j.post_text[:6000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:3000] or '(none)'}\n\nCANDIDATE:\n" + "\n".join(p.prompt_lines()) + "\n\n"
+        f'Reply with only JSON: {{"technical": [{PLANNED["technical"]} questions about skills the post names, each a full question],'
+        f' "story": [{PLANNED["story"]} behavioral questions the role calls for], "asks": [3 questions the candidate should ask the interviewer, specific to the role]}}')
+
+
+def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[Finding]) -> str:
+    kit, _ = _kit_block(kind)
+    lo, hi = KIT["kinds"][kind]["words"]
+    fb = ("\nYOUR LAST DRAFT FAILED THESE CHECKS, fix every one:\n" + "\n".join(f"- {f.why}" for f in feedback)) if feedback else ""
+    return (
+        f"Write the exact words the candidate says aloud, first person, to answer this question in a {j.format.lower()} for the {j.role} role at {j.company}.\n"
+        f"QUESTION: {question}\n\nCANDIDATE (the ONLY source of facts; never invent a number, employer, tool, date or place):\n" + "\n".join(p.prompt_lines()) + "\n\n"
+        f"JOB POST:\n{j.post_text[:4000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:2000] or '(none)'}\n\n{kit}\n\n"
+        f"FORM: {lo}-{hi} words of natural speech in complete sentences, contractions, no bullet points, no labels, no stage directions, no quotation marks. "
+        "Say a number as 'about'. If the candidate's record does not cover the question, answer honestly from what it does cover and pivot to the role; never make something up."
+        f"{fb}\nReply with only the answer text.")
+
+
+def clean(text: str) -> str:
+    t = text.strip().strip('"').strip()
+    t = re.sub(r"^(?:answer|response)\s*:\s*", "", t, flags=re.I)
+    return re.sub(r"\s+", " ", t)
+
+
+async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ctx: Context) -> tuple[str | None, list[Finding]]:
+    """-> (answer, []) when one passes the gate within RETRIES regenerations, else (None, the last findings)."""
+    fb: list[Finding] = []
+    for _ in range(RETRIES + 1):
+        a = clean(await ask(answer_prompt(p, j, kind, question, fb)))
+        fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question))
+        if not fb:
+            return a, []
+    return None, fb
+
+
+async def plan(p: Profile, j: Job, ask: Ask) -> dict:
+    d = mock_llm.parse_json(await ask(plan_prompt(p, j)))
+    out = {}
+    for k in ("technical", "story", "asks"):
+        v = d.get(k)
+        out[k] = [clean(x) for x in v if isinstance(x, str) and 8 < len(x) < 240][: PLANNED.get(k, 3)] if isinstance(v, list) else []
+    return out
+
+
+def default_ask() -> Ask:
+    async def ask(prompt: str) -> str:
+        return await mock_llm.ask(prompt, 120, NICE)
+    return ask
+
+
+async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
+    """Build a pack. Raises mock_llm.LLMUnavailable when the planner cannot run: a missing model never becomes made-up questions."""
+    ask = ask or default_ask()
+    sem = asyncio.Semaphore(MAX_PARALLEL)
+
+    async def limited(prompt: str) -> str:
+        async with sem:
+            return await ask(prompt)
+
+    pl = await plan(p, j, limited)
+    qs = []
+    qs += [(k, q.replace("{company}", j.company).replace("{role}", j.role)) for k, q in BASE[:4]]
+    qs += [("technical", q) for q in pl["technical"]] + [("story", q) for q in pl["story"]]
+    qs += [(k, q) for k, q in BASE[4:]]
+    ctx = Context(p, f"{j.company} {j.role}\n{j.post_text}\n{j.research}")
+    res = await asyncio.gather(*[make_answer(p, j, k, q, limited, ctx) for k, q in qs], return_exceptions=True)
+    questions, dropped, sources = [], [], []
+    for (k, q), r in zip(qs, res):
+        if isinstance(r, mock_llm.LLMUnavailable):
+            raise r
+        if isinstance(r, Exception):
+            raise r
+        a, fb = r
+        if a is None:
+            dropped.append({"q": q, "kind": k, "findings": [{"rule": f.rule, "why": f.why} for f in fb]})
+            continue
+        e = KIT["kinds"][k]["entry"]
+        src = KIT["entries"][e]["sources"]
+        sources += [s for s in src if s not in sources]
+        i = len(questions)
+        questions.append({"id": f"q{i}", "q": q, "a": a, "kind": k, "story": f"a{i}", "answer_points": [a], "theme": "Likely question", "only_if_asked": KIT["kinds"][k]["logistics"],
+                          "kit": e, "source": f"Source: {e}", "url": src[0], "review": {"verdict": "pass", "note": "Passed the copy gate (fragments, concessions, grounding, profile checks).", "reviewer": "copy-gate"}})
+    title = f"{j.company} {j.role}: interview prep"
+    return {"venue": j.venue or slug(j.company), "title": title,
+            "interview": {"when": j.when, "role": j.role, "format": j.format, "rules": "Answer what is asked, then stop or ask a question back. Logistics only if asked."},
+            "stories": [], "questions": questions,
+            "cards": [{"id": f"a{i}", "tier": "main", "hook": x["q"], "number": "", "exact": "", "beat": "", "outcome": x["a"]} for i, x in enumerate(questions)],
+            "ask_them": [{"id": f"a{i + 1}", "q": q} for i, q in enumerate(pl["asks"])],
+            "process": {"themes": [{"name": "Likely questions", "questions": [x["id"] for x in questions], "source": sources[0] if sources else ""}],
+                        "tests": [], "dont_say": []},
+            "sources": sources, "generated": {"user": p.user, "dropped": dropped}}
