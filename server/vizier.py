@@ -53,6 +53,7 @@ from aiohttp import web
 import obsws
 import player
 import practice
+import callrec
 import practice_live
 
 HERE = Path(__file__).resolve().parent
@@ -278,6 +279,7 @@ async def call_end(req):
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
+    _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     _calls_save()
     return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"]})
@@ -2316,7 +2318,7 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None, "armed": None}
+            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": ""}
 
 
 def _calls_load() -> dict:
@@ -2425,6 +2427,7 @@ def calls_put_line(ch: str, text: str, final: bool) -> dict:
         del lines[:-CALLS_KEEP_LINES]
     if not final:
         _CALLS_PARTIAL[ch] = line["id"]
+    _rec_line(line)
     _calls_save()
     return line
 
@@ -2508,6 +2511,7 @@ async def calls_transcript(req):
         line["id"] = _calls_id()
         lines.append(line)
         del lines[:-CALLS_KEEP_LINES]
+    _rec_line(line)
     _calls_save()
     return web.json_response(line)
 
@@ -2540,8 +2544,10 @@ async def calls_start(req):
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(b.get("title"), 200)
     CALLS["active"] = True
+    CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    _rec_meta(started_at=time.time())
     _calls_save()
-    return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
+    return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
 
 
 def listen_token() -> str:
@@ -2770,6 +2776,79 @@ async def practice_get(req):
 
 
 
+# ---------- CALL RECORDINGS: every final line is kept on disk, past the 300-line window ----------
+# DATA/calls/<id>.jsonl (see callrec.py). GET /calls/recordings, /calls/recordings/<id>, /calls/recordings/<id>/analysis,
+# POST /calls/recordings/<id>/practice (the questions THEM asked, replayed as a practice run).
+_REC_SEEN: set = set()
+
+
+def rec_on() -> bool:
+    """Recording is opt-in (VIZIER_RECORD_CALLS=1): until now nothing but calls.json was written, and a call is private."""
+    return os.environ.get("VIZIER_RECORD_CALLS", "").lower() in ("1", "true", "yes", "on")
+
+
+def rec_dir() -> Path:
+    return DATA / "calls"
+
+
+def _rec_line(line: dict) -> None:
+    if not line.get("final") or not rec_on():
+        return
+    if not CALLS.get("rec_id"):
+        CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    key = (CALLS["rec_id"], line["id"])
+    if key in _REC_SEEN:
+        return
+    _REC_SEEN.add(key)
+    try:
+        callrec.append_line(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "started_at": time.time()}, line)
+    except OSError:
+        pass
+
+
+def _rec_meta(**kw) -> None:
+    if CALLS.get("rec_id") and rec_on():
+        try:
+            callrec.write_meta(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "cards": CALLS.get("cards", []), **kw})
+        except (OSError, ValueError):
+            pass
+
+
+async def rec_list(req):
+    return web.json_response({"ok": True, "recordings": callrec.listing(rec_dir())})
+
+
+def _rec_get(req):
+    rid = callrec.safe_id(req.match_info["id"])
+    if rid == "current":
+        rid = CALLS.get("rec_id", "")
+    return callrec.load(rec_dir(), rid)
+
+
+async def rec_get(req):
+    c = _rec_get(req)
+    return web.json_response({"ok": True, **c}) if c else bad("no such recording", 404)
+
+
+async def rec_analysis(req):
+    c = _rec_get(req)
+    return web.json_response({"ok": True, **callrec.analyze(c)}) if c else bad("no such recording", 404)
+
+
+async def rec_practice(req):
+    c = _rec_get(req)
+    if not c:
+        return bad("no such recording", 404)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return bad("an AI interview is in its slot: practice runs before it, never during", 409)
+    qs = callrec.practice_questions(c)
+    if not qs:
+        return bad("that call has no questions from them to practise", 404)
+    sid = f"{int(time.time())}-call-{c['id']}"[:80]
+    PRACTICE[sid] = {"id": sid, "venue": f"call-{c['id']}", "questions": qs, "answers": [None] * len(qs), "t": time.time()}
+    return web.json_response({"ok": True, "id": sid, "mode": "practice", "questions": qs})
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
@@ -2813,6 +2892,10 @@ def make_app() -> web.Application:
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
+    r.add_get("/calls/recordings", rec_list)
+    r.add_get("/calls/recordings/{id}", rec_get)
+    r.add_get("/calls/recordings/{id}/analysis", rec_analysis)
+    r.add_post("/calls/recordings/{id}/practice", rec_practice)
     r.add_post("/calls/practice/start", practice_start)
     r.add_post("/calls/practice/{id}/answer", practice_answer)
     r.add_post("/calls/practice/{id}/finish", practice_finish)
