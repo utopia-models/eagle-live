@@ -111,7 +111,7 @@ _CONCESSIONS = [
     ("floor", re.compile(r"\bi'?d (?:take|accept|settle for)\b|\bat (?:least|minimum)\b[^.?!]{0,20}\$|\blowest\b|\bfloor\b|\bupper end\b|\bno less than\b", re.I)),
 ]
 _ALLOWED_IN = {"start": {"start"}, "travel": {"travel"}, "flex": set(), "floor": set()}
-_CURRENT_PAY = re.compile(r"\b(?:i (?:currently )?(?:make|earn|made|earned)|my (?:current|last|previous) (?:salary|pay|rate|comp\w*) (?:is|was)|currently (?:making|earning)|paid \$)", re.I)
+_CURRENT_PAY = re.compile(r"\b(?:i (?:currently )?(?:make|earn|made|earned)|currently (?:making|earning)|i'?m (?:making|earning)|my (?:current|last|previous) (?:salary|pay|rate|comp\w*) (?:is|was))\s+(?:about |around |roughly )?\$?\s?\d|\bpaid \$|my (?:current|last|previous) (?:salary|pay|compensation)\b", re.I)
 _BLAME = re.compile(r"\b(?:toxic|terrible|awful|horrible|incompetent|my (?:old|former|last|previous) (?:boss|manager|company|employer) (?:was|were|is)|hated|sucked|clueless)\b", re.I)
 
 
@@ -161,6 +161,8 @@ def proper_nouns(text: str) -> set[str]:
         toks = re.findall(r"[A-Za-z][\w'.&+#-]*", s)
         for t in toks[1:]:
             w = t.strip(".'").rstrip("'s") if t.endswith("'s") else t.strip(".'")
+            if re.fullmatch(r"[A-Z0-9]{2,}(?:-[A-Za-z0-9]+)*|[A-Z]{2,}[a-z]?", w):
+                continue   # an acronym (LLM, AWS, LLM-based) is a technical term, not a name to ground
             if w and w[0].isupper() and w.lower() not in _STOP_CAPS and len(w) > 1:
                 out.add(w.lower())
     return out
