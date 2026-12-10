@@ -13,7 +13,7 @@ SRC="$(realpath "${1:?mobile dir}")"; mkdir -p "${2:?out dir}"; OUT="$(realpath 
 ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}" VIZIER_BUILD_SHA="${VIZIER_BUILD_SHA:-$(git -C "$SRC" rev-parse --short=12 HEAD:mobile/src 2>/dev/null || echo dev)}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/vizier-apk.XXXXXX")"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$OUT"
-rsync -a --exclude node_modules --exclude android --exclude ios --exclude .expo "$SRC/" "$W/"
+rsync -a --exclude node_modules --exclude /android --exclude /ios --exclude /.expo "$SRC/" "$W/"   # anchored: modules/vizier-updater/android is source, only the generated top-level android/ is skipped
 cd "$W"
 P="$(cat "$VIZIER_KEYSTORE_PASSWORD_FILE")"
 npm ci --no-audit --no-fund --loglevel=error

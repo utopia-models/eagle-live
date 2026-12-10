@@ -269,6 +269,19 @@ Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no
 
 On nova: `sudo -n /usr/local/sbin/vizier-apk [REF] [DEVICE]` (eagle, chief) builds the APK from a vizier ref (default main), signs it with the vaulted key, and `adb install -r`s it on the device (default 571) without launching it. Source: `mobile/scripts/vizier-apk`; the last output line is JSON with the build id and versionCode.
 
+### Self-update (no adb)
+
+The phone app updates itself from an OTA feed: on launch and every 6 h it reads `<feed>/version.json`
+(`{"packageName":"com.utopia.vizier","versionCode":N,"versionName":"1.0.0","url":"<apk, absolute or relative to the feed>","sha256":"<64 hex>"}`,
+the shape the fleet DPC feed uses; `package`/`version` and a missing `url` (then `vizier-<version>-<versionCode>.apk`) are accepted too).
+A versionCode higher than the installed one is downloaded, checked (sha256, package name, the APK's own versionCode) and committed as an
+Android PackageInstaller session, which shows the system install prompt (Android asks once for "Install unknown apps" for Vizier). Settings
+shows the installed versionCode, the feed, the last result and a "Check for update" button.
+
+The feed is `http://100.71.25.43:8791/updates/vizier/` (nova) by default. Set `VIZIER_UPDATES_URL` at build time for another one (an `http`
+feed's host is added to the cleartext allow-list), or open `vizier://updates?feed=<url-encoded feed>` on the phone to override it there.
+Android only installs an APK signed with the same key, so a feed can only offer Vizier builds. Native code: `mobile/modules/vizier-updater`.
+
 ## Live call analysis
 
 `GET /calls/analysis` (also under `/api/vizier/`, and as the `analysis` block of `/calls/state` and `/calls/wait`) recomputes, on every

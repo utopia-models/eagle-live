@@ -11,6 +11,7 @@ import Prep from "./screens/Prep";
 import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
 import { usePairing } from "./pair";
+import { useSelfUpdate } from "./selfUpdate";
 import theme from "./theme.json";
 import { glass, greyFill } from "./lib/glass";
 import { isDesktop, useHitRects, useInteract, winCtl } from "./desktop";
@@ -26,6 +27,7 @@ function Shell() {
   const [tab, setTab] = useState<Id>("calls");
   const insets = useSafeAreaInsets();
   usePairing();
+  useSelfUpdate();   // T-005530: version.json on launch and every 6 h; a higher versionCode is installed through the PackageInstaller
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Self-update (T-005530): a PackageInstaller session for this app's own newer APK from the OTA feed. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- Android 12+: once Vizier is its own installer of record, later updates of itself need no tap (the DPC's RAW Ota, fleet inbound/dpc). -->
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+  <application>
+    <receiver android:name="com.utopia.vizier.updater.InstallResultReceiver" android:exported="false" />
+  </application>
+</manifest>
