@@ -2494,11 +2494,32 @@ async def calls_start(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
 
 
+def listen_token() -> str:
+    """The per-device pairing token for the app's Listen tap: a random secret in DATA/listen.token (0600), made on first use, never served.
+    A device pairs once (the app is opened with ?pair=<token>, or vizier://pair?t=<token> on the phone) and stores it in app-private storage."""
+    f = DATA / "listen.token"
+    try:
+        t = f.read_text().strip()
+        if t:
+            return t
+    except OSError:
+        pass
+    import secrets
+    t = secrets.token_urlsafe(24)
+    DATA.mkdir(parents=True, exist_ok=True)
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(t + "\n")
+    return t
+
+
 async def calls_listen(req):
-    """POST /calls/listen {"title"?}: the app's Listen switch. The same flip as /calls/start (a call opens, capture is welcome), but
-    on display API auth: the phone and the web app hold no write secret. Only a person's tap sends it; nothing arms or starts a call by itself."""
-    if not authorized(req):
-        return bad("bad or missing bearer token", 401)
+    """POST /calls/listen {"title"?}: the app's Start listening button. The same flip as /calls/start (a call opens, capture is welcome), but
+    for a paired device: header X-Vizier-Listen = DATA/listen.token (or the write secret). The phone and the web app hold no write secret, and
+    anything else on the tailnet holds neither, so only a paired device's tap starts listening. Nothing arms or starts a call by itself."""
+    got = req.headers.get("X-Vizier-Listen", "").strip()
+    if not (got and hmac.compare_digest(got, listen_token())) and not write_allowed(req):
+        return bad("this device is not paired: open the app once with ?pair=<token> (token in DATA/listen.token)", 403)
     b = await body(req)
     if CALLS.get("active"):
         return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "already": True})

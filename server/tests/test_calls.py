@@ -111,18 +111,23 @@ def test_posts_need_the_secret_and_get_is_open(vz, path):
     assert (s1, s2, s3) == (403, 403, 200) and j["transcript"] == [] and j["cards"] == []
 
 
-def test_listen_switch_opens_a_call_only_when_tapped(vz):
-    """POST /calls/listen (the app's switch, display auth) opens the call; /calls/state shows armed until then and never active by itself."""
+def test_listen_needs_a_paired_device_token(vz):
+    """POST /calls/listen opens the call only for a paired device (X-Vizier-Listen = DATA/listen.token); /calls/state stays armed and never goes active by itself."""
     v, *_ = vz
 
     async def f(c):
         await c.post("/calls/arm", json={"title": "Yusuf"})
         before = await (await c.get("/calls/state")).json()
-        r = await (await c.post("/calls/listen", json={})).json()
+        none = await c.post("/calls/listen", json={})
+        bad = await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": "nope"})
+        still = await (await c.get("/calls/state")).json()
+        tok = v.listen_token()
+        ok = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
         after = await (await c.get("/calls/state")).json()
-        again = await (await c.post("/calls/listen", json={})).json()
-        return before, r, after, again
-    before, r, after, again = run(v, f)
+        again = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
+        return before, none.status, bad.status, still, ok, after, again, oct(v.DATA.joinpath("listen.token").stat().st_mode & 0o777)
+    before, n, b, still, ok, after, again, mode = run(v, f)
     assert before["active"] is False and before["armed"]["title"] == "Yusuf"
-    assert r["active"] is True and r["title"] == "Yusuf" and after["active"] is True
-    assert again.get("already") is True
+    assert n == 403 and b == 403 and still["active"] is False
+    assert ok["active"] is True and ok["title"] == "Yusuf" and after["active"] is True and again.get("already") is True
+    assert mode == "0o600"

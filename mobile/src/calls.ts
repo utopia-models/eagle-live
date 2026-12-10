@@ -53,13 +53,13 @@ export function view(st: CallsState | null, now: number) {
   const quietFor = cap ? (cap.line_age ?? cap.hb_age ?? 99) : 0;   // the red banner: listening ON and no transcript for 20+ s, never before the call
   const first = lines[0]?.t;
   return {
-    title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase,
+    real: !!(st?.title || st?.armed?.title), title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase,
     lines, open, usedN: cards.length - open.length,
     dead: active && mode !== "brief" && !!cap && quietFor > 20,
     deadMsg: "NO TRANSCRIPT" + (cap?.line_age != null ? ` for ${Math.round(cap.line_age)} s` : " yet") + (phase === "paused" ? " · capture is off" : ""),
     brief, post: st?.postcall ?? null,
     who: (st?.title || st?.armed?.title || "").split(/[:\u2013-]/)[0].trim() || undefined,
-    when: field(brief, /when|time|date/) ?? (st?.armed?.t ? clockOf(st.armed.t) : undefined),
+    when: field(brief, /when|time|date/),
     join: urlOf(field(brief, /join|link|meet|zoom/) ?? "") ?? urlOf(brief),
     elapsed: active && first ? Math.max(0, Math.round(now / 1000 - first)) : 0,
   };
