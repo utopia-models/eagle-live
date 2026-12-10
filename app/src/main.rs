@@ -21,8 +21,11 @@
 // also answers the cursor's hit-testing (WM_NCHITTEST / WM_SETCURSOR) over this window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::atomic::{AtomicBool, AtomicI8, Ordering};
+use std::sync::Mutex;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
 
+mod hit;
 mod park;
 
 /// Bottom-left of the primary monitor, half its width and half its height, clipped to its work area (so it never sits under the taskbar).
@@ -80,12 +83,18 @@ fn want_top() -> bool {
 fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
     let w = app.get_webview_window("main").ok_or("no window")?;
     match action.as_str() {
-        "minimize" => { w.minimize().map_err(|e| e.to_string())?; Ok(false) }
+        // Vizier never minimizes: the button is gone, and a stray call is a no-op.
+        "minimize" => Ok(false),
         "maximize" => {
             if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() }.map_err(|e| e.to_string())?;
             Ok(false)
         }
-        "close" => { app.exit(0); Ok(false) }
+        // Close only hides (Alt+V / the tray show it again); "quit" exits.
+        "close" => { hide_window(&app); Ok(false) }
+        "quit" => { app.exit(0); Ok(false) }
+        "interact" => { set_interact(&app, !INTERACT.load(Ordering::SeqCst)); Ok(INTERACT.load(Ordering::SeqCst)) }
+        // The click-through state: true = Interact mode (the whole window is clickable).
+        "state" => Ok(INTERACT.load(Ordering::SeqCst)),
         // The pin button no longer toggles: a click only re-asserts topmost (it cannot be turned off from the page).
         "pin" => {
             reassert_top(&w);
@@ -181,12 +190,15 @@ fn main() {
                     let _ = keep.set_content_protected(true);
                 }
                 exclude_all(&keep);
-                // A minimized window (Alt+V, the taskbar, Win+D) is the reader's choice: left alone (park.rs).
-                let minimized = keep.is_minimized().unwrap_or(false);
-                match park::keep(park::parked_for(std::time::Instant::now()), minimized) {
+                // Only a window hidden by Alt+V / the tray is left alone; a minimized one (Win+D) is brought back (park.rs).
+                let hidden = !keep.is_visible().unwrap_or(true);
+                match park::keep(park::parked_for(std::time::Instant::now()), hidden) {
                     park::Keep::Leave => continue,
                     park::Keep::Unpark => park::set_parked(None),
                     park::Keep::Restore => {}
+                }
+                if keep.is_minimized().unwrap_or(false) {
+                    let _ = keep.unminimize();
                 }
                 if !keep.is_visible().unwrap_or(true) {
                     let _ = keep.set_content_protected(true);
@@ -201,6 +213,20 @@ fn main() {
             });
             #[cfg(windows)]
             grant_media(&w);
+            // Click-through: the window ignores the mouse except over the rects the page reports (hit_rects); a page
+            // that reports none stays fully interactive (the thread flips it within 30 ms). hit.rs is the pure part.
+            if !smoke() {
+                let _ = w.set_ignore_cursor_events(true);
+                LAST_IGNORE.store(1, Ordering::SeqCst);
+                let hit_app = app.handle().clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    hit_tick(&hit_app);
+                });
+                if let Err(e) = build_tray(app.handle()) {
+                    eprintln!("tray: {e}");
+                }
+            }
             let pin = w.clone();
             let sync_app = app.handle().clone();
             sync_plain_keys(&sync_app);
@@ -227,7 +253,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key])
+        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state])
         .run(tauri::generate_context!())
         .expect("error while running Vizier");
 }
@@ -242,9 +268,10 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     // Plain Tab / arrows are global WHILE VIZIER IS VISIBLE and released while minimized (issue 17206, replacing #17021;
     // plain_keys / sync_plain_keys). Alt+T is back (the reader 2026-11-24): it clicks Top. Alt+Up / Alt+Down stay global; Alt+V pops Vizier up / hides it, always.
     let vizier = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Vizier up / hide it
+    let interact = Shortcut::new(Some(Modifiers::ALT), Code::KeyC);   // Alt+C: Interact (click-through off / on)
     let top = Shortcut::new(Some(Modifiers::ALT), Code::KeyT);      // Alt+T: exactly the Top button (the reader 2026-11-24, brought back)
         tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts([down, up, vizier, top])
+        .with_shortcuts([down, up, vizier, top, interact])
         .expect("Alt+Up / Alt+Down / Alt+V / Alt+T")
         .with_handler(move |app, sc, ev| {
             if ev.state() != ShortcutState::Pressed {
@@ -252,7 +279,7 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             }
             let plain = plain_keys().into_iter().find(|(k, _)| k == sc).map(|(_, n)| n);
             let name = if let Some(n) = plain { n }
-                else if sc == &vizier { "alt+v" } else if sc == &top { "alt+t" }
+                else if sc == &vizier { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
                 else if sc == &down { "down" } else if sc == &up { "up" }
                 else { "" };
             hotkey(app, name);
@@ -264,13 +291,18 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// global while Vizier is visible, even with Chrome focused mid-demo; released to the OS while it is minimized.
 /// Alt+V (and Alt+Up/Down) stay registered always.
 fn plain_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
-    use tauri_plugin_global_shortcut::{Code, Shortcut};
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
     vec![
         (Shortcut::new(None, Code::ArrowDown), "down"),
         (Shortcut::new(None, Code::ArrowUp), "up"),
         (Shortcut::new(None, Code::ArrowLeft), "left"),
         (Shortcut::new(None, Code::ArrowRight), "right"),
         (Shortcut::new(None, Code::Tab), "tab"),
+        // Ctrl+Alt+Arrow moves the window 80 px, only while it is visible
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowLeft), "mv-left"),
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowRight), "mv-right"),
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowUp), "mv-up"),
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowDown), "mv-down"),
     ]
 }
 
@@ -283,7 +315,7 @@ fn sync_plain_keys(app: &tauri::AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     if smoke() { return; }
     let Some(w) = app.get_webview_window("main") else { return };
-    let want = !w.is_minimized().unwrap_or(false) && w.is_visible().unwrap_or(true);
+    let want = w.is_visible().unwrap_or(true);
     if want == PLAIN_ON.load(Ordering::SeqCst) { return; }
     let gs = app.global_shortcut();
     for (k, _) in plain_keys() {
@@ -297,26 +329,17 @@ fn hotkey(app: &tauri::AppHandle, name: &str) {
     let Some(w) = app.get_webview_window("main") else { return };
     match name {
         "alt+v" => {
-            let now = std::time::Instant::now();
-            let parked = park::parked_for(now).is_some();
-            match park::toggle(parked, w.is_minimized().unwrap_or(false)) {
-                park::Toggle::Minimize => {
-                    park::set_parked(Some(now));
-                    let _ = w.minimize();
-                }
-                park::Toggle::Restore => {
-                    park::set_parked(None);
-                    let _ = w.set_content_protected(true);
-                    let _ = w.unminimize();
-                    let _ = w.show();
-                    exclude_all(&w);
-                    let _ = w.set_always_on_top(want_top());
-                    reassert_top(&w);
-                    let _ = w.set_focus();
-                }
+            let parked = park::parked_for(std::time::Instant::now()).is_some();
+            match park::toggle(parked, !w.is_visible().unwrap_or(true)) {
+                park::Toggle::Hide => hide_window(app),
+                park::Toggle::Show => show_window(app),
             }
-            sync_plain_keys(app);
         }
+        "alt+c" => set_interact(app, !INTERACT.load(Ordering::SeqCst)),
+        "mv-left" => nudge(&w, -80, 0),
+        "mv-right" => nudge(&w, 80, 0),
+        "mv-up" => nudge(&w, 0, -80),
+        "mv-down" => nudge(&w, 0, 80),
         "left" | "right" => { let _ = w.eval(&format!("window.vizierPart&&window.vizierPart({})", if name == "right" { 1 } else { -1 })); }
         "tab" => { let _ = w.eval("window.vizierTab&&window.vizierTab()"); }
         // Alt+T = a click on the Top button (line 1 lit, panel to the top), from any app.
@@ -326,7 +349,7 @@ fn hotkey(app: &tauri::AppHandle, name: &str) {
     }
 }
 
-/// The smoke test presses a global shortcut (only in `--smoke`; a normal launch refuses): -> is the window minimized after.
+/// The smoke test presses a global shortcut (only in `--smoke`; a normal launch refuses): -> is the window hidden after.
 #[tauri::command]
 fn smoke_key(app: tauri::AppHandle, w: WebviewWindow, key: String) -> Result<bool, String> {
     if !smoke() {
@@ -334,7 +357,7 @@ fn smoke_key(app: tauri::AppHandle, w: WebviewWindow, key: String) -> Result<boo
     }
     hotkey(&app, &key);
     std::thread::sleep(std::time::Duration::from_millis(250));
-    Ok(w.is_minimized().unwrap_or(false))
+    Ok(!w.is_visible().unwrap_or(true))
 }
 
 /// The page must keep running and painting while the window is on screen but not the foreground app (the reader is
@@ -505,4 +528,107 @@ fn grant_media(w: &WebviewWindow) {
         }));
         let _ = core.add_PermissionRequested(&handler, &mut token);
     });
+}
+
+// ---- Cluely window: hide/show, click-through, tray -------------------------------------------------------------------
+
+static INTERACT: AtomicBool = AtomicBool::new(false);
+/// -1 unknown, 0 = window takes the mouse, 1 = window ignores it (the last value sent to set_ignore_cursor_events).
+static LAST_IGNORE: AtomicI8 = AtomicI8::new(-1);
+static HIT: Mutex<Option<Vec<hit::Rect>>> = Mutex::new(None);
+
+fn hide_window(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    park::set_parked(Some(std::time::Instant::now()));
+    let _ = w.hide();
+    sync_plain_keys(app);
+}
+
+fn show_window(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    park::set_parked(None);
+    let _ = w.set_content_protected(true);
+    let _ = w.unminimize();
+    let _ = w.show();
+    exclude_all(&w);
+    let _ = w.set_always_on_top(want_top());
+    reassert_top(&w);
+    sync_plain_keys(app);
+}
+
+fn nudge(w: &WebviewWindow, dx: i32, dy: i32) {
+    if let Ok(p) = w.outer_position() {
+        let _ = w.set_position(PhysicalPosition::new(p.x + dx, p.y + dy));
+    }
+}
+
+/// Interact mode: the whole window is clickable. Tells the page through window.vizierInteract(bool).
+fn set_interact(app: &tauri::AppHandle, on: bool) {
+    let was = INTERACT.swap(on, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("main") {
+        if on { let _ = w.set_focus(); }
+        let _ = w.eval(&format!("window.vizierInteract&&window.vizierInteract({on})"));
+    }
+    if was != on { hit_tick(app); }
+}
+
+/// One 30 ms step: cursor over a reported rect (or interact on, or nothing reported) -> clickable, else click-through.
+/// set_ignore_cursor_events is called only when the answer changes.
+fn hit_tick(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    if !w.is_visible().unwrap_or(false) { return; }
+    let (reported, rects) = match HIT.lock() {
+        Ok(g) => match g.as_ref() { Some(v) => (true, v.clone()), None => (false, Vec::new()) },
+        Err(_) => return,
+    };
+    let (Ok(c), Ok(i), Ok(sf)) = (app.cursor_position(), w.inner_position(), w.scale_factor()) else { return };
+    let (px, py) = hit::to_css((c.x, c.y), (i.x as f64, i.y as f64), sf);
+    let want = hit::ignore(INTERACT.load(Ordering::SeqCst), reported, &rects, px, py) as i8;
+    if LAST_IGNORE.swap(want, Ordering::SeqCst) != want {
+        let _ = w.set_ignore_cursor_events(want == 1);
+    }
+}
+
+/// The page reports the rects it wants clickable: [{x,y,w,h}] in CSS px relative to the window's client area. Always
+/// include the pill/bar (the drag region). An empty list means everything falls through; never calling it leaves the
+/// window fully interactive.
+#[tauri::command]
+fn hit_rects(rects: Vec<serde_json::Value>) -> Result<(), String> {
+    let v: Vec<hit::Rect> = rects.iter().filter_map(|r| {
+        let n = |k: &str| r.get(k).and_then(|x| x.as_f64());
+        Some(hit::Rect { x: n("x")?, y: n("y")?, w: n("w")?, h: n("h")? })
+    }).collect();
+    *HIT.lock().map_err(|e| e.to_string())? = Some(v);
+    Ok(())
+}
+
+/// The window state for the page: {"interact": bool}.
+#[tauri::command]
+fn ui_state() -> serde_json::Value {
+    serde_json::json!({ "interact": INTERACT.load(Ordering::SeqCst) })
+}
+
+/// Tray icon: Show/Hide, Interact, Quit (left click = Show/Hide).
+fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let toggle = MenuItem::with_id(app, "toggle", "Show / Hide  (Alt+V)", true, None::<&str>)?;
+    let interact = MenuItem::with_id(app, "interact", "Interact  (Alt+C)", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Vizier", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&toggle, &interact, &quit])?;
+    let mut b = TrayIconBuilder::with_id("vizier").tooltip("Vizier").menu(&menu).show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| match ev.id().as_ref() {
+            "toggle" => hotkey(app, "alt+v"),
+            "interact" => hotkey(app, "alt+c"),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|t, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                hotkey(t.app_handle(), "alt+v");
+            }
+        });
+    if let Some(i) = app.default_window_icon() { b = b.icon(i.clone()); }
+    b.build(app)?;
+    Ok(())
 }

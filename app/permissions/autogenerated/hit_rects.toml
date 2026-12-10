@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hit-rects"
+description = "Enables the hit_rects command without any pre-configured scope."
+commands.allow = ["hit_rects"]
+
+[[permission]]
+identifier = "deny-hit-rects"
+description = "Denies the hit_rects command without any pre-configured scope."
+commands.deny = ["hit_rects"]
