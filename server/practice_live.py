@@ -3,10 +3,12 @@
 (GET /prep, /prep/<venue>: in vizier.py; the packs are server/prep/<venue>.json)
 POST /practice/start {venue,n}   starts a run (mode -> practice); refused during a calendar event titled "AI interview..."
 GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 when it is not on this box (the page then speaks it itself)
-POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> faster-whisper -> a score card
+POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> speech-to-text -> a score card
 GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
+GET /practice/providers          which calendar and speech-to-text this Vizier uses, and whether they are ready
 The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." is on; practice
-happens before an interview, never during. The calendar is read with VIZIER_CAL_CMD (JSON events, default fleet_calendar.py events).
+happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): VIZIER_CALENDAR
+(none by default; an ICS feed, a JSON file, a command or a connector pack) and VIZIER_STT (bundled faster-whisper by default, or BYOK).
 """
 from __future__ import annotations
 
@@ -26,11 +28,11 @@ from aiohttp import web
 
 import mock_llm
 import mock_report
+import providers
 
 HERE = Path(__file__).resolve().parent
 DATA: Path = Path.home() / ".vizier"
 LOG = lambda m: print(f"[practice] {m}", file=sys.stderr, flush=True)   # noqa: E731
-FLEET_CAL = "/srv/utopia-fleet/lib/_infra/scripts/fleet_calendar.py"
 EVENT_RE = re.compile(r"^\s*ai[\s-]+interview", re.I)
 # "next interview" on the Prep home: any interview or phone screen on the calendar (the capture policy above stays AI-only)
 NEXT_RE = re.compile(r"interview|phone[\s-]+screen|screening call", re.I)
@@ -65,29 +67,30 @@ _CAL: dict = {"t": 0.0, "events": None, "err": "", "ok_t": 0.0}
 
 
 def _cal_cmd() -> list[str] | None:
-    c = os.environ.get("VIZIER_CAL_CMD")
-    if c is not None:
-        return shlex.split(c) if c.strip() and c.strip() != "off" else None
-    if os.environ.get("PYTEST_CURRENT_TEST") or not Path(FLEET_CAL).exists():
-        return None
-    return [sys.executable, FLEET_CAL, "events", "{start}", "{end}"]
+    """The calendar command, when the calendar is one (VIZIER_CAL_CMD or VIZIER_CALENDAR=cmd:...)."""
+    s = _cal_spec()
+    return shlex.split(s[1]) if s and s[0] == "cmd" else None
+
+
+def _cal_spec() -> tuple[str, str] | None:
+    try:
+        return providers.calendar_spec()
+    except ValueError as e:
+        LOG(str(e))
+        return ("invalid", str(e))
+
+
+def _cal_on() -> bool:
+    """A calendar source is configured (none by default: a standalone Vizier has no calendar until the user adds one)."""
+    return _cal_spec() is not None
 
 
 async def _read_events(before_h: int = 12, after_h: int = 12) -> list[dict]:
-    f = os.environ.get("VIZIER_CAL_EVENTS_FILE")   # a fixed list (tests, and the live check's "AI interview: test" event)
-    if f:
-        return json.loads(Path(f).read_text())
-    cmd = _cal_cmd()
-    if not cmd:
-        return []
+    s = _cal_spec()
+    if s and s[0] == "invalid":
+        raise RuntimeError(s[1])
     now = dt.datetime.now(dt.timezone.utc)
-    cmd = [a.replace("{start}", (now - dt.timedelta(hours=before_h)).isoformat()).replace("{end}", (now + dt.timedelta(hours=after_h)).isoformat())
-           for a in cmd]
-    p = await asyncio.create_subprocess_exec(*_full_speed(*cmd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await asyncio.wait_for(p.communicate(), 60)
-    if p.returncode != 0:
-        raise RuntimeError(f"calendar command exit {p.returncode}")
-    return json.loads(out)
+    return await providers.read_calendar(now - dt.timedelta(hours=before_h), now + dt.timedelta(hours=after_h), wrap=_full_speed)
 
 
 def _parse(s) -> dt.datetime | None:
@@ -143,7 +146,7 @@ def _requested(summary: str, start: str) -> bool:
 
 async def prep_request(req):
     """POST /prep/request {summary,start}: the phone's "no pack for this event" card files the request (one line per event in DATA/prep-requests.jsonl,
-    printed to the Vizier log) so Eagle builds the pack. Idempotent per event."""
+    printed to the Vizier log) so the pack builder (VIZIER_PREP_BUILDER, default Agent Eagle) builds it. Idempotent per event."""
     try:
         b = await req.json()
     except Exception:   # noqa: BLE001
@@ -154,7 +157,7 @@ async def prep_request(req):
     if _requested(summary, start):
         return _j({"ok": True, "filed": False, "requested": True})
     row = {"key": f"{summary}|{start}", "summary": summary, "start": start, "end": str(b.get("end") or "")[:40],
-           "filed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "for": "eagle"}
+           "filed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "for": os.environ.get("VIZIER_PREP_BUILDER") or "eagle"}
     f = _requests_file(); f.parent.mkdir(parents=True, exist_ok=True)
     with f.open("a") as fh:
         fh.write(json.dumps(row) + "\n")
@@ -165,7 +168,7 @@ async def prep_request(req):
 async def prep_next(_req):
     """GET /prep/next: {next: {summary,start,end,venue,minutes_until,live}|null, calendar: ok|unreadable, error?}. Never a guess: an unreadable
     calendar says so, and no event on it is next=null (the app shows an honest empty state)."""
-    why = await capture_block("prep") if os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd() else None
+    why = await capture_block("prep") if _cal_on() else None
     if why:
         return _j({"ok": False, "error": why, "refused": True}, 409)
     venues = {}
@@ -175,7 +178,7 @@ async def prep_next(_req):
             if pk:
                 venues.setdefault(f.stem, str(pk.get("title") or f.stem))
     try:
-        ev = await _read_events(1, 24 * 7) if (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()) else None
+        ev = await _read_events(1, 24 * 7) if _cal_on() else None
     except Exception as e:   # noqa: BLE001
         return _j({"ok": True, "next": None, "calendar": "unreadable", "error": f"{type(e).__name__}: {e}"[:200]})
     if ev is None:
@@ -205,7 +208,7 @@ async def _refresh_cal() -> None:
 
 async def capture_block(what: str = "capture") -> str | None:
     """None = allowed. Else the reason; a log line is written. Calendar unreadable = refused (never capture on a guess)."""
-    if not (os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd()):
+    if not _cal_on():
         return None
     now = time.time()
     if _CAL["events"] is None and not _CAL.get("ok_t"):   # nothing read yet (the startup preload normally has): wait for the first read
@@ -300,7 +303,7 @@ def summarize(r: dict) -> dict:
             "stories_missed": [x["story"]["should_have_used"] for x in a if x["story"]["should_have_used"]]}
 
 
-# STT / TTS run as subprocesses in the venvs that have them (module-level so tests swap them)
+# STT / TTS: STT is a provider (providers.py); TTS runs as a subprocess in a venv that has Kokoro (module-level so tests swap them)
 def _full_speed(*cmd: str, wait: bool = False) -> list[str]:
     """Run at Nice=0 in its own transient unit: the display service is Nice=10, and on this loaded box a niced Kokoro/whisper takes
     minutes (a 5 s clip was 20 s+). FLEET_NOTIFY=off: a worker dying is not a board issue."""
@@ -316,41 +319,25 @@ def _py(env: str, *cands: str) -> str | None:
     return None
 
 
-class SttWorker:
-    """One long-lived faster-whisper process (the model stays loaded: no per-answer load, and a busy box only costs inference)."""
-    def __init__(self):
-        self.p = None
-        self.lock = asyncio.Lock()
-
-    async def _spawn(self):
-        py = _py("VIZIER_STT_PY", "~/.cache/eagle-ears-venv/bin/python")
-        if not py:
-            raise RuntimeError("no faster-whisper venv (VIZIER_STT_PY)")
-        self.p = await asyncio.create_subprocess_exec(*_full_speed(py, str(HERE / "practice_stt.py"), "--serve"), stdin=asyncio.subprocess.PIPE,
-                                                      stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        await asyncio.wait_for(self.p.stdout.readline(), 120)   # {"ready": true}
-
-    async def run(self, path: Path, pcm: bool) -> dict:
-        async with self.lock:
-            if self.p is None or self.p.returncode is not None:
-                await self._spawn()
-            self.p.stdin.write((json.dumps({"path": str(path), "pcm": pcm}) + "\n").encode())
-            await self.p.stdin.drain()
-            line = await asyncio.wait_for(self.p.stdout.readline(), 300)
-            if not line:
-                self.p = None
-                raise RuntimeError("stt worker died")
-            out = json.loads(line)
-            if "error" in out:
-                raise RuntimeError("stt failed: " + out["error"])
-            return out
+_STT: dict = {}
 
 
-STT = SttWorker()
+def stt_provider():
+    """The configured speech-to-text provider (VIZIER_STT), one per kind so a local worker stays loaded."""
+    k = providers.stt_kind()
+    if k not in _STT:
+        _STT[k] = providers.make_stt(lambda: DATA, _full_speed)
+    return _STT[k]
 
 
 async def stt(audio: Path) -> dict:
-    return await STT.run(audio, audio.suffix == ".pcm")
+    return await stt_provider().run(audio, audio.suffix == ".pcm")
+
+
+async def providers_get(_req):
+    """GET /practice/providers: {calendar, stt, stt_ready}; no secret, no path."""
+    p = stt_provider()
+    return _j({"ok": True, "calendar": providers.calendar_kind(), "stt": p.name, "stt_ready": p.ready()})
 
 
 def all_pack_questions() -> list[str]:
@@ -745,15 +732,14 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         r.add_get(pre + "/practice/{id}/report", mock_report_get)
         r.add_get(pre + "/practice/tts", practice_tts)
         r.add_get(pre + "/calls/practice", runs_list)
+        r.add_get(pre + "/practice/providers", providers_get)
     if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":
         async def preload(_app):
             async def go():
                 try:
                     await _refresh_cal()   # prime the calendar read so no answer waits on it
                     await warm_tts()
-                    async with STT.lock:
-                        if STT.p is None:
-                            await STT._spawn()
+                    await stt_provider().warm()
                 except Exception as e:   # noqa: BLE001
                     LOG(f"preload: {e}")
             asyncio.get_event_loop().create_task(go())

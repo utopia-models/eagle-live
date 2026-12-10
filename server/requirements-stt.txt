@@ -1,0 +1,3 @@
+# The bundled local speech-to-text (VIZIER_STT=local). scripts/setup-stt.sh installs this into $VIZIER_DATA/stt-venv.
+faster-whisper>=1.1,<2
+numpy>=1.24
