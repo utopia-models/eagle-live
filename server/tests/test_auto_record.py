@@ -98,3 +98,16 @@ def test_obs_down_sets_banner_and_keeps_stepping(vz):
         r = await (await c.post("/prompter/key", json={"key": "Down"})).json()
         assert r["row"] == 2
     run(v, tmp, f, obs_up=False)
+
+
+def test_start_while_obs_records_is_a_noop(vz):
+    """Arm then Start take (or a double click) never sends a second StartRecord: OBS's GetRecordStatus is asked first."""
+    v, tmp = vz
+
+    async def f(c, calls):
+        a, _ = await v.take_do(True, {}); b, _ = await v.take_do(True, {})
+        await v.take_do(False, {})
+        return a, b, list(calls)
+    a, b, calls = run(v, tmp, f)
+    assert a["sent"] == "StartRecord" and b["already_recording"] is True and b["sent"] is None
+    assert calls == ["StartRecord", "StopRecord"]
