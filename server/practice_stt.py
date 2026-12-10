@@ -2,7 +2,8 @@
   python practice_stt.py AUDIO            one file -> {"text", "duration"}
   python practice_stt.py --serve          a long-lived worker: one JSON line in {"path", "pcm": bool}, one JSON line out; the model stays loaded
   --model NAME (default base.en), --threads N (default 4)
-A .pcm is raw s16le 16 kHz mono (what the practice page uploads in chunks while he talks); anything else goes through ffmpeg.
+A .pcm is raw s16le 16 kHz mono (what the practice page uploads in chunks while he talks); anything else (wav, webm/opus, ...) is
+decoded by faster-whisper's bundled PyAV, so no system ffmpeg is needed (ffmpeg is the fallback when PyAV cannot read it).
 Run with the Python that has faster-whisper (scripts/setup-stt.sh makes one)."""
 import json
 import subprocess
@@ -21,13 +22,22 @@ def load():
     return MODEL
 
 
+def decode(path: str):
+    """Audio file -> float32 16 kHz mono: PyAV (ships with faster-whisper), else ffmpeg on PATH."""
+    try:
+        from faster_whisper import decode_audio
+        return decode_audio(path, sampling_rate=16000)
+    except Exception:   # noqa: BLE001
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                             capture_output=True, check=True, timeout=300).stdout
+        return np.frombuffer(raw, np.float32)
+
+
 def run(path: str, pcm: bool = False) -> dict:
     if pcm:
         audio = np.frombuffer(open(path, "rb").read(), np.int16).astype(np.float32) / 32768.0
     else:
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
-                             capture_output=True, check=True, timeout=300).stdout
-        audio = np.frombuffer(raw, np.float32)
+        audio = decode(path)
     dur = round(len(audio) / 16000, 2)
     if len(audio) < 4800:   # under 0.3 s: nothing to hear
         return {"text": "", "duration": dur}

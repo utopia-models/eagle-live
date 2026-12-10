@@ -37,6 +37,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **`POST /bullets` (MCP `post_bullets`) and `POST /lines` (MCP `post_line`) land on the Calls tab.** A bullets card is written to the `/calls/state` store (ASKED = `for`, SAY = the bullets); lines go to its transcript (an interim replaces that side's partial). The dead CALL view (`#m-call`, `#sugs`) and its feed renderer are removed; `/feed` frames are still sent for `server/feed.html`. Test: `server/tests/test_bullets_land_on_calls.py`.
 
 ### Fixed
+- Practice STT runs on a standalone box: the bundled worker decodes audio with faster-whisper's PyAV (no system ffmpeg; `av<16`, which faster-whisper can open), runs directly when `systemd-run --user` is unusable, and `scripts/setup-stt.sh` works on a Python without ensurepip (UTO-12633).
 
 - **Calls Clear clears.** The button called `/calls/reset`, which needs the write secret the app does not hold, so the server refused and only the screen hid old rows. It now calls the new `POST /calls/clear` (display-API auth, like `/bullets`): transcript and cards are emptied, the call stays open.
 

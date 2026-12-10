@@ -1,3 +1,6 @@
 # The bundled local speech-to-text (VIZIER_STT=local). scripts/setup-stt.sh installs this into $VIZIER_DATA/stt-venv.
 faster-whisper>=1.1,<2
 numpy>=1.24
+# faster-whisper's decode_audio passes av.open(metadata_errors=...), which PyAV 16+ dropped (19.0.2 raises TypeError);
+# without a working PyAV the worker falls back to a system ffmpeg, which a standalone box may not have.
+av>=11,<16

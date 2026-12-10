@@ -304,11 +304,29 @@ def summarize(r: dict) -> dict:
 
 
 # STT / TTS: STT is a provider (providers.py); TTS runs as a subprocess in a venv that has Kokoro (module-level so tests swap them)
+_SYSTEMD_USER: list[bool] = []
+
+
+def _systemd_user_ok() -> bool:
+    """True when `systemd-run --user` works here (probed once): a laptop or container without a user manager has none."""
+    if not _SYSTEMD_USER:
+        ok = False
+        if Path("/usr/bin/systemd-run").exists():
+            try:
+                import subprocess
+                ok = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--wait", "true"], capture_output=True,
+                                    timeout=15).returncode == 0
+            except Exception:   # noqa: BLE001
+                ok = False
+        _SYSTEMD_USER.append(ok)
+    return _SYSTEMD_USER[0]
+
+
 def _full_speed(*cmd: str, wait: bool = False) -> list[str]:
     """Run at Nice=0 in its own transient unit: the display service is Nice=10, and on this loaded box a niced Kokoro/whisper takes
     minutes (a 5 s clip was 20 s+). FLEET_NOTIFY=off: a worker dying is not a board issue."""
-    if not Path("/usr/bin/systemd-run").exists() or os.environ.get("VIZIER_NO_SYSTEMD_RUN"):
-        return list(cmd)
+    if os.environ.get("VIZIER_NO_SYSTEMD_RUN") or not _systemd_user_ok():
+        return list(cmd)   # a standalone box (no systemd, or no user session bus): run the worker directly
     return ["systemd-run", "--user", "--quiet", "--collect", "--wait" if wait else "--pipe", "-p", "Nice=0", "-E", "FLEET_NOTIFY=off", *cmd]
 
 
