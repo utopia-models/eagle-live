@@ -1,8 +1,9 @@
-"""STT for practice answers (faster-whisper base.en int8, CPU: the fleet's existing STT, eagle/recorder/worker.py).
+"""The bundled local STT for practice answers (faster-whisper, int8 on CPU; VIZIER_STT=local, see providers.py).
   python practice_stt.py AUDIO            one file -> {"text", "duration"}
   python practice_stt.py --serve          a long-lived worker: one JSON line in {"path", "pcm": bool}, one JSON line out; the model stays loaded
+  --model NAME (default base.en), --threads N (default 4)
 A .pcm is raw s16le 16 kHz mono (what the practice page uploads in chunks while he talks); anything else goes through ffmpeg.
-Run with the venv that has faster-whisper."""
+Run with the Python that has faster-whisper (scripts/setup-stt.sh makes one)."""
 import json
 import subprocess
 import sys
@@ -11,11 +12,12 @@ import numpy as np
 from faster_whisper import WhisperModel
 
 MODEL = None
+NAME, THREADS = "base.en", 4
 
 
 def load():
     global MODEL
-    MODEL = MODEL or WhisperModel("base.en", device="cpu", compute_type="int8", cpu_threads=4)
+    MODEL = MODEL or WhisperModel(NAME, device="cpu", compute_type="int8", cpu_threads=THREADS)
     return MODEL
 
 
@@ -33,8 +35,23 @@ def run(path: str, pcm: bool = False) -> dict:
     return {"text": " ".join(s.text.strip() for s in segs).strip(), "duration": dur}
 
 
+def _opts(argv: list[str]) -> list[str]:
+    global NAME, THREADS
+    rest = []
+    it = iter(argv)
+    for a in it:
+        if a == "--model":
+            NAME = next(it)
+        elif a == "--threads":
+            THREADS = int(next(it))
+        else:
+            rest.append(a)
+    return rest
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--serve":
+    args = _opts(sys.argv[1:])
+    if args[0] == "--serve":
         load()
         print(json.dumps({"ready": True}), flush=True)
         for line in sys.stdin:
@@ -45,4 +62,4 @@ if __name__ == "__main__":
                 out = {"error": f"{type(e).__name__}: {e}"[:300]}
             print(json.dumps(out), flush=True)
     else:
-        print(json.dumps(run(sys.argv[1])))
+        print(json.dumps(run(args[0])))
