@@ -2701,6 +2701,30 @@ async def calls_mode_set(req):
     return web.json_response({"ok": True, "mode": m})
 
 
+async def calls_policy(req):
+    """POST /calls/policy {"title","contact","regions"?,"mode"?}: the call's mode (full / listen+build / notes-only / off) and the
+    consent line for all-party attendees. Interviews are always off. Does not start capture."""
+    import callpolicy
+    b = await body(req)
+    d = callpolicy.decide(b.get("title"), b.get("contact"), b.get("regions") or (), b.get("mode"))
+    return web.json_response({"ok": True, **d})
+
+
+async def calls_ask(req):
+    """POST /calls/ask {"text","contact"?,"call_id"?}: the ask detector. An ask becomes a scoped build job (acceptance, sandbox
+    subdomain, $25 cap) read back on the Calls panel as the card's `say`; nothing is dispatched or sent from here."""
+    import callpolicy
+    b = await body(req)
+    if policy_off(CALLS.get("title")) or calls_no_cards():
+        return web.json_response({"ok": True, "ask": False, "suppressed": True})
+    if not callpolicy.detect_ask(b.get("text")):
+        return web.json_response({"ok": True, "ask": False})
+    job = callpolicy.build_job(b.get("text"), b.get("contact", ""), b.get("call_id", ""))
+    CALLS.setdefault("builds", []).append(job)
+    _calls_save()
+    return web.json_response({"ok": True, "ask": True, "job": job})
+
+
 async def calls_arm(req):
     """POST /calls/arm {"title", "markdown"?, "mode"?} (display API auth): the calendar's side. Brief loaded, call NOT started and
     nothing listening: capture and the copilot act only on an open call (active), and only the person flips that
@@ -2948,6 +2972,8 @@ def make_app() -> web.Application:
     r.add_post("/calls/heartbeat", calls_heartbeat)
     r.add_post("/calls/mode", calls_mode_set)
     r.add_post("/calls/arm", calls_arm)
+    r.add_post("/calls/policy", calls_policy)
+    r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
