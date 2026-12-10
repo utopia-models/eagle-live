@@ -197,6 +197,25 @@ def test_prep_next_reads_the_calendar_honestly(vz):
     assert j["next"] is None and j["calendar"] == "unreadable"
 
 
+def test_next_interview_counts_any_interview_or_phone_screen_and_maps_pack_by_company():
+    import practice_live as pl
+    now = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
+    h = lambda a, b=None: ((now + dt.timedelta(hours=a)).isoformat(), (now + dt.timedelta(hours=b or a + 1)).isoformat())
+    venues = {"mercor": "Mercor", "innovative-solutions": "Innovative Solutions phone screen", "patronus": "Patronus AI"}
+    ev = [{"summary": "AI interview: Patronus", "start": h(48)[0], "end": h(48)[1]},
+          {"summary": "Interview: Innovative Solutions phone call (Kyle Conte)", "start": h(6)[0], "end": h(7)[1]},
+          {"summary": "Innovative Solutions - Phone Screen", "start": h(6)[0], "end": h(7)[1]},
+          {"summary": "Lunch", "start": h(1)[0], "end": h(2)[1]}]
+    n = pl.next_interview(ev, now, venues)
+    assert n["venue"] == "innovative-solutions" and n["minutes_until"] == 360 and not n["live"]
+    assert pl.next_interview(ev[2:3], now, venues)["venue"] == "innovative-solutions"
+    assert pl.next_interview(ev[:1], now, venues)["venue"] == "patronus"
+    assert pl.next_interview(ev[3:], now, venues) is None
+    # an interview in progress counts and is live; the capture policy stays AI-only
+    live = [{"summary": "Interview: Mercor", "start": h(-1)[0], "end": h(1)[1]}]
+    assert pl.next_interview(live, now, venues)["live"] and pl.match_interview(live, now) is None
+
+
 RUN = run
 
 
