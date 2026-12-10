@@ -1,75 +1,112 @@
-// Calls: the Granola notes canvas (his notes + AI notes inline) over an Otter-style live transcript drawer, with answer cards {asked, say, source},
-// a build-lane status strip and the policy chip. Reads /calls/state through /calls/wait.
+// Calls: the live call, silent text. Transcript (ME / THEM) and cards {ASKED, SAY, NEXT, SOURCE}: the current card large, older cards dim.
+// Never listens by itself: the Listen switch POSTs /calls/listen only when he taps it (card ba2ed8dd "Armed, you flip it").
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
+import { Switch } from "../components/ui/switch";
+import { Md } from "../components/Md";
 import { cn } from "../lib/utils";
-import { getKv, setKv } from "../db";
-import { sayList, useCalls, type Card } from "../calls";
+import { call } from "../api";
+const post = (path: string, body: unknown) => call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+import { MODE_ORDER, clockOf, useCalls, view, type Card } from "../calls";
 
-const MODE_LABEL: Record<string, string> = { full: "Full", copilot: "Full", "listen+build": "Listen + build", "listen-only": "Notes only", "notes-only": "Notes only", practice: "Practice", brief: "Brief", off: "Off" };
+type Panel = "live" | "brief" | "post";
 
 export default function Calls() {
-  const { st, err } = useCalls();
-  const [open, setOpen] = useState(false), [notes, setNotes] = useState(""), end = useRef<any>(null);
-  useEffect(() => { getKv("notes", "").then(setNotes); }, []);
-  const edit = (t: string) => { setNotes(t); setKv("notes", t); };
-  useEffect(() => { if (open) setTimeout(() => end.current?.scrollToEnd({ animated: false }), 50); }, [open, st?.transcript.length]);
+  const { st, err, now, refresh } = useCalls();
+  const v = view(st, now);
+  const [panel, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
+  const trs = useRef<any>(null), seenPost = useRef(0);
+  const postAt = v.post?.ended_at ?? 0;
+  useEffect(() => { if (postAt && postAt !== seenPost.current) { seenPost.current = postAt; setPanel("post"); } }, [postAt]);
+  useEffect(() => { if (v.active) setPanel(p => (p === "post" ? "live" : p)); }, [v.active, v.title]);
+  useEffect(() => { trs.current?.scrollToEnd({ animated: false }); }, [v.lines.length]);
 
-  const mode = st?.mode ?? "off", off = mode === "off";
-  const listening = !!st?.capture?.listening;
-  const cards: Card[] = (st?.cards ?? []).slice(-3).reverse();
-  const build = st?.build;
-  const last = st?.transcript.slice(-1)[0];
+  const act = async (what: string, path: string, body: unknown) => { setBusy(what); setNote(""); try { await post(path, body); refresh(); } catch (e: any) { setNote(String(e?.message ?? e)); } setBusy(""); };
+  const cycle = () => act("mode", "/calls/mode", { mode: MODE_ORDER[(MODE_ORDER.indexOf(v.mode) + 1) % MODE_ORDER.length] });
+  const listen = (on: boolean) => { if (on && !v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
+
+  const transcript = (
+    <ScrollView ref={trs} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
+      {v.lines.length === 0 && <Text className="text-lg text-muted-foreground">{v.active ? "Waiting for the call." : v.armed ? "Armed. Nothing is listening until you flip the switch." : "No call. The transcript shows here."}</Text>}
+      {v.lines.map(l => (
+        <Text key={l.id} className={cn("mb-2 text-[20px] leading-7", l.speaker === "ME" ? "text-primary" : "text-foreground", !l.final && "opacity-50")}>
+          <Text className="text-xs font-bold tracking-widest opacity-70">{l.speaker === "ME" ? "ME  " : "THEM  "}</Text>{l.text}
+        </Text>
+      ))}
+    </ScrollView>
+  );
+  const cards = (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16 }}>
+      {v.open.length === 0 && <Text className="text-lg text-muted-foreground">{v.mode === "listen" ? "Listen only: transcript and notes, no prompts." : "Cards appear here, newest on top."}</Text>}
+      {v.open.map((c, i) => <CardView key={c.id} c={c} cur={i === 0} used={() => act("used", "/calls/used", { id: c.id })} />)}
+      {v.usedN > 0 && <Text className="text-sm text-muted-foreground">{v.usedN} used</Text>}
+    </ScrollView>
+  );
 
   return (
-    <View className="flex-1">
-      <View className="flex-row items-center gap-2 px-4 pb-2 pt-3">
-        <View className="flex-1"><Text className="text-lg font-semibold" numberOfLines={1}>{st?.title || (st?.active ? "Call" : "No call")}</Text></View>
-        <View className={cn("rounded-full px-3 py-1", off ? "bg-destructive/20" : "bg-primary/20")} accessibilityLabel={"Policy " + mode}>
-          <Text className={cn("text-xs font-semibold", off ? "text-destructive" : "text-primary")}>{MODE_LABEL[mode] ?? mode}</Text>
+    <View className="flex-1 bg-background">
+      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
+        <View className="w-full flex-row items-center gap-3">
+          <View className={cn("h-3 w-3 rounded-full", v.listening ? "bg-success" : "bg-faint")} accessibilityLabel={v.listening ? "listening" : "quiet"} />
+          <Text className="flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
         </View>
-        <View className={cn("h-2.5 w-2.5 rounded-full", err ? "bg-destructive" : listening ? "bg-success" : "bg-faint")} accessibilityLabel={err ? "offline" : listening ? "listening" : "not listening"} />
-      </View>
-
-      <View className="mx-4 mb-2 flex-row items-center gap-2 rounded-lg bg-card px-3 py-2" accessibilityLabel="Build lane">
-        <Text className="text-xs text-muted-foreground">BUILD</Text>
-        <Text className="flex-1 text-sm" numberOfLines={1}>{build?.label || build?.status || "idle"}</Text>
-        {!!build?.preview_url && <Pressable onPress={() => Linking.openURL(build.preview_url!)}><Text className="text-sm font-semibold text-primary">Preview</Text></Pressable>}
-      </View>
-      {!!err && <Text className="mx-4 mb-2 text-xs text-destructive">Cannot reach Vizier: {err}</Text>}
-
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-        {cards.map((c, i) => (
-          <View key={c.id ?? i} className="gap-1 rounded-2xl border border-border bg-card p-4">
-            {!!c.asked && <Text className="text-sm text-muted-foreground">{c.asked}</Text>}
-            {sayList(c).map((s, k) => <Text key={k} className="text-[17px] font-semibold">• {s}</Text>)}
-            {!!c.source && <Text className="mt-1 text-xs text-faint">SOURCE · {c.source}</Text>}
-          </View>
-        ))}
-        {!!st?.brief && !st.active && <View className="rounded-2xl border border-border p-4"><Text className="text-xs text-muted-foreground">BRIEF</Text><Text className="mt-1 text-[15px]">{st.brief}</Text></View>}
-        <View className="min-h-[200px] rounded-2xl border border-border p-4">
-          <Text className="mb-1 text-xs text-muted-foreground">YOUR NOTES</Text>
-          <TextInput value={notes} onChangeText={edit} multiline placeholder="Type while you talk. AI notes appear below." placeholderTextColor="#6f6d66"
-            style={{ color: "#eeeeec", fontSize: 16, minHeight: 120, textAlignVertical: "top" }} />
-          {!!st?.postcall?.summary && <View className="mt-3 border-t border-border pt-3"><Text className="text-xs text-primary">AI NOTES</Text><Text className="mt-1 text-[15px]">{st.postcall.summary}</Text></View>}
-        </View>
-      </ScrollView>
-
-      <View className="border-t border-border bg-card">
-        <Pressable onPress={() => setOpen(o => !o)} className="flex-row items-center px-4 py-3" accessibilityRole="button" accessibilityLabel="Transcript">
-          <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={1}>{open ? "Transcript" : last ? `${last.speaker}: ${last.text}` : "Transcript"}</Text>
-          <Text className="text-sm text-primary">{open ? "Hide" : "Show"}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Call mode" onPress={cycle} disabled={!!busy} className="rounded-full border-2 border-primary px-3 py-0.5">
+          <Text className="text-[13px] font-bold uppercase tracking-widest text-primary">{v.modeLabel}</Text>
         </Pressable>
-        {open && (
-          <ScrollView ref={end} style={{ maxHeight: 260 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12, gap: 6 }}>
-            {(st?.transcript ?? []).map(l => (
-              <Text key={l.id} className={cn("text-[15px]", !l.final && "opacity-60")}><Text className={cn("font-semibold", l.speaker === "ME" ? "text-primary" : "text-foreground")}>{l.speaker}  </Text>{l.text}</Text>
-            ))}
-            {!st?.transcript.length && <Text className="text-sm text-faint">No lines yet.</Text>}
-          </ScrollView>
-        )}
+        <View className="flex-row items-center gap-2">
+          <Text className={cn("text-[13px] font-bold uppercase tracking-widest", v.active ? "text-success" : "text-muted-foreground")}>{v.active ? "Listening" : v.armed ? "Armed · Listen" : "Listen"}</Text>
+          <Switch checked={v.active} disabled={v.active || !!busy} onCheckedChange={listen} accessibilityLabel="Listen" />
+        </View>
       </View>
+      <View className="flex-row gap-2 border-b border-border px-4 py-1.5">
+        {([["live", "Live"], ["brief", "Brief"], ["post", "After call"]] as [Panel, string][]).filter(([k]) => k === "live" || (k === "brief" ? !!v.brief : !!v.post)).map(([k, t]) => (
+          <Pressable key={k} accessibilityRole="button" onPress={() => setPanel(k)} className={cn("rounded-md border border-border px-3 py-1", panel === k && "border-primary bg-primary")}>
+            <Text className={cn("text-[13px] font-bold", panel === k ? "text-primary-foreground" : "text-muted-foreground")}>{t}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {!!st?.build && (st.build.label || st.build.status) && (
+        <View className="flex-row items-center gap-2 border-b border-border bg-card px-4 py-1.5" accessibilityLabel="Build lane">
+          <Text className="text-xs font-bold tracking-widest text-muted-foreground">BUILD</Text>
+          <Text className="flex-1 text-sm" numberOfLines={1}>{st.build.label || st.build.status}</Text>
+          {!!st.build.preview_url && <Pressable onPress={() => Linking.openURL(st.build!.preview_url!)}><Text className="text-sm font-semibold text-primary">Preview</Text></Pressable>}
+        </View>
+      )}
+      {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
+      {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
+      {panel === "live" && <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>}   {/* one column, phone and laptop alike */}
+      {panel === "brief" && <ScrollView contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
+      {panel === "post" && v.post && (
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + " · done"}</Text>
+          {!!v.post.lines && <Text className="mb-2 text-base text-muted-foreground">{v.post.lines} lines</Text>}
+          <Sec t="Summary"><Text className="text-[20px] leading-7">{v.post.summary || "No summary yet."}</Text></Sec>
+          <Sec t="What they asked">{(v.post.asks ?? []).length ? (v.post.asks ?? []).map((a, i) => <Text key={i} className="mb-1 text-[20px] leading-7">• {a}</Text>) : <Text className="text-[20px]">Nothing recorded.</Text>}</Sec>
+          <Sec t="Follow-up">
+            <View className="self-start rounded-full border border-primary px-3 py-0.5"><Text className="text-sm font-bold uppercase tracking-widest text-primary">{v.post.followup?.status || "none"}</Text></View>
+            {!!v.post.followup?.draft && <View className="mt-2 rounded-lg border border-border bg-card p-3"><Text className="text-[18px] leading-6">{v.post.followup.draft}</Text></View>}
+          </Sec>
+          {!!v.post.build && <Sec t="Build"><Text className="text-[20px] leading-7">{v.post.build}</Text></Sec>}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const Sec = ({ t, children }: { t: string; children: any }) => <View className="mb-4"><Text className="mb-1 text-[13px] font-bold uppercase tracking-widest text-muted-foreground">{t}</Text>{children}</View>;
+
+function CardView({ c, cur, used }: { c: Card; cur: boolean; used: () => void }) {
+  return (
+    <View className={cn("mb-3 rounded-lg border border-border bg-card", cur ? "border-l-[8px] border-l-primary p-4" : "border-l-4 border-l-border p-3 opacity-50")}>
+      <View className="mb-1 flex-row items-center justify-between">
+        <Text className="text-xs text-muted-foreground" style={{ fontFamily: "monospace" }}>{clockOf(c.t)}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className={cn("rounded-md px-4 py-1", cur ? "bg-primary" : "bg-muted")}><Text className={cn("text-[15px] font-bold", cur ? "text-primary-foreground" : "text-foreground")}>Used</Text></Pressable>
+      </View>
+      {!!c.asked && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[20px]" : "text-base")}><Text className="text-xs font-bold tracking-widest text-primary">ASKED  </Text>{c.asked}</Text>}
+      {!!c.say && <Text className={cn("mb-1 font-semibold text-foreground", cur ? "text-[34px] leading-[42px]" : "text-[18px] leading-6")}>{c.say}</Text>}
+      {!!c.next && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[20px]" : "text-base")}><Text className="text-xs font-bold tracking-widest text-primary">NEXT  </Text>{c.next}</Text>}
+      {cur && !!c.source && <Text className="mt-1 text-[15px] text-muted-foreground"><Text className="text-xs font-bold tracking-widest text-primary">SOURCE  </Text>{c.source}</Text>}
     </View>
   );
 }
