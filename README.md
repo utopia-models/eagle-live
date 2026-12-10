@@ -188,6 +188,15 @@ app/build.sh               # -> app/target/x86_64-pc-windows-msvc/release/vizier
 VIZIER_PROFILE=fast app/build.sh   # a quick rebuild: no LTO, only the app crate recompiles (-> .../fast/vizier.exe)
 ```
 
+**Build, sign and deploy in one step:** `scripts/deploy-app.sh`. With no configuration it is standalone: it builds
+the quick profile from `origin/main` (`--ref` for another), signs it if `osslsigncode` and a key are available, prints the
+exe's path and copies nothing. To have it smoke-test, copy, swap and relaunch the app on a Windows machine you reach over
+ssh, give it a target: `scripts/deploy-app.sh --target my-windows-pc`, or put `VIZIER_DEPLOY_TARGET` and the rest in
+`~/.config/vizier/deploy.env` (template: [`examples/deploy/deploy.env.example`](examples/deploy/deploy.env.example);
+`--print-config` shows what is in force). The signing key comes from `VIZIER_CODESIGN_PFX_B64` / `_PASSWORD` or any
+vault CLI named in `VIZIER_SECRET_CMD`. It never swaps while a take records (`VIZIER_HEALTH`). A hosted deployment
+keeps its own host, user and vault in its own private config file, the same way.
+
 On macOS or Windows, `cargo build --release` in `app/`. `vizier.exe --selftest` presses the prompter keys and times
 each one (keydown to painted frame), opens the mic once, and writes `%PUBLIC%\vizier\selftest.txt` (with the window's
 display affinity, `0x11` = hidden from capture) and `selftest.png` (what the page shows, from WebView2 itself, since
