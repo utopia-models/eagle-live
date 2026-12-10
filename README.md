@@ -86,6 +86,22 @@ The window reports where the reader is, and an agent that hears them keeps the s
 | `POST /prompter/goto {"part", "line"}` | jumps the prompter there (1-based) |
 | `POST /prompter/note {"text"}` | the one-line note under the script |
 
+## Who may write
+
+Reads are open; every write needs a token. Vizier keeps its own per-user tokens in `$VIZIER_DATA/tokens.json` (only
+their sha256). On its first start with nothing configured the server makes an owner token for you in
+`$VIZIER_DATA/owner.token` (0600); `scripts/vizier-say` and `scripts/vizier-load` pick it up. More users:
+
+```bash
+python3 server/auth.py add sam --role write     # prints the token once; roles: write, approve, owner
+python3 server/auth.py list
+python3 server/auth.py revoke sam
+```
+
+Send a token as `Authorization: Bearer <token>` (or `X-Vizier-Write: <token>`). A team with its own identity system
+sets `VIZIER_AUTH=module:/path/to/pack.py` with `authenticate(headers) -> {"user", "roles"}`
+(`examples/auth-pack/`). The older shared secret file (`VIZIER_WRITE_SECRET_FILE`) still works.
+
 ## Load many scripts ahead and click through them
 
 A producer loads every ready script before the reader sits down; the **Next ▶** button (or Right / Left on the
@@ -94,7 +110,7 @@ producer: measured with 200 scripts loaded, 40 presses in the real page, input t
 (`scripts/queue-e2e.py`).
 
 ```bash
-curl -s 127.0.0.1:8786/queue -H "X-Vizier-Write: $SECRET" -H 'Content-Type: application/json' \
+curl -s 127.0.0.1:8786/queue -H "Authorization: Bearer $(cat ~/.vizier/owner.token)" -H 'Content-Type: application/json' \
   -d '{"source":"jobs","replace":true,"items":[{"id":"job-1","title":"Acme","text":"## [Me] Intro\nHi Sam,"}]}'
 curl -s 127.0.0.1:8786/queue/go -H 'Content-Type: application/json' -d '{"step":1}'
 curl -s 127.0.0.1:8786/queue            # "showing": the script on screen now (what a recorder ties a take to)
