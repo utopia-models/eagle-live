@@ -109,3 +109,20 @@ def test_posts_need_the_secret_and_get_is_open(vz, path):
         return r1.status, r2.status, r3.status, await r3.json()
     s1, s2, s3, j = run(v, f)
     assert (s1, s2, s3) == (403, 403, 200) and j["transcript"] == [] and j["cards"] == []
+
+
+def test_listen_switch_opens_a_call_only_when_tapped(vz):
+    """POST /calls/listen (the app's switch, display auth) opens the call; /calls/state shows armed until then and never active by itself."""
+    v, *_ = vz
+
+    async def f(c):
+        await c.post("/calls/arm", json={"title": "Yusuf"})
+        before = await (await c.get("/calls/state")).json()
+        r = await (await c.post("/calls/listen", json={})).json()
+        after = await (await c.get("/calls/state")).json()
+        again = await (await c.post("/calls/listen", json={})).json()
+        return before, r, after, again
+    before, r, after, again = run(v, f)
+    assert before["active"] is False and before["armed"]["title"] == "Yusuf"
+    assert r["active"] is True and r["title"] == "Yusuf" and after["active"] is True
+    assert again.get("already") is True

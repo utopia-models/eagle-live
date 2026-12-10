@@ -2121,7 +2121,7 @@ def ui_version() -> dict:
     return {"commit": git_head(), "hash": _UI_HASH["hash"]}
 
 
-WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST", ""))   # the Expo web export (mobile/dist): the one app, served at /app
+WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST") or ROOT / "app" / "expo-web")   # the Expo web export (mobile/dist): the one app, served at /app
 
 
 async def web_app(req):
@@ -2443,6 +2443,25 @@ async def calls_start(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
 
 
+async def calls_listen(req):
+    """POST /calls/listen {"title"?}: the app's Listen switch. The same flip as /calls/start (a call opens, capture is welcome), but
+    on display API auth: the phone and the web app hold no write secret. Only a person's tap sends it; nothing arms or starts a call by itself."""
+    if not authorized(req):
+        return bad("bad or missing bearer token", 401)
+    b = await body(req)
+    if CALLS.get("active"):
+        return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "already": True})
+    keep = {k: CALLS.get(k) for k in ("mode", "brief")}
+    title = _calls_text(b.get("title"), 200) or (CALLS.get("armed") or {}).get("title") or CALLS.get("title") or ""
+    CALLS.update(_calls_blank())
+    CALLS.update(keep)
+    _CALLS_PARTIAL.clear()
+    CALLS["title"] = title
+    CALLS["active"] = True
+    _calls_save()
+    return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
+
+
 async def calls_reset(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
@@ -2594,6 +2613,9 @@ def make_app() -> web.Application:
     r.add_get("/prep", prep_list)
     r.add_get("/prep/{venue}", prep_pack)
     # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
+    r.add_post("/calls/listen", calls_listen)
+    for _n, _h in (("listen", calls_listen), ("mode", calls_mode_set), ("used", calls_used)):
+        r.add_post("/api/vizier/calls/" + _n, _h)
     r.add_get("/api/vizier/calls/state", calls_state)
     r.add_get("/api/vizier/calls/wait", calls_wait)
     r.add_get("/api/vizier/prep", prep_list)
