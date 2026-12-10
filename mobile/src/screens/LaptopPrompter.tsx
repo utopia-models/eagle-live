@@ -1,6 +1,8 @@
 // The laptop's Prompter: the same take path as the desktop page (app/ui/app2core.js), on the one app. The script is the SERVER's speaker script (GET /speaker-script),
 // the line is moved only by his keys (Up / Down), every move is POSTed to /prompter/position (the cursor Eagle and the take's row_times follow; an unchanged one is
-// re-sent every 5 s), Right / Left step the queue (POST /queue/go) and a take starts and stops through OBS (/take/arm, /take/start, /take/stop). No key ever starts a take.
+// re-sent every 5 s), Right / Left step the queue (POST /queue/go). No take buttons: he starts and stops OBS himself; the position posts are what the take's row_times follow.
+// Arrow keys: the desktop app registers Up/Down/Left/Right/Tab as GLOBAL hotkeys (app/src/main.rs), so the page never sees them as key events; the app calls
+// window.vizierStep(+-1) / window.vizierPart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
@@ -16,7 +18,7 @@ const flat = (d: any): View_ => ({
 
 export default function LaptopPrompter() {
   const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44);
-  const [recSrv, setRecSrv] = useState(false), [recLocal, setRecLocal] = useState(false), [armed, setArmed] = useState(false), [obs, setObs] = useState(true), [flash, setFlash] = useState("");
+  const [flash, setFlash] = useState("");
   const sha = useRef(""), curRef = useRef(0), vRef = useRef<View_ | null>(null), ys = useRef<Record<number, number>>({}), scroller = useRef<any>(null), h = useRef(600);
   curRef.current = cur; vRef.current = v;
   const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
@@ -27,7 +29,6 @@ export default function LaptopPrompter() {
       if (n.sha !== sha.current) { sha.current = n.sha; setCur(0); ys.current = {}; }   // a new script starts on its first line; otherwise only his keys move the line
       setV(n); setErr("");
     } catch (e: any) { setErr(String(e?.message ?? e)); }
-    try { const hh = await call("/health", undefined, 4000); setRecSrv(!!hh?.studio?.recording); setObs(hh?.studio?.obs_up !== false); } catch { /* the script line above says it */ }
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
 
@@ -55,31 +56,20 @@ export default function LaptopPrompter() {
       else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else return;
       e.preventDefault();
     };
-    document.addEventListener("keydown", onKey); return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true); window.addEventListener("keydown", onKey, true);
+    const w = window as any; w.vizierStep = (d: number) => move(d); w.vizierPart = (d: number) => step(d > 0 ? 1 : -1);
+    return () => { document.removeEventListener("keydown", onKey, true); window.removeEventListener("keydown", onKey, true); delete w.vizierStep; delete w.vizierPart; };
   }, [move, step]);
   useEffect(() => { const y = ys.current[cur]; if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - h.current * 0.14), animated: true }); }, [cur, font, v?.sha]);
 
-  const takeDo = async (what: "arm" | "start" | "stop") => {
-    try {
-      const r = await post("/take/" + what, {}, 15000);
-      if (what === "arm") { setArmed(true); say("armed: the take starts when you press Start"); }
-      if (what === "start") { setRecLocal(true); say("recording"); }
-      if (what === "stop") { setRecLocal(false); setArmed(false); say(r?.row_times ? "take saved with row times" : "take stopped"); }
-    } catch (e: any) { say(String(e?.message ?? e)); }
-  };
-
-  const rec = recLocal || recSrv;   // our own Start counts at once; OBS saying it records counts too (a take started elsewhere can be stopped here)
   const lines = v?.lines ?? [];
   const counter = useMemo(() => (v ? `${v.count ? v.pos + 1 + " of " + v.count : "script"} · line ${Math.min(cur + 1, lines.length || 1)} of ${lines.length}` : "loading"), [v, cur, lines.length]);
   return (
     <View className="flex-1 bg-background">
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{counter}</Text></View>
-        {!obs && <Text className="text-xs font-bold text-destructive">OBS OFFLINE</Text>}
         <Btn t="Prev" onPress={() => step(-1)} /><Btn t="Next" onPress={() => step(1)} />
         <Btn t="A-" onPress={() => setFont(f => Math.max(24, f - 4))} /><Btn t="A+" onPress={() => setFont(f => Math.min(96, f + 4))} />
-        {!rec && <Btn t={armed ? "Armed" : "Arm"} onPress={() => takeDo("arm")} on={armed} />}
-        {!rec ? <Btn t="Start take" onPress={() => takeDo("start")} hot /> : <Btn t="Stop take" onPress={() => takeDo("stop")} hot />}
       </View>
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Vizier: {err}</Text>}
       <View className="flex-1" onLayout={e => { h.current = e.nativeEvent.layout.height; }}>
@@ -92,13 +82,13 @@ export default function LaptopPrompter() {
         </ScrollView>
         {!!flash && <View className="absolute bottom-4 self-center rounded-full bg-card px-4 py-2"><Text className="text-base">{flash}</Text></View>}
       </View>
-      <Text className="border-t border-border px-4 py-1 text-xs text-faint">Up / Down: line · Left / Right: previous / next script · a take starts only on Start take</Text>
+      <Text className="border-t border-border px-4 py-1 text-xs text-faint">Up / Down: line · Left / Right: previous / next script</Text>
     </View>
   );
 }
 
-const Btn = ({ t, onPress, hot, on }: { t: string; onPress: () => void; hot?: boolean; on?: boolean }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={t} onPress={onPress} className={cn("rounded-md border px-3 py-1.5", hot ? "border-destructive bg-destructive/20" : on ? "border-primary bg-primary/20" : "border-border")}>
-    <Text className={cn("text-[13px] font-bold", hot && "text-destructive", on && "text-primary")}>{t}</Text>
+const Btn = ({ t, onPress }: { t: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={t} onPress={onPress} className="rounded-md border border-border px-3 py-1.5">
+    <Text className="text-[13px] font-bold">{t}</Text>
   </Pressable>
 );
