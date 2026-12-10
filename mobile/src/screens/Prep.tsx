@@ -9,7 +9,9 @@ import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 import { getKv, setKv } from "../db";
+import Debrief from "./Debrief";
 import MockRoom from "./MockRoom";
+import { history, type RunRow } from "../debrief";
 import { cardFor, countdown, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
@@ -119,18 +121,20 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 }
 
 function Card({ venue, back }: { venue: string; back: () => void }) {
-  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false), [mock, setMock] = useState(false);
+  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false), [mock, setMock] = useState<{ themes?: string[] } | null>(null), [debrief, setDebrief] = useState<string | null>(null), [past, setPast] = useState<RunRow[]>([]);
+  useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [venue, debrief, mock]);
   useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
   if (drill) return <Drill p={p} back={() => setDrill(false)} />;
-  if (mock) return <MockRoom venue={venue} title={p.title} onClose={() => setMock(false)} />;
+  if (debrief) return <Debrief runId={debrief} venue={venue} onClose={() => setDebrief(null)} onDrill={t => { setDebrief(null); setMock({ themes: [t] }); }} />;
+  if (mock) return <MockRoom venue={venue} title={p.title} themes={mock.themes} onClose={id => { setMock(null); if (id) setDebrief(id); }} />;
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
-        <Button accessibilityLabel="Start mock" onPress={() => setMock(true)}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>
+        <Button accessibilityLabel="Start mock" onPress={() => setMock({})}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>
         {!!p.cards?.length && <Button variant="outline" accessibilityLabel="Drill" onPress={() => setDrill(true)}><Text className="text-sm font-semibold">Drill</Text></Button>}
       </View>
       <View className="flex-row flex-wrap gap-3">
@@ -156,6 +160,12 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
           ))}
         </Sec>
       )}
+      {(() => { const hh = history(past, venue); return !!hh.runs.length && (
+        <Sec title="Mock history" className="flex-none">
+          {[...hh.runs].reverse().map(r => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`Open debrief ${r.verdict}`} onPress={() => setDebrief(r.id)} className="flex-row items-center justify-between border-t border-border py-1.5"><Text className="text-[13px] font-semibold">{r.verdict}</Text><Text className="text-xs text-muted-foreground">{r.started_at ? new Date(r.started_at * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</Text></Pressable>)}
+          {hh.trend && <Text className="text-xs text-muted-foreground">{hh.trend === "up" ? "Improving" : hh.trend === "down" ? "Slipping" : "Level"} since the last mock.</Text>}
+        </Sec>
+      ); })()}
       {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
       <Button variant="outline" accessibilityLabel="Read answers" className="self-start" onPress={() => setAnswers(a => !a)}><Text className="text-sm font-semibold">{answers ? "Hide answers" : "Read answers"}</Text></Button>
       {answers && (p.questions ?? []).map((x, i) => {

@@ -293,3 +293,56 @@ def test_mock_answer_takes_raw_pcm_and_the_recorders_duration(vz):
         return await r.json(), await (await c.get(f"/calls/practice/{s['id']}")).json()
     j, run = RUN(v, f)
     assert j["next"] == "question" and seen["name"].endswith(".pcm") and run["turns"][0]["seconds"] == 41.5
+
+
+async def _poll_report(c, rid, tries=100):
+    for _ in range(tries):
+        r = await c.get(f"/practice/{rid}/report")
+        j = await r.json()
+        if j.get("ready"):
+            return j
+        await asyncio.sleep(0.05)
+    raise AssertionError("report never became ready")
+
+
+def test_report_scored_once_with_quotes_checked_against_what_he_said(vz):
+    v, tmp, mp = vz
+    import mock_llm
+    prompts = []
+    async def fake_ask(prompt, timeout=90):
+        prompts.append(prompt)
+        crit = {k: {"score": 3, "quote": "I moved it to background polling", "note": "clear"} for k in ("structure", "specificity", "ownership", "relevance", "story_fit")}
+        crit["ownership"]["quote"] = "a line he never said"
+        return "```json\n" + json.dumps({"verdict": "lean hire", "why": "Concrete.", "criteria": crit, "gaps": [{"theme": "Your role and background", "note": "no number"}, {"theme": "Invented theme", "note": "x"}],
+                                          "moments": [{"qid": "q1", "quote": "I moved it to background polling", "fix": "Headline first."}]}) + "\n```"
+    async def no_followup(q, story, thread):
+        return {"action": "MOVE_ON", "text": ""}
+    mp.setattr(mock_llm, "ask", fake_ask); mp.setattr(mock_llm, "decide_followup", no_followup)
+    async def f(c):
+        s = await (await _mock_start(c, n=1)).json()
+        mid = await (await c.get(f"/practice/{s['id']}/report")).json()
+        await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "At Kratos the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "duration_s": 45})
+        rep = await _poll_report(c, s["id"])
+        lst = await (await c.get("/calls/practice")).json()
+        return mid, rep, lst
+    mid, rep, lst = RUN(v, f)
+    assert mid["ready"] is False and mid["running"]
+    r = rep["report"]
+    assert r["scored"] and r["verdict"] == "Lean Hire" and len(prompts) == 1   # one scoring call for the whole run
+    assert r["criteria"]["structure"]["quote"] == "I moved it to background polling" and r["criteria"]["ownership"]["quote"] == ""   # invented quote dropped
+    assert [g["theme"] for g in r["gaps"]] == ["Your role and background"] and r["moments"][0]["fix"]
+    assert r["delivery"]["answers"] == 1 and r["delivery"]["in_band"] == 1
+    assert lst["runs"][0]["verdict"] == "Lean Hire" and lst["runs"][0]["mock"]
+
+
+def test_report_without_a_model_says_so_and_keeps_delivery(vz):
+    v, tmp, mp = vz
+    mp.setenv("VIZIER_LLM_CMD", "off")
+    async def f(c):
+        s = await (await _mock_start(c, n=1)).json()
+        await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "um I fixed it, uh, it was fine", "duration_s": 12})
+        await c.post(f"/practice/{s['id']}/end")
+        return await _poll_report(c, s["id"])
+    rep = RUN(v, f)["report"]
+    assert rep["scored"] is False and "not scored" in rep["error"] and "verdict" not in rep and "criteria" not in rep
+    assert rep["delivery"]["fillers"]["count"] >= 2 and rep["delivery"]["too_short"] == 1
