@@ -56,9 +56,9 @@ export default function LaptopPrompter() {
       else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else return;
       e.preventDefault();
     };
-    document.addEventListener("keydown", onKey, true); window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey, true);   // one capture-phase listener (document + window would move twice)
     const w = window as any; w.vizierStep = (d: number) => move(d); w.vizierPart = (d: number) => step(d > 0 ? 1 : -1);
-    return () => { document.removeEventListener("keydown", onKey, true); window.removeEventListener("keydown", onKey, true); delete w.vizierStep; delete w.vizierPart; };
+    return () => { window.removeEventListener("keydown", onKey, true); delete w.vizierStep; delete w.vizierPart; };
   }, [move, step]);
   useEffect(() => { const y = ys.current[cur]; if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - h.current * 0.14), animated: true }); }, [cur, font, v?.sha]);
 
