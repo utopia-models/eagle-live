@@ -25,6 +25,7 @@ from pathlib import Path
 from aiohttp import web
 
 import mock_llm
+import mock_report
 
 HERE = Path(__file__).resolve().parent
 DATA: Path = Path.home() / ".vizier"
@@ -500,6 +501,8 @@ async def _mock_answer(r: dict, q: dict, req) -> web.Response:
         else:
             out.update(_advance(r))
         save_run(r)
+    if r.get("status") == "done":
+        _kick_report(rid)
     return _j(out)
 
 
@@ -524,6 +527,8 @@ async def mock_skip(req):
         r.setdefault("skipped", []).append(qid)
         out = _advance(r)
         save_run(r)
+    if r.get("status") == "done":
+        _kick_report(r["id"])
     return _j({"ok": True, **out})
 
 
@@ -536,7 +541,55 @@ async def mock_end(req):
         if r["status"] == "running":
             r.update(status="done", finished_at=time.time(), asked=None, ended_early=True)
             save_run(r)
+            _kick_report(r["id"])
     return _j({"ok": True, "next": "done"})
+
+
+_REPORTING: set = set()
+
+
+def _kick_report(rid: str, force: bool = False) -> None:
+    """Score the finished mock ONCE, in the background (a model call takes a while); GET /practice/<id>/report reads it."""
+    if rid in _REPORTING:
+        return
+    r = load_run(rid)
+    if not r or not r.get("mock") or (r.get("report") and not force):
+        return
+    _REPORTING.add(rid)
+
+    async def go():
+        try:
+            rep = await mock_report.build(load_run(rid))
+            async with _RUN_LOCK.setdefault(rid, asyncio.Lock()):
+                r2 = load_run(rid)
+                r2["report"] = rep
+                save_run(r2)
+            LOG(f"report {rid}: {'scored ' + rep['verdict'] if rep.get('scored') else rep.get('error')}")
+        finally:
+            _REPORTING.discard(rid)
+    t = asyncio.get_event_loop().create_task(go())
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+
+
+async def mock_report_get(req):
+    """GET /practice/<id>/report[?retry=1]: the debrief: {ready, report}. Pending while the model works; an unreachable model is a ready report
+    that says so (delivery numbers still there, no scores)."""
+    r = load_run(req.match_info["id"])
+    if not r or not r.get("mock"):
+        return _j({"ok": False, "error": "no such mock"}, 404)
+    if r.get("status") != "done":
+        return _j({"ok": True, "ready": False, "running": True})
+    if req.query.get("retry") == "1" and r.get("report", {}).get("error"):
+        _kick_report(r["id"], True)
+        return _j({"ok": True, "ready": False}, 202)
+    if not r.get("report"):
+        _kick_report(r["id"])
+        return _j({"ok": True, "ready": False}, 202)
+    rep = r["report"]
+    turns = [{"qid": t["qid"], "kind": t["kind"], "asked": t["asked"], "answer": t["answer"], "seconds": t["seconds"], "t": t.get("t")} for t in r.get("turns", [])]
+    return _j({"ok": True, "ready": True, "report": rep, "id": r["id"], "venue": r["venue"], "turns": turns,
+               "questions": [{"id": q["id"], "q": q["q"], "theme": q.get("theme")} for q in r["questions"]], "audio": False})
 
 
 async def _finish(rid: str, q: dict, audio, res, quiet: bool = False):
@@ -626,7 +679,12 @@ async def runs_list(_):
     for f in sorted(d.glob("*.json"), reverse=True)[:50] if d.is_dir() else []:
         r = load_run(f.stem)
         if r:
-            out.append({"id": r["id"], "venue": r["venue"], "status": r["status"], "summary": r.get("summary", {})})
+            row = {"id": r["id"], "venue": r["venue"], "status": r["status"], "summary": r.get("summary", {})}
+            if r.get("mock"):
+                rep = r.get("report") or {}
+                row.update(mock=True, started_at=r.get("started_at"), verdict=rep.get("verdict"), scored=bool(rep.get("scored")),
+                           scores={k: c["score"] for k, c in (rep.get("criteria") or {}).items()})
+            out.append(row)
     return _j({"ok": True, "runs": out})
 
 
@@ -644,6 +702,7 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         r.add_post(pre + "/practice/{id}/chunk", practice_chunk)
         r.add_post(pre + "/practice/{id}/skip", mock_skip)
         r.add_post(pre + "/practice/{id}/end", mock_end)
+        r.add_get(pre + "/practice/{id}/report", mock_report_get)
         r.add_get(pre + "/practice/tts", practice_tts)
         r.add_get(pre + "/calls/practice", runs_list)
     if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":

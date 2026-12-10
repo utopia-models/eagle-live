@@ -8,8 +8,11 @@ import json
 import os
 import re
 import shlex
+import tempfile
 
-DEFAULT_CMD = ["claude", "-p", "--model", "sonnet", "--no-session-persistence", "--output-format", "text"]
+# no tools, no MCP servers, no user hooks or slash commands: a bare completion (measured 14 s instead of 49 s on a loaded box)
+DEFAULT_CMD = ["claude", "-p", "--model", "sonnet", "--no-session-persistence", "--output-format", "text", "--strict-mcp-config", "--setting-sources", "project",
+               "--tools", "", "--disable-slash-commands"]
 
 
 class LLMUnavailable(Exception):
@@ -23,7 +26,7 @@ async def ask(prompt: str, timeout: float = 90) -> str:
         raise LLMUnavailable("no model backend configured (VIZIER_LLM_CMD=off)")
     try:
         p = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                                                 env={**os.environ, "FLEET_NOTIFY": "off"})
+                                                 cwd=tempfile.gettempdir(), env={**os.environ, "FLEET_NOTIFY": "off"})
         out, err = await asyncio.wait_for(p.communicate(prompt.encode()), timeout)
     except (OSError, asyncio.TimeoutError) as e:
         raise LLMUnavailable(f"model backend unreachable: {type(e).__name__}") from e

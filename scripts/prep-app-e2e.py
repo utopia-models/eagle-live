@@ -69,14 +69,40 @@ try:
             pg.route("**/practice/*/answer*", stub)
             pg.get_by_role("button", name="Begin").click(); pg.wait_for_selector("text=Walk me through your background", timeout=15000)
             check("Question 1 of 3" in pg.inner_text("body"), f"{name}: mock room shows the question and its count")
-            pg.wait_for_selector("text=What was the measurable result?", timeout=40000)
+            pg.wait_for_selector("text=What was the measurable result?", timeout=90000)
             check("follow-up" in pg.inner_text("body").lower(), f"{name}: the server's follow-up is asked")
             pg.screenshot(path=str(shots / f"prep-mock-room-{name}.png"))
-            pg.wait_for_selector("text=Tell me about a hard bug", timeout=40000)
-            pg.wait_for_selector("text=Mock finished", timeout=60000)
+            pg.wait_for_selector("text=Tell me about a hard bug", timeout=90000)
+            pg.wait_for_selector("text=Mock finished", timeout=120000)
             check(len(answers) == 3 and all("audio/pcm" in (a or "") for a in answers), f"{name}: three recorded answers posted as PCM")
             pg.unroute("**/practice/*/answer*")
-            pg.get_by_role("button", name="Close").click()
+            REPORT = {"ok": True, "ready": True, "id": "x", "venue": "mercor", "questions": [], "turns": [
+                {"qid": "q1", "kind": "question", "asked": "Walk me through your background.", "answer": "At Kratos the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "seconds": 44},
+                {"qid": "q1", "kind": "followup", "asked": "What was the measurable result?", "answer": "Um, it was a lot faster.", "seconds": 6}],
+                "report": {"scored": True, "verdict": "Lean Hire", "why": "Concrete story, thin on the result under follow-up.",
+                  "criteria": {k: {"label": l, "score": sc, "quote": q, "note": n} for k, l, sc, q, n in [
+                    ("structure", "Structure", 3, "I moved it to background polling", "Situation, action and result in order."),
+                    ("specificity", "Specificity", 2, "it was a lot faster", "Gave the number once, dropped it on the probe."),
+                    ("ownership", "Ownership", 4, "I moved it to background polling", "Clearly his own work."),
+                    ("relevance", "Relevance", 3, "", "On the question."),
+                    ("story_fit", "Story fit", 3, "At Kratos the scrape took 55 seconds", "Right story.")]},
+                  "gaps": [{"theme": "Background and proudest project", "note": "Repeat the number under a follow-up."}],
+                  "moments": [{"qid": "q1", "quote": "it was a lot faster", "fix": "It dropped from almost a minute to well under a tenth of a second."}],
+                  "delivery": {"answers": 2, "avg_seconds": 25, "wpm": 150, "fillers": {"count": 1, "by_word": {"um": 1}}, "in_band": 1, "too_short": 1, "too_long": 0}}}
+            pg.route("**/practice/*/report*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(REPORT)))
+            starts = []
+            pg.on("request", lambda r: starts.append(r.post_data) if r.method == "POST" and r.url.endswith("/practice/start") else None)
+            pg.get_by_role("button", name="Close").click(); pg.wait_for_selector("text=Lean Hire", timeout=15000)
+            body = pg.inner_text("body")
+            check("Specificity" in body and "it was a lot faster" in body and "Drill this" in body and "Replay" in body.title().replace("REPLAY", "Replay"), f"{name}: debrief shows verdict, rubric with quotes, gaps with Drill this, replay")
+            pg.screenshot(path=str(shots / f"prep-debrief-{name}.png"))
+            pg.get_by_role("button", name="Drill this: Background and proudest project").click(); pg.wait_for_selector("text=Setup", timeout=5000)
+            pg.route("**/practice/*/answer*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "next": "done"})))
+            pg.get_by_role("button", name="Begin").click(); pg.wait_for_selector("text=Mock finished", timeout=90000)
+            check(any(x and '"themes": ["Background and proudest project"]' in x.replace('":["', '": ["') for x in starts), f"{name}: Drill this starts a mock on that theme")
+            pg.unroute("**/practice/*/answer*"); pg.unroute("**/practice/*/report*")
+            pg.get_by_role("button", name="Close").click(); pg.wait_for_selector("text=Debrief", timeout=5000)
+            pg.get_by_role("button", name="Back").click(); pg.wait_for_selector("text=Mercor AI interview prep", timeout=5000)
             pg.get_by_role("button", name="Read answers").click(); pg.wait_for_selector("text=1. Walk me through", timeout=5000)
             check(True, f"{name}: Read answers lists the questions")
             check("Minute to instant" in pg.inner_text("body"), f"{name}: a story card shows its hook")
