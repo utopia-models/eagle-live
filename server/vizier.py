@@ -2513,6 +2513,14 @@ def listen_token() -> str:
     return t
 
 
+async def calls_listen_check(req):
+    """GET /calls/listen/check (header X-Vizier-Listen): 200 {"paired": true} for a paired device, 403 {"paired": false} otherwise.
+    Read-only: it never opens a call or touches any state."""
+    got, tok = req.headers.get("X-Vizier-Listen", "").strip(), listen_token()
+    ok = bool(got) and hmac.compare_digest(got, tok)
+    return web.json_response({"paired": ok}, status=200 if ok else 403)
+
+
 async def calls_listen(req):
     """POST /calls/listen {"title"?}: the app's Start listening button. The same flip as /calls/start (a call opens, capture is welcome), but
     for a paired device: header X-Vizier-Listen = DATA/listen.token (or the write secret). The phone and the web app hold no write secret, and
@@ -2769,6 +2777,8 @@ def make_app() -> web.Application:
     r.add_get("/prep/{venue}", prep_pack)
     # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
     r.add_post("/calls/listen", calls_listen)
+    r.add_get("/calls/listen/check", calls_listen_check)
+    r.add_get("/api/vizier/calls/listen/check", calls_listen_check)
     for _n, _h in (("listen", calls_listen), ("mode", calls_mode_set), ("used", calls_used)):
         r.add_post("/api/vizier/calls/" + _n, _h)
     r.add_get("/api/vizier/calls/state", calls_state)
