@@ -765,12 +765,23 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     """ONE obs-websocket request (StartRecord / StopRecord) plus the take bookkeeping and row_times.json. Shared by /take/start|stop
     and the opt-in auto-record, so there is one writer. -> (body, http status)."""
     kind = "StartRecord" if start else "StopRecord"
-    try:
-        await obsws.request(OBS_URL, kind, OBS_PASSWORD)
-    except obsws.ObsError as e:
-        return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
+    already = False
+    if start:   # a second start (Arm then Start take, a double click) must never split or restart a take: ask OBS first
+        try:
+            already = bool((await obsws.request(OBS_URL, "GetRecordStatus", OBS_PASSWORD)).get("outputActive"))
+        except obsws.ObsError:
+            already = False   # cannot tell: the old behaviour (StartRecord reports OBS's own error)
+    if already and TAKE["active"]:
+        return {"ok": True, "sent": None, "already_recording": True, "take_dir": str(TAKE["dir"]), "state": LOOP_STATE}, 200   # our take is running: nothing to do
+    if not already:
+        try:
+            await obsws.request(OBS_URL, kind, OBS_PASSWORD)
+        except obsws.ObsError as e:
+            return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
     now = int(time.time() * 1000)
-    out: dict = {"ok": True, "sent": kind, "state": LOOP_STATE}
+    out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
+    if already:
+        out["already_recording"] = True   # OBS records something we did not start: adopt it for row_times, send nothing
     if start:
         # the row on screen when recording begins is the first arrival
         idx = CURSOR["current_line_index"]
