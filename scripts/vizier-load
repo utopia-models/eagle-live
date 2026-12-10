@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""vizier-load: put script files into Vizier's record queue as real scripts he can read and record now. No read-only list.
+
+  vizier-load FILE... [--source S] [--type T] [--go] [--dry]
+
+The reader 2026-12-09 (ask 8504): "I don't want read-only drafts in Vizier. I want to see the actual script so that like I can
+read it and then just start ripping videos whenever." So a script (a copy-draft v1, a stack's VSL, a hand-written take) goes in
+as an ordinary queue item: state `ready`, counted in "N of M", reached by Next / Right, shown on the VSLs tab, and recorded with
+R like any other. There is no draft or preview state in Vizier.
+
+Each FILE is markdown. An optional front matter block (`---` / `key: value` lines / `---`) is metadata and goes into the item's
+`meta` (copied_from, type, label, bar, job_id, posted ...), never onto the screen. `title:` (else the first `# ` heading, else the
+file name) is the item's title. A file with no `## ` section gets one (`## [Tyler] <title>`), so plain prose is a script too.
+
+  --source S   the queue source (default `scripts`); a load only adds or updates these ids, it never drops another script
+  --type T     meta.type when the front matter has none (e.g. "Hunt VSL · Upwork")
+  --go         show the first loaded script on screen now (POST /queue/go)
+  --dry        print the items that would be posted, post nothing
+
+Prints one JSON line: each loaded id with its state and spoken line count, the queue's ready count, what is on screen.
+Env: VIZIER_URL (default http://127.0.0.1:18787), VIZIER_WRITE_SECRET_FILE (default /etc/vizier/write-secret).
+Exit: 0 loaded · 1 the server refused (its reason is printed) · 2 usage or an unreadable file."""
+import json, os, re, sys, urllib.error, urllib.request
+from pathlib import Path
+
+URL = os.environ.get("VIZIER_URL", "http://127.0.0.1:18787").rstrip("/")
+SECRET = os.environ.get("VIZIER_WRITE_SECRET_FILE", "/etc/vizier/write-secret")
+FRONT = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(\n|\Z)", re.S)
+KEY = re.compile(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$")
+
+
+class Refused(Exception):
+    pass
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60] or "script"
+
+
+def parse(path: Path, default_type: str = "") -> dict:
+    """A script file -> a queue item {id, title, text, meta}."""
+    raw = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    meta: dict = {}
+    m = FRONT.match(raw)
+    if m:
+        for line in m.group(1).split("\n"):
+            k = KEY.match(line.strip())
+            if k:
+                meta[k.group(1).replace("-", "_").lower()] = k.group(2).strip().strip("\"'")
+        raw = raw[m.end():]
+    h1 = next((l[2:].strip() for l in raw.split("\n") if l.startswith("# ")), "")
+    title = (meta.pop("title", "") or h1 or path.stem.replace("-", " ").replace("_", " ")).strip()[:160]
+    body = raw.strip("\n")
+    if not re.search(r"^## ", body, re.M):   # plain prose: one take, his lines
+        body = "\n".join(l for l in body.split("\n") if not l.startswith("# "))
+        body = f"# {title}\n## [Tyler] {title}\n{body.strip()}"
+    if default_type and not meta.get("type"):
+        meta["type"] = default_type
+    meta.setdefault("label", " · ".join(x for x in (meta.get("type"), title) if x) or title)
+    ident = meta.pop("id", "") or slug(path.stem)
+    return {"id": re.sub(r"[^A-Za-z0-9_.:-]", "-", ident)[:80], "title": title, "text": body + "\n", "meta": meta}
+
+
+def call(path: str, data: dict | None = None, url: str = URL, secret_file: str = SECRET) -> dict:
+    h = {"X-Vizier-Who": os.environ.get("USER") or str(os.getuid())}
+    body = None
+    if data is not None:
+        try:
+            h["X-Vizier-Write"] = open(secret_file).read().strip()
+        except OSError as e:
+            raise Refused(f"cannot read the write secret ({e.strerror}); are you in group fleet-vizier-write?")
+        h["Content-Type"] = "application/json"
+        body = json.dumps(data).encode()
+    req = urllib.request.Request(url + path, data=body, headers=h, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        raise Refused(f"{e.code} {e.read().decode()[:400]}")
+    except OSError as e:
+        raise Refused(f"cannot reach {url}: {e}")
+
+
+def load(files: list[str], source: str = "scripts", default_type: str = "", show: bool = False, dry: bool = False, call=call) -> dict:
+    items = [parse(Path(f), default_type) for f in files]
+    if dry:
+        return {"dry": True, "items": items}
+    call("/queue", {"source": source[:32], "items": items})
+    if show:
+        call("/queue/go", {"id": items[0]["id"]})
+    q = call("/queue?views=1")
+    rows = {r["id"]: r for r in q.get("items", [])}
+    out = []
+    for it in items:
+        r = rows.get(it["id"], {})
+        view = r.get("view") or {}
+        lines = sum(len(s.get("lines", [])) for s in view.get("sections", [])) if view else None
+        out.append({"id": it["id"], "title": it["title"], "state": r.get("state"), "spoken_lines": lines,
+                    "copied_from": it["meta"].get("copied_from")})
+    return {"loaded": out, "ready": q.get("ready"), "count": q.get("count"), "showing": (q.get("showing") or {}).get("id")}
+
+
+def main(argv: list[str]) -> int:
+    args, opts = [], {"source": "scripts", "default_type": "", "show": False, "dry": False}
+    it = iter(argv)
+    for a in it:
+        if a in ("--source", "--type"):
+            v = next(it, None)
+            if v is None:
+                print(__doc__.split("\n\n")[1], file=sys.stderr); return 2
+            opts["source" if a == "--source" else "default_type"] = v
+        elif a == "--go":
+            opts["show"] = True
+        elif a == "--dry":
+            opts["dry"] = True
+        elif a in ("-h", "--help"):
+            print(__doc__); return 0
+        else:
+            args.append(a)
+    if not args:
+        print(__doc__.split("\n\n")[1], file=sys.stderr); return 2
+    try:
+        res = load(args, **opts)
+    except OSError as e:
+        print(f"vizier-load: {e}", file=sys.stderr); return 2
+    except Refused as e:
+        print(f"vizier-load: refused: {e}", file=sys.stderr); return 1
+    print(json.dumps(res, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

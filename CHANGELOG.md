@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`scripts/vizier-load`.** Script files (copy-draft v1s with `copied_from:` front matter, or plain prose) go into the record queue as real, recordable scripts: ready, counted, reached by Next, every spoken line on the VSLs tab. No read-only draft list (ask 8504).
 - **Call modes.** `POST /calls/mode` / MCP `set_mode`: copilot, listen-only, practice, brief, shown as a badge on the Calls tab (click cycles it). In listen-only a card or bullet is never kept, sent to /feed or drawn; the transcript is kept.
 - **Pre-call brief.** `POST /calls/brief` / MCP `set_brief`: a scrollable markdown panel, kept through the call.
 - **Cards.** The newest open card is large, older ones dim, a Used button clears one (`POST /calls/used`). A new card brings the Calls tab up whatever tab is open.

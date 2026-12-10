@@ -106,6 +106,22 @@ record adds `"take": {take_id, job, state, verdict, why}` to the same call; the 
 
 See [`docs/architecture.md`](docs/architecture.md).
 
+### Load script files: real scripts, never read-only drafts
+
+`scripts/vizier-load` puts markdown script files into the same queue as ordinary items: ready, counted in "N of M",
+reached by Next, shown line by line on the VSLs tab and recorded with R. Vizier has no draft or preview state: a script
+that is loaded is a script to record now.
+
+```bash
+scripts/vizier-load hunt-vsl-upwork-v1.md roost-teardown-v1.md --source stacks --go
+# {"loaded": [{"id": "hunt-vsl-upwork-v1", "state": "ready", "spoken_lines": 2, "copied_from": "kit/..."}, ...], "ready": 2, "showing": "hunt-vsl-upwork-v1"}
+```
+
+A `---` front matter block (`title:`, `type:`, `copied_from:`, any `key: value`) goes into the item's `meta`, never on
+screen; a file with no `## ` section becomes one take. A load adds or updates only its own ids and never drops another
+source's scripts. A file with no spoken line is refused with the server's reason (exit 1).
+
+
 ## Configuration
 
 Everything is an environment variable; `--config <file>` (or `$VIZIER_CONFIG`, or `./vizier.env`) loads a
