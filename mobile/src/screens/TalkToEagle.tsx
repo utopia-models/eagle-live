@@ -17,7 +17,7 @@ export default function TalkToEagle({ venue }: { venue: string }) {
   const toggle = async (on: boolean) => {
     setBusy(true);
     try { setS(await call("/api/vizier/voice/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on, venue }) }, 10000)); }
-    catch (e: any) { await read(); if (e?.status === 409 || e?.status === 502) setS(prev => ({ ...(prev ?? {}), state: e.status === 409 ? "refused" : "unknown", refused: e.message, error: e.message })); }
+    catch { await read(); }   // a refusal (409) or a dead switch (502) is the server's state now: read it back
     setBusy(false);
   };
   const lines = chip.label === "LIVE" ? (st?.transcript ?? []).filter(l => l.final !== false).slice(-30) : [];

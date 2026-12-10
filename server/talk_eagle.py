@@ -43,6 +43,8 @@ async def _mode(method: str = "GET", mode: str | None = None) -> tuple[str, str]
 async def tick_once() -> str | None:
     """Live and an 'AI interview' slot is on: force idle (the policy holds mid-session). -> the reason when it did, else None."""
     mode, err = await _mode()
+    if STATE["refused"] and not err and mode != "conversation" and not await _CTX["capture_block"]("talk to Eagle"):
+        STATE["refused"] = ""   # the slot is over: the switch is available again
     if err or mode != "conversation":
         return None
     why = await _CTX["capture_block"]("talk to Eagle")
@@ -58,7 +60,8 @@ async def tick_once() -> str | None:
 
 def view(mode: str, err: str) -> dict:
     live = mode == "conversation"
-    return {"ok": not err, "state": "unknown" if err else "live" if live else "off", "mode": mode, "error": err,
+    state = "unknown" if err else "live" if live else "refused" if STATE["refused"] else "off"   # a refusal stays shown until the next switch or the tick sees the slot over
+    return {"ok": not err, "state": state, "mode": mode, "error": err,
             "venue": STATE["venue"] if live else "", "since": STATE["since"] if live else None,
             "forced": STATE["forced"], "refused": STATE["refused"]}
 
@@ -101,6 +104,7 @@ def register(r: web.UrlDispatcher, *, body: Callable[[web.Request], Awaitable[di
             if err or mode != "conversation":
                 return web.json_response({**view(mode, err or "the switch did not read back conversation"), "ok": False}, status=502)
             return web.json_response(view(mode, ""))
+        STATE["refused"] = ""
         mode, err = await _mode("POST", "idle")
         if STATE["prev_mode"] is not None and get_mode() == "practice":
             set_mode(STATE["prev_mode"] or "copilot")

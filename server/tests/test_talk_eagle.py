@@ -85,10 +85,17 @@ def test_refused_during_an_ai_interview_and_nothing_switches(vz):
     interview_now(tmp, mp)
 
     async def f(c, st):
+        import talk_eagle
         a = await c.post("/voice/talk", json={"on": True, "venue": "alignerr"})
-        return a.status, await a.json(), st["mode"], (await (await c.get("/calls/state")).json())["mode"]
-    s, j, mode, cm = with_proxy(v, mp, f)
-    assert s == 409 and j["state"] == "refused" and "AI interview: micro1" in j["refused"] and mode == "idle" and cm == "copilot"
+        ja = await a.json()
+        shown = await (await c.get("/voice/talk")).json()      # the refusal stays visible to the app
+        interview_now(tmp, mp, on=False)
+        await talk_eagle.tick_once()                           # the slot is over: available again
+        after = await (await c.get("/voice/talk")).json()
+        return a.status, ja, st["mode"], (await (await c.get("/calls/state")).json())["mode"], shown, after
+    s, j, mode, cm, shown, after = with_proxy(v, mp, f)
+    assert s == 409 and j["state"] == "refused" and "AI interview: micro1" in j["refused"] and "AI interview: micro1" in j["error"] and mode == "idle" and cm == "copilot"
+    assert shown["state"] == "refused" and after["state"] == "off"
 
 
 def test_the_tick_forces_idle_when_an_interview_slot_starts_while_live(vz):
