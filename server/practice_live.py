@@ -24,6 +24,8 @@ from pathlib import Path
 
 from aiohttp import web
 
+import mock_llm
+
 HERE = Path(__file__).resolve().parent
 DATA: Path = Path.home() / ".vizier"
 LOG = lambda m: print(f"[practice] {m}", file=sys.stderr, flush=True)   # noqa: E731
@@ -126,6 +128,9 @@ def next_interview(events: list[dict], now: dt.datetime, venues: dict[str, str])
 async def prep_next(_req):
     """GET /prep/next: {next: {summary,start,end,venue,minutes_until,live}|null, calendar: ok|unreadable, error?}. Never a guess: an unreadable
     calendar says so, and no event on it is next=null (the app shows an honest empty state)."""
+    why = await capture_block("prep") if os.environ.get("VIZIER_CAL_EVENTS_FILE") or _cal_cmd() else None
+    if why:
+        return _j({"ok": False, "error": why, "refused": True}, 409)
     venues = {}
     for d in prep_dirs():
         for f in sorted(d.glob("*.json")) if d.is_dir() else []:
@@ -339,6 +344,10 @@ async def warm_tts() -> int:
 
 # ---------- handlers ----------
 
+MOCK_QUESTIONS = {5: 3, 10: 5, 20: 8}   # session length (min) -> questions: 30-90 s answers plus up to two follow-ups each
+MAX_FOLLOWUPS = 2
+
+
 def _j(d, status=200):
     return web.json_response(d, status=status)
 
@@ -356,17 +365,30 @@ async def practice_start(req, set_mode=None):
     if not pack:
         return _j({"ok": False, "error": "no prep pack for that venue"}, 404)
     qs = pack["questions"]
-    n = b.get("n")
+    mock = bool(b.get("mock"))
+    if mock:   # the mock room: chosen length (5/10/20 min), optional themes (a re-drill), a mode label
+        themes = {str(t) for t in (b.get("themes") or [])}
+        if themes:
+            qs = [q for q in qs if q.get("theme") in themes] or qs
+        n = b.get("n") or MOCK_QUESTIONS.get(int(b.get("minutes") or 10) if str(b.get("minutes") or 10).isdigit() else 10, 5)
+        if themes and not b.get("n"):
+            n = 3
+    else:
+        n = b.get("n")
     if isinstance(n, int) and not isinstance(n, bool) and 0 < n < len(qs):
         qs = qs[:n]
     stories = {s["id"]: s for s in pack.get("stories", []) if isinstance(s, dict) and s.get("id")}
     r = {"id": time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4], "venue": venue, "started_at": time.time(), "questions": qs,
          "stories": stories, "answers": [], "status": "running", "summary": {}}
+    if mock:
+        r.update(mock=True, mode=str(b.get("mode") or "behavioral")[:30], minutes=b.get("minutes"), themes=sorted({str(t) for t in (b.get("themes") or [])}),
+                 turns=[], followups={}, cur=0, asked={"qid": qs[0]["id"], "kind": "question", "text": qs[0]["q"]})
     save_run(r)
     if set_mode:
         set_mode("practice")
     LOG(f"run {r['id']} started: {venue}, {len(qs)} questions")
-    return _j({"ok": True, "id": r["id"], "venue": venue, "questions": [{k: q.get(k) for k in ("id", "q", "story", "source")} for q in qs]})
+    return _j({"ok": True, "id": r["id"], "venue": venue, "questions": [{k: q.get(k) for k in ("id", "q", "story", "source", "theme") if k != "theme" or mock}
+                                                                       for q in qs], **({"mock": True, "asked": r["asked"]} if mock else {})})
 
 
 async def practice_answer(req):
@@ -380,6 +402,8 @@ async def practice_answer(req):
     q = next((x for x in r["questions"] if x.get("id") == req.query.get("q")), None)
     if not q:
         return _j({"ok": False, "error": "unknown question id (q=)"}, 400)
+    if r.get("mock"):
+        return await _mock_answer(r, q, req)
     raw = await req.read()
     ctype = req.headers.get("Content-Type", "")
     audio = None
@@ -410,6 +434,109 @@ async def practice_answer(req):
 
 _TASKS: set = set()
 _RUN_LOCK: dict = {}
+
+
+async def _mock_answer(r: dict, q: dict, req) -> web.Response:
+    """The mock room's turn: transcribe, record the turn, then ask for a follow-up (max 2 per question) or move on. No score is returned
+    (the interviewer never reveals standing); scoring happens once, after the last question."""
+    rid = r["id"]
+    asked = r.get("asked") or {}
+    if r.get("status") != "running" or asked.get("qid") != q["id"]:
+        return _j({"ok": False, "error": "that question is not the one being asked"}, 409)
+    ctype = req.headers.get("Content-Type", "")
+    raw = await req.read()
+    if ctype.startswith("application/json"):
+        try:
+            b = json.loads(raw or b"{}")
+        except ValueError:
+            b = {}
+        res = {"text": str(b.get("text") or ""), "duration": float(b.get("duration_s") or 0)}
+    else:
+        if not raw:
+            return _j({"ok": False, "error": "empty audio"}, 400)
+        ad = runs_dir() / rid
+        ad.mkdir(parents=True, exist_ok=True)
+        pcm = "pcm" in ctype   # raw 16 kHz s16le mono (the mock room's recorder)
+        audio = ad / f"{q['id']}.{len(r.get('turns', []))}{'.pcm' if pcm else '.wav' if 'wav' in ctype else '.webm'}"
+        audio.write_bytes(raw[: len(raw) // 2 * 2] if pcm else raw)
+        try:
+            res = await stt(audio)
+            if pcm:   # the recorder's own count of speech seconds (trailing silence trimmed); else the byte length
+                try:
+                    res["duration"] = float(req.headers.get("X-Duration") or 0) or len(raw) / 2 / 16000
+                except ValueError:
+                    res["duration"] = len(raw) / 2 / 16000
+        except Exception as e:   # noqa: BLE001
+            LOG(f"stt error: {e}")
+            return _j({"ok": False, "error": str(e)[:300]}, 502)
+    lock = _RUN_LOCK.setdefault(rid, asyncio.Lock())
+    async with lock:
+        r = load_run(rid)
+        story = r["stories"].get(q.get("story"))
+        text = res["text"].strip()
+        delivery = score_answer(q, story, text, res["duration"])
+        r["turns"].append({"qid": q["id"], "kind": asked["kind"], "asked": asked["text"], "answer": text, "seconds": round(float(res["duration"]), 1),
+                           "t": round(time.time() - r["started_at"], 1), "delivery": {k: delivery[k] for k in ("words", "wpm", "fillers", "length_s")}})
+        nfu = r["followups"].get(q["id"], 0)
+        move, via = {"action": "MOVE_ON", "text": ""}, "limit"
+        if text and nfu < MAX_FOLLOWUPS:
+            thread = []
+            for t in r["turns"]:
+                if t["qid"] == q["id"]:
+                    thread += [{"role": "interviewer", "text": t["asked"]}, {"role": "candidate", "text": t["answer"]}]
+            try:
+                move, via = await mock_llm.decide_followup(q, story, thread), "model"
+                r.pop("llm_error", None)
+            except mock_llm.LLMUnavailable as e:
+                LOG(f"follow-up model unavailable: {e}")
+                r["llm_error"] = str(e)[:200]
+                move, via = mock_llm.rules_followup(text), "rules"
+        r["turns"][-1].update(next=move["action"], via=via)
+        out: dict = {"ok": True, "transcript": text, "via": via}
+        if move["action"] != "MOVE_ON":
+            r["followups"][q["id"]] = nfu + 1
+            r["asked"] = {"qid": q["id"], "kind": "followup", "text": move["text"]}
+            out.update(next="followup", followup_text=move["text"])
+        else:
+            out.update(_advance(r))
+        save_run(r)
+    return _j(out)
+
+
+def _advance(r: dict) -> dict:
+    """Move to the next question (or finish). Returns the response fields."""
+    r["cur"] = r.get("cur", 0) + 1
+    if r["cur"] < len(r["questions"]):
+        nq = r["questions"][r["cur"]]
+        r["asked"] = {"qid": nq["id"], "kind": "question", "text": nq["q"]}
+        return {"next": "question", "question": {"id": nq["id"], "q": nq["q"], "theme": nq.get("theme")}}
+    r.update(status="done", finished_at=time.time(), asked=None)
+    return {"next": "done"}
+
+
+async def mock_skip(req):
+    lock = _RUN_LOCK.setdefault(req.match_info["id"], asyncio.Lock())
+    async with lock:
+        r = load_run(req.match_info["id"])
+        if not r or not r.get("mock") or r.get("status") != "running":
+            return _j({"ok": False, "error": "no running mock"}, 404)
+        qid = (r.get("asked") or {}).get("qid")
+        r.setdefault("skipped", []).append(qid)
+        out = _advance(r)
+        save_run(r)
+    return _j({"ok": True, **out})
+
+
+async def mock_end(req):
+    lock = _RUN_LOCK.setdefault(req.match_info["id"], asyncio.Lock())
+    async with lock:
+        r = load_run(req.match_info["id"])
+        if not r or not r.get("mock"):
+            return _j({"ok": False, "error": "no such mock"}, 404)
+        if r["status"] == "running":
+            r.update(status="done", finished_at=time.time(), asked=None, ended_early=True)
+            save_run(r)
+    return _j({"ok": True, "next": "done"})
 
 
 async def _finish(rid: str, q: dict, audio, res, quiet: bool = False):
@@ -515,6 +642,8 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         r.add_post(pre + "/practice/start", start)
         r.add_post(pre + "/practice/{id}/answer", practice_answer)
         r.add_post(pre + "/practice/{id}/chunk", practice_chunk)
+        r.add_post(pre + "/practice/{id}/skip", mock_skip)
+        r.add_post(pre + "/practice/{id}/end", mock_end)
         r.add_get(pre + "/practice/tts", practice_tts)
         r.add_get(pre + "/calls/practice", runs_list)
     if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":

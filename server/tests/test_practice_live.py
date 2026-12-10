@@ -177,6 +177,7 @@ def test_every_pack_has_process_themes_covering_questions_and_sourced_claims():
 def test_prep_next_reads_the_calendar_honestly(vz):
     v, tmp, mp = vz
     import practice_live as pl
+    pl._CAL.update(t=0, events=None, ok_t=0.0)
     now = dt.datetime.now(dt.timezone.utc)
     ev = [{"summary": "Lunch", "start": (now + dt.timedelta(hours=1)).isoformat(), "end": (now + dt.timedelta(hours=2)).isoformat()},
           {"summary": "AI interview: Terac", "start": (now + dt.timedelta(hours=5)).isoformat(), "end": (now + dt.timedelta(hours=6)).isoformat()},
@@ -191,6 +192,104 @@ def test_prep_next_reads_the_calendar_honestly(vz):
     (tmp / "ev.json").write_text("[]")
     assert run(v, f)["next"] is None
     mp.delenv("VIZIER_CAL_EVENTS_FILE")
-    mp.setenv("VIZIER_CAL_CMD", "off")
+    mp.setenv("VIZIER_CAL_CMD", "off"); pl._CAL.update(t=0, events=None, ok_t=0.0)
     j = run(v, f)
     assert j["next"] is None and j["calendar"] == "unreadable"
+
+
+RUN = run
+
+
+def _mock_start(c, **kw):
+    return c.post("/practice/start", json={"venue": "alignerr", "mock": True, **kw})
+
+
+def test_mock_loop_max_two_followups_then_next_question_then_done(vz):
+    v, tmp, mp = vz
+    import practice_live as pl, mock_llm
+    calls = []
+    async def fake(q, story, thread):
+        calls.append((q["id"], story and story["id"], [t["role"] for t in thread]))
+        return {"action": "CHALLENGE", "text": "Your record says 55 seconds, not 5. Which is it?"}
+    mp.setattr(mock_llm, "decide_followup", fake)
+    async def f(c):
+        s = await (await _mock_start(c, n=2)).json()
+        rid, q1 = s["id"], s["asked"]["qid"]
+        ans = lambda t, q: c.post(f"/practice/{rid}/answer?q={q}", json={"text": t, "duration_s": 40})
+        a1 = await (await ans("It took 5 seconds", q1)).json()
+        a2 = await (await ans("we fixed it", q1)).json()
+        a3 = await (await ans("we did a thing", q1)).json()   # third answer: the follow-up limit is reached, no model call
+        bad = await ans("late", q1)                            # q1 is no longer the one being asked
+        q2 = a3["question"]["id"]
+        sk = await (await c.post(f"/practice/{rid}/skip")).json()
+        run = await (await c.get(f"/calls/practice/{rid}")).json()
+        return s, a1, a2, a3, bad.status, sk, run
+    s, a1, a2, a3, bad, sk, run = RUN(v, f)
+    assert s["mock"] and len(s["questions"]) == 2 and "score" not in json.dumps(a1)
+    assert a1["next"] == "followup" and a1["followup_text"].startswith("Your record says") and a2["next"] == "followup"
+    assert a3["next"] == "question" and bad == 409 and sk["next"] == "done"
+    assert len(calls) == 2 and calls[0][1] == "s1" and calls[1][2] == ["interviewer", "candidate", "interviewer", "candidate"]
+    assert run["status"] == "done" and [t["kind"] for t in run["turns"]] == ["question", "followup", "followup"] and run["skipped"]
+
+
+def test_mock_without_model_falls_back_to_rules_and_says_so(vz):
+    v, tmp, mp = vz
+    mp.setenv("VIZIER_LLM_CMD", "off")
+    async def f(c):
+        s = await (await _mock_start(c, n=1)).json()
+        r1 = await (await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "I fixed the exporter and it was good", "duration_s": 30})).json()
+        run = await (await c.get(f"/calls/practice/{s['id']}")).json()
+        return r1, run
+    r1, run = RUN(v, f)
+    assert r1["via"] == "rules" and r1["next"] == "followup" and "measurable result" in r1["followup_text"]
+    assert "VIZIER_LLM_CMD" in run["llm_error"]
+
+
+def test_mock_themes_pick_drill_questions_and_end_closes(vz):
+    v, tmp, mp = vz
+    async def f(c):
+        s = await (await _mock_start(c, themes=["Judging AI output"])).json()
+        e = await (await c.post(f"/practice/{s['id']}/end")).json()
+        run = await (await c.get(f"/calls/practice/{s['id']}")).json()
+        return s, e, run
+    s, e, run = RUN(v, f)
+    assert 1 <= len(s["questions"]) <= 3 and all(q["theme"] == "Judging AI output" for q in s["questions"])
+    assert e["next"] == "done" and run["status"] == "done" and run["ended_early"]
+
+
+def test_ai_interview_slot_blocks_the_prep_read_routes_too(vz):
+    v, tmp, mp = vz
+    import practice_live as pl
+    now = dt.datetime.now(dt.timezone.utc)
+    ev = [{"summary": "AI interview: Mercor", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(), "all_day": False, "status": "confirmed"}]
+    (tmp / "ev.json").write_text(json.dumps(ev))
+    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    pl._CAL.update(t=0, events=None, ok_t=0.0)
+    async def f(c):
+        out = []
+        for u in ("/prep", "/prep/mercor", "/prep/next", "/api/vizier/prep"):
+            r = await c.get(u); out.append((r.status, (await r.json()).get("refused")))
+        return out
+    assert RUN(v, f) == [(409, True)] * 4
+    (tmp / "ev.json").write_text("[]")
+    pl._CAL.update(t=0, events=None, ok_t=0.0)
+    async def g(c):
+        return (await c.get("/prep")).status, (await c.get("/prep/mercor")).status
+    assert RUN(v, g) == (200, 200)
+
+
+def test_mock_answer_takes_raw_pcm_and_the_recorders_duration(vz):
+    v, tmp, mp = vz
+    import practice_live as pl, mock_llm
+    seen = {}
+    async def fake_stt(f):
+        seen["name"] = f.name; return {"text": "I cut the scrape from 55 seconds to 40 ms", "duration": 1.0}
+    async def fake(q, story, thread):
+        return {"action": "MOVE_ON", "text": ""}
+    mp.setattr(pl, "stt", fake_stt); mp.setattr(mock_llm, "decide_followup", fake)
+    async def f(c):
+        s = await (await _mock_start(c, n=2)).json()
+        r = await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", data=b"\x00\x01" * 16000, headers={"Content-Type": "audio/pcm", "X-Duration": "41.5"})
+        return await r.json(), await (await c.get(f"/calls/practice/{s['id']}")).json()
+    j, run = RUN(v, f)
+    assert j["next"] == "question" and seen["name"].endswith(".pcm") and run["turns"][0]["seconds"] == 41.5

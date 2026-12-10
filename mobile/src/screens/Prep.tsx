@@ -9,7 +9,8 @@ import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 import { getKv, setKv } from "../db";
-import { cardFor, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
+import MockRoom from "./MockRoom";
+import { cardFor, countdown, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -81,6 +82,8 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday:
 
 function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void }) {
   const n = next?.next;
+  const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({});
+  useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5" accessibilityLabel="Next interview">
@@ -107,6 +110,7 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
             <Text className="text-base font-semibold">{r.title}</Text>
             {!!r.format && <Text className="text-[13px] text-muted-foreground" numberOfLines={2}>{r.format}</Text>}
             <Text className="text-xs text-faint">{r.questions} questions{r.when ? ` · ${r.when}` : ""}</Text>
+            {!!due[r.venue] && <Text className={cn("text-xs font-semibold", due[r.venue].weak ? "text-destructive" : "text-primary")} accessibilityLabel={`${due[r.venue].due} cards due, ${due[r.venue].weak} weak`}>{due[r.venue].due} due{due[r.venue].weak ? ` · ${due[r.venue].weak} weak` : ""}</Text>}
           </Pressable>
         ))}
       </View>
@@ -115,17 +119,19 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 }
 
 function Card({ venue, back }: { venue: string; back: () => void }) {
-  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false);
+  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false), [mock, setMock] = useState(false);
   useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
   if (drill) return <Drill p={p} back={() => setDrill(false)} />;
+  if (mock) return <MockRoom venue={venue} title={p.title} onClose={() => setMock(false)} />;
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
-        {!!p.cards?.length && <Button accessibilityLabel="Drill" onPress={() => setDrill(true)}><Text className="text-sm font-semibold text-primary-foreground">Drill</Text></Button>}
+        <Button accessibilityLabel="Start mock" onPress={() => setMock(true)}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>
+        {!!p.cards?.length && <Button variant="outline" accessibilityLabel="Drill" onPress={() => setDrill(true)}><Text className="text-sm font-semibold">Drill</Text></Button>}
       </View>
       <View className="flex-row flex-wrap gap-3">
         {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardFor, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
+import { cardFor, dueSummary, countdown, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
 
 const pack: PackFull = {
   venue: "x", title: "X", stories: [{ id: "s1", title: "A" }, { id: "s2", title: "B" }, { id: "s3", title: "C" }],
@@ -41,4 +41,10 @@ test("drill: a miss comes back first next session, a hit in 3 then 7 then 14 day
   st = grade(st, "c", true, 20 * D); assert.equal(st.c.due, 20 * D + 14 * D);
   st = grade(st, "c", true, 40 * D); assert.equal(st.c.step, 2);
   st = grade(st, "c", false, 50 * D); assert.deepEqual(st.c, { due: 50 * D, step: 0, last: "miss" });
+});
+test("home: due counts new, missed and due hits; parked hits are not due; weak = last miss", () => {
+  const D = 86400000, st = { a: { due: 3 * D, step: 0, last: "hit" as const }, b: { due: 0, step: 0, last: "miss" as const } };
+  assert.deepEqual(dueSummary(12, st, 1000), { due: 11, weak: 1 });
+  assert.deepEqual(dueSummary(12, st, 4 * D), { due: 12, weak: 1 });
+  assert.deepEqual(dueSummary(12, {}, 0), { due: 12, weak: 0 });
 });

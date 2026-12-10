@@ -1089,8 +1089,16 @@ def _prep_pack(path: Path) -> dict | None:
     return None
 
 
+async def _prep_blocked():
+    """The calendar's "AI interview" slot covers Prep too (reads, not only capture): a 409 with the reason, never the packs, in the slot."""
+    why = await practice_live.capture_block("prep")
+    return web.json_response({"ok": False, "error": why, "refused": True}, status=409) if why else None
+
+
 async def prep_list(req):
     """GET /prep: the venues that have a pack: {venue, title, questions (count)}."""
+    if (b := await _prep_blocked()):
+        return b
     rows = []
     names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
     for n in names:
@@ -1107,6 +1115,8 @@ async def prep_list(req):
 
 async def prep_pack(req):
     """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
+    if (b := await _prep_blocked()):
+        return b
     venue = req.match_info["venue"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
         return bad("bad venue", 400)
