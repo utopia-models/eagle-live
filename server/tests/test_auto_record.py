@@ -98,3 +98,28 @@ def test_obs_down_sets_banner_and_keeps_stepping(vz):
         r = await (await c.post("/prompter/key", json={"key": "Down"})).json()
         assert r["row"] == 2
     run(v, tmp, f, obs_up=False)
+
+
+def test_start_while_obs_records_is_a_noop(vz):
+    """Arm then Start take (or a double click) never sends a second StartRecord: OBS's GetRecordStatus is asked first."""
+    v, tmp = vz
+
+    async def f(c, calls):
+        a, _ = await v.take_do(True, {}); b, _ = await v.take_do(True, {})
+        await v.take_do(False, {})
+        return a, b, list(calls)
+    a, b, calls = run(v, tmp, f)
+    assert a["sent"] == "StartRecord" and b["already_recording"] is True and b["sent"] is None
+    assert calls == ["StartRecord", "StopRecord"]
+
+
+def test_stop_switches_the_background_filter_off(vz):
+    """/take/stop does what laptopd's record stop does: every background filter on the scene goes off, read back; other filters stay."""
+    v, tmp = vz
+
+    async def f(c, calls):
+        await v.take_do(True, {})
+        out, _ = await v.take_do(False, {})
+        return out
+    out = run(v, tmp, f)
+    assert out["bg_filter"]["scene"] == "VSL" and out["bg_filter"]["off"] == ["Chroma Key"] and out["bg_filter"]["still_on"] == []

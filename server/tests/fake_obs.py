@@ -12,8 +12,22 @@ async def ws(req):
         if j.get("op") == 1:
             await w.send_json({"op": 2, "d": {"negotiatedRpcVersion": 1}})
         elif j.get("op") == 6:
-            d = j["d"]; req.app["calls"].append(d["requestType"])
-            await w.send_json({"op": 7, "d": {"requestType": d["requestType"], "requestId": d["requestId"], "requestStatus": {"result": True, "code": 100}}})
+            d = j["d"]; rt = d["requestType"]
+            if rt == "GetRecordStatus":   # a status read is not a call: the tests count only what changes OBS
+                await w.send_json({"op": 7, "d": {"requestType": rt, "requestId": d["requestId"], "requestStatus": {"result": True, "code": 100}, "responseData": {"outputActive": req.app.get("rec", False)}}})
+                continue
+            if rt in ("GetCurrentProgramScene", "GetSourceFilterList", "SetSourceFilterEnabled"):   # the background filter reads/writes: not counted as recording calls
+                fl = req.app.setdefault("filters", {"Chroma Key": True, "Color Correction": True})
+                data = d.get("requestData") or {}
+                if rt == "SetSourceFilterEnabled": fl[data["filterName"]] = data["filterEnabled"]
+                resp = ({"currentProgramSceneName": "VSL"} if rt == "GetCurrentProgramScene" else
+                        {"filters": [{"filterName": n, "filterKind": "chroma_key_filter_v2" if n == "Chroma Key" else "color_filter_v2", "filterEnabled": v} for n, v in fl.items()]} if rt == "GetSourceFilterList" else {})
+                await w.send_json({"op": 7, "d": {"requestType": rt, "requestId": d["requestId"], "requestStatus": {"result": True, "code": 100}, "responseData": resp}})
+                continue
+            req.app["calls"].append(rt)
+            if rt == "StartRecord": req.app["rec"] = True
+            if rt == "StopRecord": req.app["rec"] = False
+            await w.send_json({"op": 7, "d": {"requestType": rt, "requestId": d["requestId"], "requestStatus": {"result": True, "code": 100}}})
     return w
 
 
@@ -22,7 +36,7 @@ async def calls(req):
 
 
 async def reset(req):
-    req.app["calls"].clear(); return web.json_response({"ok": True})
+    req.app["calls"].clear(); req.app["rec"] = False; return web.json_response({"ok": True})
 
 
 def make_app():

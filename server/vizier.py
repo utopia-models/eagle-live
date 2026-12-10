@@ -53,6 +53,7 @@ from aiohttp import web
 import obsws
 import player
 import practice
+import callrec
 import practice_live
 
 HERE = Path(__file__).resolve().parent
@@ -278,6 +279,7 @@ async def call_end(req):
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
+    _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     _calls_save()
     return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"]})
@@ -618,6 +620,14 @@ LOOP: dict = {"row": 0, "clip": None, "refused": None}
 LOOP_STATE = "staged"
 OBS_URL = os.environ.get("VIZIER_OBS_URL", "ws://127.0.0.1:4455")
 OBS_PASSWORD = os.environ.get("VIZIER_OBS_PASSWORD", "")
+OBS_PASSWORD_FILE = os.environ.get("VIZIER_OBS_PASSWORD_FILE", "")   # the laptop OBS is reached through eth-tunnel (Ra 127.0.0.1:14457 -> ETH :4455), the same bridge laptopd and `vsl` use; its password sits in a 0600 file
+
+
+def obs_password() -> str:
+    try:
+        return Path(OBS_PASSWORD_FILE).expanduser().read_text().strip() if OBS_PASSWORD_FILE else OBS_PASSWORD
+    except OSError:
+        return OBS_PASSWORD
 
 
 def loop_slug(b: dict | None = None) -> str:
@@ -761,16 +771,56 @@ async def take_row_times_get(req):
                               "start_ms": TAKE["start_ms"], **take_row_times()})
 
 
+def _is_bg_filter(f: dict) -> bool:   # the same test as eagle/laptop/laptopd.py (_is_bg_filter)
+    return any(k in (str(f.get("filterName", "")) + " " + str(f.get("filterKind", ""))).lower()
+               for k in ("background", "chroma", "color_key", "bgremoval", "green"))
+
+
+async def bg_filter_off() -> dict:
+    """After StopRecord OBS returns to the VSL scene: switch every background filter on that scene off and read it back (what
+    laptopd's `record stop` does, eagle/laptop/laptopd.py bg_filter_off). Best effort: a failure here never fails the stop."""
+    try:
+        pw = obs_password()
+        scene = (await obsws.request(OBS_URL, "GetCurrentProgramScene", pw)).get("currentProgramSceneName") or ""
+        if not scene:
+            return {"scene": "", "off": [], "still_on": []}
+        flt = lambda: obsws.request(OBS_URL, "GetSourceFilterList", pw, data={"sourceName": scene})   # noqa: E731
+        for f in (await flt()).get("filters") or []:
+            if _is_bg_filter(f) and f.get("filterEnabled"):
+                await obsws.request(OBS_URL, "SetSourceFilterEnabled", pw, data={"sourceName": scene, "filterName": f["filterName"], "filterEnabled": False})
+        off, still = [], []
+        for f in (await flt()).get("filters") or []:
+            if _is_bg_filter(f):
+                (still if f.get("filterEnabled") else off).append(f["filterName"])
+        return {"scene": scene, "off": off, "still_on": still}
+    except obsws.ObsError as e:
+        return {"scene": "", "off": [], "still_on": [], "error": str(e)[:200]}
+
+
 async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     """ONE obs-websocket request (StartRecord / StopRecord) plus the take bookkeeping and row_times.json. Shared by /take/start|stop
     and the opt-in auto-record, so there is one writer. -> (body, http status)."""
     kind = "StartRecord" if start else "StopRecord"
-    try:
-        await obsws.request(OBS_URL, kind, OBS_PASSWORD)
-    except obsws.ObsError as e:
-        return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
+    already = False
+    if start:   # a second start (Arm then Start take, a double click) must never split or restart a take: ask OBS first
+        try:
+            already = bool((await obsws.request(OBS_URL, "GetRecordStatus", obs_password())).get("outputActive"))
+        except obsws.ObsError:
+            already = False   # cannot tell: the old behaviour (StartRecord reports OBS's own error)
+    if already and TAKE["active"]:
+        return {"ok": True, "sent": None, "already_recording": True, "take_dir": str(TAKE["dir"]), "state": LOOP_STATE}, 200   # our take is running: nothing to do
+    resp: dict = {}
+    if not already:
+        try:
+            resp = await obsws.request(OBS_URL, kind, obs_password())
+        except obsws.ObsError as e:
+            return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
     now = int(time.time() * 1000)
-    out: dict = {"ok": True, "sent": kind, "state": LOOP_STATE}
+    out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
+    if already:
+        out["already_recording"] = True   # OBS records something we did not start: adopt it for row_times, send nothing
+    if not start and not already:
+        out["bg_filter"] = await bg_filter_off()
     if start:
         # the row on screen when recording begins is the first arrival
         idx = CURSOR["current_line_index"]
@@ -779,6 +829,8 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     elif TAKE["active"]:
         TAKE.update(active=False, stop_ms=now)
         rt = take_row_times()
+        if resp.get("outputPath"):
+            out["obs_file"] = rt["obs_file"] = resp["outputPath"]   # where OBS wrote the take (a path on the laptop)
         try:
             TAKE["dir"].mkdir(parents=True, exist_ok=True)
             (TAKE["dir"] / "row_times.json").write_text(json.dumps(rt))
@@ -2266,7 +2318,7 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None, "armed": None}
+            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": ""}
 
 
 def _calls_load() -> dict:
@@ -2375,6 +2427,7 @@ def calls_put_line(ch: str, text: str, final: bool) -> dict:
         del lines[:-CALLS_KEEP_LINES]
     if not final:
         _CALLS_PARTIAL[ch] = line["id"]
+    _rec_line(line)
     _calls_save()
     return line
 
@@ -2458,6 +2511,7 @@ async def calls_transcript(req):
         line["id"] = _calls_id()
         lines.append(line)
         del lines[:-CALLS_KEEP_LINES]
+    _rec_line(line)
     _calls_save()
     return web.json_response(line)
 
@@ -2490,8 +2544,10 @@ async def calls_start(req):
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(b.get("title"), 200)
     CALLS["active"] = True
+    CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    _rec_meta(started_at=time.time())
     _calls_save()
-    return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
+    return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
 
 
 def listen_token() -> str:
@@ -2511,6 +2567,14 @@ def listen_token() -> str:
     with os.fdopen(fd, "w") as fh:
         fh.write(t + "\n")
     return t
+
+
+async def calls_listen_check(req):
+    """GET /calls/listen/check (header X-Vizier-Listen): 200 {"paired": true} for a paired device, 403 {"paired": false} otherwise.
+    Read-only: it never opens a call or touches any state."""
+    got, tok = req.headers.get("X-Vizier-Listen", "").strip(), listen_token()
+    ok = bool(got) and hmac.compare_digest(got, tok)
+    return web.json_response({"paired": ok}, status=200 if ok else 403)
 
 
 async def calls_listen(req):
@@ -2712,6 +2776,79 @@ async def practice_get(req):
 
 
 
+# ---------- CALL RECORDINGS: every final line is kept on disk, past the 300-line window ----------
+# DATA/calls/<id>.jsonl (see callrec.py). GET /calls/recordings, /calls/recordings/<id>, /calls/recordings/<id>/analysis,
+# POST /calls/recordings/<id>/practice (the questions THEM asked, replayed as a practice run).
+_REC_SEEN: set = set()
+
+
+def rec_on() -> bool:
+    """Recording is opt-in (VIZIER_RECORD_CALLS=1): until now nothing but calls.json was written, and a call is private."""
+    return os.environ.get("VIZIER_RECORD_CALLS", "").lower() in ("1", "true", "yes", "on")
+
+
+def rec_dir() -> Path:
+    return DATA / "calls"
+
+
+def _rec_line(line: dict) -> None:
+    if not line.get("final") or not rec_on():
+        return
+    if not CALLS.get("rec_id"):
+        CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    key = (CALLS["rec_id"], line["id"])
+    if key in _REC_SEEN:
+        return
+    _REC_SEEN.add(key)
+    try:
+        callrec.append_line(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "started_at": time.time()}, line)
+    except OSError:
+        pass
+
+
+def _rec_meta(**kw) -> None:
+    if CALLS.get("rec_id") and rec_on():
+        try:
+            callrec.write_meta(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "cards": CALLS.get("cards", []), **kw})
+        except (OSError, ValueError):
+            pass
+
+
+async def rec_list(req):
+    return web.json_response({"ok": True, "recordings": callrec.listing(rec_dir())})
+
+
+def _rec_get(req):
+    rid = callrec.safe_id(req.match_info["id"])
+    if rid == "current":
+        rid = CALLS.get("rec_id", "")
+    return callrec.load(rec_dir(), rid)
+
+
+async def rec_get(req):
+    c = _rec_get(req)
+    return web.json_response({"ok": True, **c}) if c else bad("no such recording", 404)
+
+
+async def rec_analysis(req):
+    c = _rec_get(req)
+    return web.json_response({"ok": True, **callrec.analyze(c)}) if c else bad("no such recording", 404)
+
+
+async def rec_practice(req):
+    c = _rec_get(req)
+    if not c:
+        return bad("no such recording", 404)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return bad("an AI interview is in its slot: practice runs before it, never during", 409)
+    qs = callrec.practice_questions(c)
+    if not qs:
+        return bad("that call has no questions from them to practise", 404)
+    sid = f"{int(time.time())}-call-{c['id']}"[:80]
+    PRACTICE[sid] = {"id": sid, "venue": f"call-{c['id']}", "questions": qs, "answers": [None] * len(qs), "t": time.time()}
+    return web.json_response({"ok": True, "id": sid, "mode": "practice", "questions": qs})
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
@@ -2755,6 +2892,10 @@ def make_app() -> web.Application:
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
+    r.add_get("/calls/recordings", rec_list)
+    r.add_get("/calls/recordings/{id}", rec_get)
+    r.add_get("/calls/recordings/{id}/analysis", rec_analysis)
+    r.add_post("/calls/recordings/{id}/practice", rec_practice)
     r.add_post("/calls/practice/start", practice_start)
     r.add_post("/calls/practice/{id}/answer", practice_answer)
     r.add_post("/calls/practice/{id}/finish", practice_finish)
@@ -2769,6 +2910,8 @@ def make_app() -> web.Application:
     r.add_get("/prep/{venue}", prep_pack)
     # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
     r.add_post("/calls/listen", calls_listen)
+    r.add_get("/calls/listen/check", calls_listen_check)
+    r.add_get("/api/vizier/calls/listen/check", calls_listen_check)
     for _n, _h in (("listen", calls_listen), ("mode", calls_mode_set), ("used", calls_used)):
         r.add_post("/api/vizier/calls/" + _n, _h)
     r.add_get("/api/vizier/calls/state", calls_state)

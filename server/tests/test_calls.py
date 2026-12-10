@@ -131,3 +131,14 @@ def test_listen_needs_a_paired_device_token(vz):
     assert n == 403 and b == 403 and still["active"] is False
     assert ok["active"] is True and ok["title"] == "Yusuf" and after["active"] is True and again.get("already") is True
     assert mode == "0o600"
+
+
+def test_listen_check_never_opens_a_call(vz):
+    v, *_ = vz
+
+    async def f(c):
+        no = await c.get("/calls/listen/check")
+        yes = await c.get("/calls/listen/check", headers={"X-Vizier-Listen": v.listen_token()})
+        st = await (await c.get("/calls/state")).json()
+        return no.status, yes.status, (await yes.json())["paired"], st["active"]
+    assert run(v, f) == (403, 200, True, False)
