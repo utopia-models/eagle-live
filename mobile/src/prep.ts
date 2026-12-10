@@ -1,6 +1,6 @@
 // Prep: pure helpers for the home and the company card (no React), so node tests cover them.
 export type Story = { id: string; title: string; summary?: string; source?: string };
-export type Question = { id: string; q: string; a?: string; story?: string; source?: string; url?: string; theme?: string };
+export type Question = { id: string; q: string; a?: string; kind?: string; story?: string; source?: string; url?: string; theme?: string };
 export type Sourced = { text: string; source: string };
 export type Theme = { name: string; questions: string[]; source?: string };
 export type PackFull = {
@@ -71,3 +71,6 @@ export function dueSummary(total: number, st: DrillState, now: number): { due: n
   const parked = items.filter(i => i.last === "hit" && i.due > now).length;
   return { due: Math.max(0, total - parked), weak: items.filter(i => i.last === "miss").length };
 }
+
+/** The words to read for a question: its full spoken answer, else the outcome line of its story card, else empty. */
+export const answerText = (p: PackFull, q: Question): string => (q.a ?? "").trim() || cardFor(p, q)?.outcome?.trim() || "";

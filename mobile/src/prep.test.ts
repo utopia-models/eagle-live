@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardFor, dueSummary, countdown, nextTap, NO_PACK_LINE, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
+import { answerText, cardFor, dueSummary, countdown, nextTap, NO_PACK_LINE, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
 
 const pack: PackFull = {
   venue: "x", title: "X", stories: [{ id: "s1", title: "A" }, { id: "s2", title: "B" }, { id: "s3", title: "C" }],
@@ -56,4 +56,11 @@ test("a next-interview card with a pack opens it; one without a pack still answe
   assert.deepEqual(nextTap(none), { action: "details", line: "No prep pack yet; Eagle builds one", file: true });
   assert.equal(NO_PACK_LINE, "No prep pack yet; Eagle builds one");
   assert.equal((nextTap({ ...none, requested: true }) as { file: boolean }).file, false);
+});
+
+test("answerText gives the full answer, falls back to the story outcome, else empty", () => {
+  const p: PackFull = { venue: "x", title: "X", cards: [{ id: "s1", hook: "H", number: "n", outcome: "the outcome" }] };
+  assert.equal(answerText(p, { id: "q1", q: "?", a: "  full words " }), "full words");
+  assert.equal(answerText(p, { id: "q2", q: "?", a: "", story: "s1" }), "the outcome");
+  assert.equal(answerText(p, { id: "q3", q: "?" }), "");
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """prep-app-e2e.py: the Prep tab of the one Expo app (/app/) in headless Chromium against a real server and the shipped packs.
 Home: the next interview from a fixed calendar file, venue cards, no chip row / "Pick a venue." / external practice link. Company card: format,
-rules, sourced tests, theme x story grid, sources; model answers hidden until "Read answers". Screenshots at 1084x590 and 390x844 go to SHOTS.
+rules, sourced tests, theme x story grid, sources; full answers listed straight away, tap one to focus. Screenshots at 1084x590 and 390x844 go to SHOTS.
 
   SHOTS=/dir python3 scripts/prep-app-e2e.py    needs: playwright (+ chromium, CHROMIUM=<path>), aiohttp"""
 import datetime as dt, json, math, os, socket, struct, subprocess, sys, tempfile, time, wave
@@ -52,7 +52,7 @@ try:
             body = pg.inner_text("body")
             low = body.lower()
             check("what they test" in low and "don't say or do" in low and "sources" in low, f"{name}: company card sections")
-            check("I'm a software engineer" not in body and "Read answers" in body, f"{name}: model answers hidden behind Read answers")
+            check("Story notes" in body and "Read answers" not in body, f"{name}: story notes section, no Read answers toggle")
             pg.screenshot(path=str(shots / f"prep-card-{name}.png"))
 
             # the mock room (the answer route is stubbed here; the server loop is covered by pytest): follow-up, next question, done
@@ -103,8 +103,8 @@ try:
             pg.unroute("**/practice/*/answer*"); pg.unroute("**/practice/*/report*")
             pg.get_by_role("button", name="Close").click(); pg.wait_for_selector("text=Debrief", timeout=5000)
             pg.get_by_role("button", name="Back").click(); pg.wait_for_selector("text=Mercor AI interview prep", timeout=5000)
-            pg.get_by_role("button", name="Read answers").click(); pg.wait_for_selector("text=1. Walk me through", timeout=5000)
-            check(True, f"{name}: Read answers lists the questions")
+            pg.wait_for_selector("text=1. Walk me through", timeout=5000)
+            check(True, f"{name}: questions listed with answers, no toggle")
             check("Minute to instant" in pg.inner_text("body"), f"{name}: a story card shows its hook")
             pg.get_by_role("button", name="exact").first.click()
             check("55 s to 40 ms" in pg.inner_text("body"), f"{name}: exact figures sit behind the exact toggle")

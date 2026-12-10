@@ -1,6 +1,6 @@
 // Prep (copy of Hello Interview + Final Round AI, prep-copy-spec.md): S1 home = the next interview from the calendar + one card per venue;
 // S2 company card = the pack's format, rules, what they test, question themes, your stories mapped to them, "don't say", sources. Read-only;
-// every claim carries a source link or is not shown. Model answers stay behind "Read answers" so the mock comes first.
+// every claim carries a source link or is not shown. Questions list their full answers straight away; tap one to read it large.
 // Eagle's voice is switched only by the tray icon on the laptop: nothing in Prep shows or owns a voice switch.
 import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
@@ -12,7 +12,7 @@ import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
-import { cardFor, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
+import { answerText, cardFor, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -138,13 +138,23 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 }
 
 function Card({ venue, back }: { venue: string; back: () => void }) {
-  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [answers, setAnswers] = useState(false), [drill, setDrill] = useState(false), [mock, setMock] = useState<{ themes?: string[] } | null>(null), [debrief, setDebrief] = useState<string | null>(null), [past, setPast] = useState<RunRow[]>([]);
+  const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [focus, setFocus] = useState<number | null>(null), [drill, setDrill] = useState(false), [mock, setMock] = useState<{ themes?: string[] } | null>(null), [debrief, setDebrief] = useState<string | null>(null), [past, setPast] = useState<RunRow[]>([]);
   useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [venue, debrief, mock]);
   useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
   if (drill) return <Drill p={p} back={() => setDrill(false)} />;
   if (debrief) return <Debrief runId={debrief} venue={venue} onClose={() => setDebrief(null)} onDrill={t => { setDebrief(null); setMock({ themes: [t] }); }} />;
   if (mock) return <MockRoom venue={venue} title={p.title} themes={mock.themes} onClose={id => { setMock(null); if (id) setDebrief(id); }} />;
+  const fq = focus === null ? undefined : (p.questions ?? [])[focus];
+  if (fq) return (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
+      <Button variant="outline" size="sm" accessibilityLabel="Close answer" className="self-start" onPress={() => setFocus(null)}><Text className="text-sm">Back</Text></Button>
+      <Text className="text-xl font-bold text-muted-foreground">{focus! + 1}. {fq.q}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open answer ${focus! + 1}`} onPress={() => setFocus(null)}>
+        <Text className="text-3xl leading-[44px]">{answerText(p, fq) || "No answer written for this question yet."}</Text>
+      </Pressable>
+    </ScrollView>
+  );
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), dont = sourced(pr.dont_say), srcs = webSources(p);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
@@ -160,11 +170,6 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         {!!tests.length && <Sec title="What they test">{tests.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
         {!!dont.length && <Sec title="Don't say or do">{dont.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
       </View>
-      {!!p.cards?.length && (
-        <Sec title="Your story cards" className="flex-none">
-          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => <View key={c.id} className="min-w-[240px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} /></View>)}</View>
-        </Sec>
-      )}
       {!!cov.rows.length && (
         <Sec title="Question themes and your stories" className="flex-none">
           <View className="flex-row flex-wrap gap-x-4 gap-y-0.5">{cov.stories.map((s, i) => <Text key={s.id} className="text-[11px] text-muted-foreground">S{i + 1} {s.title}</Text>)}</View>
@@ -184,17 +189,21 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         </Sec>
       ); })()}
       {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
-      <Button variant="outline" accessibilityLabel="Read answers" className="self-start" onPress={() => setAnswers(a => !a)}><Text className="text-sm font-semibold">{answers ? "Hide answers" : "Read answers"}</Text></Button>
-      {answers && (p.questions ?? []).map((x, i) => {
-        const c = cardFor(p, x);
+      {(p.questions ?? []).map((x, i) => {
+        const t = answerText(p, x);
         return (
-          <View key={x.id} className="gap-2 rounded-2xl border border-border bg-card p-4">
-            <Text className="text-[15px] font-semibold">{i + 1}. {x.q}</Text>
-            {c ? <StoryCardView c={c} /> : <Text className="text-xs text-muted-foreground">No story card for this question.</Text>}
+          <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`Open answer ${i + 1}`} onPress={() => setFocus(i)} className="gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-70">
+            <Text className="text-lg font-bold">{i + 1}. {x.q}</Text>
+            {t ? <Text className="text-xl leading-8">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
             {!!web(x.url) && <Link url={x.url!} label={"SOURCE · " + host(x.url!)} />}
-          </View>
+          </Pressable>
         );
       })}
+      {!!p.cards?.length && (
+        <Sec title="Story notes" className="flex-none">
+          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => <View key={c.id} className="min-w-[240px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} /></View>)}</View>
+        </Sec>
+      )}
     </ScrollView>
   );
 }
