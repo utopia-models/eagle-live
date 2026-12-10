@@ -116,3 +116,11 @@ test("a call that just ended shows After call even while still marked active", (
   const r = av(null, { mode: "copilot", active: true, title: "Acme", postcall: { ended_at: 9 } });
   assert.equal(r.view, "post");
 });
+test("NOT LISTENING shows only for a live call whose capture is dead, never in brief mode", () => {
+  const dead = { ...st, active: true, capture: { alive: false, hb_age: 12.4, line_age: 3 } };
+  assert.equal(R(dead).dead, true); assert.ok(R(dead).deadMsg.includes("NOT LISTENING") && R(dead).deadMsg.includes("12 s"));
+  assert.equal(R({ ...dead, capture: { alive: true } }).dead, false);
+  assert.equal(R({ ...dead, active: false }).dead, false);
+  assert.equal(R({ ...dead, mode: "brief" }).dead, false);
+  assert.equal(R({ ...st, active: true }).dead, false);   // an older server with no capture field: no banner
+});
