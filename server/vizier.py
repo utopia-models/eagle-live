@@ -680,7 +680,7 @@ def autostop_s() -> float:
 
 async def arm_stop() -> tuple[dict, int]:
     """The one place an armed take ends: ONE StopRecord (only if this take started OBS), row_times.json, disarm."""
-    started = ARM["started"]
+    started = ARM["started"] or TAKE["active"]   # Arm, then Start take by hand: OBS is recording and this disarm must still stop it
     arm_reset()
     if not started:
         return {"ok": True, "sent": None, "state": LOOP_STATE}, 200
@@ -815,7 +815,17 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
         try:
             resp = await obsws.request(OBS_URL, kind, obs_password())
         except obsws.ObsError as e:
-            return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
+            if start or not TAKE["active"]:
+                return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
+            # a Stop that OBS refuses: if OBS is in fact no longer recording (stopped in OBS itself, or a repeat Stop) the take
+            # is over, so close it out instead of leaving it "active" forever; if it still records, say so
+            try:
+                still = bool((await obsws.request(OBS_URL, "GetRecordStatus", obs_password())).get("outputActive"))
+            except obsws.ObsError:
+                still = True
+            if still:
+                return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
+            already = True
     now = int(time.time() * 1000)
     out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
     if already:
