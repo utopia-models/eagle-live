@@ -124,3 +124,7 @@ test("NOT LISTENING shows only for a live call whose capture is dead, never in b
   assert.equal(R({ ...dead, mode: "brief" }).dead, false);
   assert.equal(R({ ...st, active: true }).dead, false);   // an older server with no capture field: no banner
 });
+test("a card shows its source line", () => {
+  const r = R({ ...st, cards: [{ id: 9, t: NOW / 1000, asked: "q", say: "a", next: "", source: "brief: Goal" }] });
+  assert.ok(r.cards.includes('<div class="src"><b>SOURCE</b>brief: Goal</div>'));
+});
