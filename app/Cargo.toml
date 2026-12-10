@@ -10,7 +10,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde_json = "1"
 # Alt+V / Alt+T / Alt+Up / Alt+Down from anywhere
 tauri-plugin-global-shortcut = "2"
