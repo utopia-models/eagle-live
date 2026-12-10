@@ -7,7 +7,11 @@ import { Text } from "../components/ui/text";
 import { Md } from "../components/Md";
 import { cn } from "../lib/utils";
 import { call } from "../api";
-const post = (path: string, body: unknown) => call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+import { pairedToken } from "../pair";
+const post = async (path: string, body: unknown) => {
+  const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
+  return call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Vizier-Listen": t } : {}) }, body: JSON.stringify(body) });
+};
 import { MODE_ORDER, PHASE_LABEL, clockOf, useCalls, view, type Card } from "../calls";
 
 type Panel = "live" | "brief" | "post";
@@ -59,7 +63,7 @@ export default function Calls() {
           </Pressable>
         </View>
         <View className="flex-row flex-wrap items-center gap-x-4">
-          {!!v.who && <Text className="text-sm text-muted-foreground">With {v.who}</Text>}
+          {!!v.who && v.real && <Text className="text-sm text-muted-foreground">With {v.who}</Text>}
           {!!v.when && <Text className="text-sm text-muted-foreground">{v.when}</Text>}
           {v.active && <Text className="text-sm text-muted-foreground" style={{ fontFamily: "monospace" }}>{Math.floor(v.elapsed / 60)}:{String(v.elapsed % 60).padStart(2, "0")}</Text>}
           {!!v.join && <Pressable onPress={() => Linking.openURL(v.join!)}><Text className="text-sm font-semibold text-primary">Join link</Text></Pressable>}
@@ -83,11 +87,16 @@ export default function Calls() {
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
       {panel === "live" && !v.active && !v.lines.length && (
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-          {v.brief ? <Md md={v.brief} /> : <Text className="text-lg text-muted-foreground">No brief for this call yet.</Text>}
+          {v.brief ? <Md md={v.brief} /> : (
+            <View>
+              <Text className="mb-1 text-[22px] font-semibold">No call armed</Text>
+              <Text className="text-lg text-muted-foreground">Nothing is listening. When the next call is armed from the calendar, its brief shows here.</Text>
+            </View>
+          )}
           <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-2xl bg-primary py-5 active:opacity-80">
             <Text className="text-[22px] font-bold text-primary-foreground">Start listening</Text>
           </Pressable>
-          <Text className="mt-2 text-center text-sm text-muted-foreground">Nothing listens until you tap.</Text>
+          <Text className="mt-2 text-center text-sm text-muted-foreground">Nothing listens until you tap.{note.includes("not paired") ? "  This device is not paired yet." : ""}</Text>
         </ScrollView>
       )}
       {panel === "live" && (v.active || v.lines.length > 0) && (wide

@@ -10,6 +10,7 @@ import Calls from "./screens/Calls";
 import Prep from "./screens/Prep";
 import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
+import { usePairing } from "./pair";
 
 export const TABS = [["calls", "Calls", Calls], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["settings", "Settings", Settings]] as const;
 type Id = (typeof TABS)[number][0];
@@ -19,6 +20,7 @@ export default function App() { return <SafeAreaProvider><Shell /></SafeAreaProv
 function Shell() {
   const [tab, setTab] = useState<Id>("calls");
   const insets = useSafeAreaInsets();
+  usePairing();
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);
   const Screen = TABS.find(t => t[0] === tab)![2];
