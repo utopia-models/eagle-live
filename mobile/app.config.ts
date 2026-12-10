@@ -21,6 +21,8 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     permissions: ["INTERNET", "RECORD_AUDIO"],
   },
+  web: { bundler: "metro", output: "single", favicon: "./assets/icon.png" },
+  experiments: { baseUrl: "/app" },   // the web export is served by the Vizier server at /app/
   plugins: [
     "expo-sqlite",
     "./plugins/withTailnetCleartext.js",   // cleartext http ONLY to Ra's tailnet IP; everything else https
@@ -29,6 +31,8 @@ const config: ExpoConfig = {
   ],
   // The Access service token (fleet-infra EAGLE_ACCESS_CLIENT_ID/SECRET) is injected at APK build, never committed.
   extra: {
+    buildSha: process.env.VIZIER_BUILD_SHA || "dev",   // build-apk.sh and the web build set it to the git sha: Settings shows it on every surface
+    builtAt: process.env.VIZIER_BUILT_AT || "",
     api: process.env.VIZIER_API_URL || "http://100.127.249.81:8798",
     fallback: process.env.VIZIER_FALLBACK_URL || "https://eagle.utopiamodels.ai",
     access: { id: process.env.EAGLE_ACCESS_ID || "", secret: process.env.EAGLE_ACCESS_SECRET || "" },
