@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Build the Vizier APK in a COPY of mobile/ (never inside the repo checkout): expo prebuild + `gradlew --no-daemon assembleRelease`, signed with the vaulted key.
-# Same pattern as eagle/mobile/update-server/build-apk.sh (#11585). Run on nova (JDK 17 + Android SDK at $ANDROID_HOME).
+# Build the Vizier APK in a COPY of mobile/ (never inside the repo checkout): expo prebuild + `gradlew --no-daemon assembleRelease`.
+# Needs JDK 17 + the Android SDK at $ANDROID_HOME. mobile/scripts/vizier-apk drives it (clone, key, keep, optional install).
 #   build-apk.sh <mobile-dir> <out-dir>
-# Env: VIZIER_KEYSTORE (path to the .p12), VIZIER_KEYSTORE_PASSWORD_FILE (file holding the password), VIZIER_VERSION_CODE (default 1),
-#      EAGLE_ACCESS_ID / EAGLE_ACCESS_SECRET (Cloudflare Access service token baked in for the public fallback route; from Infisical, never committed).
-# Keystore and password live in Infisical (fleet-infra VIZIER_MOBILE_UPLOAD_KEYSTORE_B64 / _PASSWORD); whoever runs this fetches them to a 0600 file first.
+# Env: VIZIER_KEYSTORE (path to the .p12, key alias `vizier`), VIZIER_KEYSTORE_PASSWORD_FILE (file holding the password), VIZIER_VERSION_CODE (default 1),
+#      EAGLE_ACCESS_ID / EAGLE_ACCESS_SECRET (optional Cloudflare Access service token for a server behind Access; never committed),
+#      VIZIER_APK_BUILD_WRAPPER (optional: a command to re-exec through, e.g. a host's one-build-at-a-time limiter; default
+#      /usr/local/sbin/apk-build-run when that exists, empty = none).
 set -euo pipefail
-# one APK build at a time on nova, capped (12-08 load 90): re-exec through the shared wrapper (fleet lib/_infra/scripts/apk-build-run)
-[ -z "${APK_BUILD_HELD:-}" ] && [ -x /usr/local/sbin/apk-build-run ] && exec /usr/local/sbin/apk-build-run "$0" "$@"
+# A host may cap builds (one at a time, low priority): re-exec once through its wrapper, which sets APK_BUILD_HELD.
+WRAP="${VIZIER_APK_BUILD_WRAPPER-/usr/local/sbin/apk-build-run}"
+[ -z "${APK_BUILD_HELD:-}" ] && [ -n "$WRAP" ] && [ -x "${WRAP%% *}" ] && exec $WRAP "$0" "$@"
 SRC="$(realpath "${1:?mobile dir}")"; mkdir -p "${2:?out dir}"; OUT="$(realpath "$2")"
 : "${VIZIER_KEYSTORE:?}" "${VIZIER_KEYSTORE_PASSWORD_FILE:?}"
 ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" VIZIER_VERSION_CODE="${VIZIER_VERSION_CODE:-1}" VIZIER_BUILD_SHA="${VIZIER_BUILD_SHA:-$(git -C "$SRC" rev-parse --short=12 HEAD:mobile/src 2>/dev/null || echo dev)}"
