@@ -190,6 +190,12 @@
   #callscards .card div.say { font-size:30px; color:var(--fg); font-weight:600; white-space:pre-line; }   /* a bullets card: one bullet per line */
   #callscards .card b { display:block; font:700 12px var(--font-sans); letter-spacing:.14em; color:var(--accent); }
   #callscards .card div.say b { color:var(--hi); }
+  #callsdead { flex:0 0 auto; padding:8px 28px; background:var(--destructive); color:#fff; font:800 22px var(--font-sans); letter-spacing:.12em; text-align:center; } #callsdead[hidden] { display:none; }
+  @media (max-width:760px) {   /* the phone: the same page, one column */
+    #callshd { flex-wrap:wrap; gap:8px; padding:8px 12px; font-size:18px; } #callsbody { flex-direction:column-reverse; }
+    #callstr, #callscards { padding:10px 14px; flex:1 1 50%; border-right:0; } #callstr .ln { font-size:20px; } #callscards .card.cur div.say { font-size:26px; }
+    .callspanel { padding:14px; font-size:19px; } #callsdead { padding:6px 12px; font-size:18px; } #winctl { display:none; }
+  }
   #callsmode { padding:3px 12px; font:700 13px var(--font-sans); letter-spacing:.1em; text-transform:uppercase; border-radius:999px; border:2px solid var(--primary); background:transparent; color:var(--primary); cursor:pointer; }
   #callsmode.listen { border-color:var(--rec); color:var(--rec); } #callsmode.practice { border-color:var(--success); color:var(--success); } #callsmode.brief { border-color:var(--dim); color:var(--fg); }
   #callsviews { display:inline-flex; gap:4px; } #callsviews button { padding:3px 12px; font:700 13px var(--font-sans); background:transparent; color:var(--dim); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
@@ -296,6 +302,7 @@
 </section>
 <section class="mode" id="m-calls">
   <div id="callshd"><b id="callstitle">no call</b><button id="callsmode" class="copilot" title="the call mode: click to change it (Copilot, Listen only, Practice, Brief)">Copilot</button><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><span id="callsviews"><button id="vw-live" class="on">Live</button><button id="vw-brief" hidden>Brief</button><button id="vw-post" hidden>After call</button></span><button id="callsclear" title="clear the screen">Clear</button></div>
+  <div id="callsdead" hidden>NOT LISTENING</div>
   <div id="callsbody"><div id="callstr"><div class="sp"></div></div><div id="callscards"></div></div>
   <div id="callsbrief" class="callspanel" hidden></div>
   <div id="callspost" class="callspanel" hidden></div>
@@ -472,6 +479,8 @@ function callsRender(st, now, clearedAt) {
     lines: lines.map(l => `<p class="ln ${l.speaker === "ME" ? "me" : "them"}${l.final ? "" : " partial"}" data-id="${l.id}"><i>${l.speaker === "ME" ? "ME" : "THEM"}</i>${e(l.text)}</p>`).join(""),
     cards: open.map((c, i) => `<section class="card ${i ? "old" : "cur"}" data-id="${c.id}"><time>${hm(c.t)}</time><button class="used" data-id="${c.id}" title="done with this one: clear it">Used</button>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}</section>`).join("")
       + (usedN ? `<div class="usedn">${usedN} used</div>` : ""),
+    dead: !!(st && st.active && mode !== "brief" && st.capture && !st.capture.alive),
+    deadMsg: st && st.capture ? "NOT LISTENING" + (st.capture.hb_age != null ? " · no audio for " + Math.round(st.capture.hb_age) + " s" : st.capture.line_age != null ? " · no transcript for " + Math.round(st.capture.line_age) + " s" : " · no transcript yet") : "",
     openCards: open.length, newestId: cards.reduce((m, c) => Math.max(m, c.id), 0),
     hasBrief: !!(st && String(st.brief || "").trim()), brief: callsMd(st && st.brief),
     hasPost: !!(st && st.postcall), post: callsPostHtml(st && st.postcall), postAt: (st && st.postcall && st.postcall.ended_at) || 0,
@@ -530,6 +539,7 @@ async function pollCalls() {
   if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
+  $("callsdead").hidden = !r.dead; $("callsdead").textContent = r.deadMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
   const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
@@ -1400,6 +1410,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
+  if (Q.get("tab") === "calls") goTab("calls");   // the phone mirror: /ui/app.html?tab=calls
   every(1000, pollHealth); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, inRec(coach)); every(2000, inRec(scripts)); every(5000, inRec(buildlog)); every(5000, inRec(context));
 })();
 

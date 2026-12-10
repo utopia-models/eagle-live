@@ -2196,7 +2196,7 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None}
+            "mode": "copilot", "brief": "", "postcall": None, "armed": None}
 
 
 def _calls_load() -> dict:
@@ -2247,6 +2247,26 @@ def calls_no_cards() -> bool:
     return calls_mode() == "listen"
 
 
+# Capture heartbeat: the transcript producer POSTs /calls/heartbeat every ~2 s while audio is arriving. A dead chain must never
+# look like a quiet room, so /calls/state carries `capture` and the UI shows NOT LISTENING when it is not alive.
+# Alive = a heartbeat in the last HB_LIVE_S; with no heartbeat this call (an agent posting lines by hand) = a line in the last
+# LINE_LIVE_S. Runtime only: a restart starts with "never".
+HB_LIVE_S, LINE_LIVE_S = 6.0, 30.0
+CAPTURE = {"hb_t": 0.0, "line_t": 0.0, "lag": None, "sources": {}}
+
+
+def capture_view(now: float | None = None) -> dict:
+    now = now or time.time()
+    hb_age = now - CAPTURE["hb_t"] if CAPTURE["hb_t"] else None
+    line_age = now - CAPTURE["line_t"] if CAPTURE["line_t"] else None
+    if hb_age is not None:
+        alive = hb_age < HB_LIVE_S
+    else:
+        alive = line_age is not None and line_age < LINE_LIVE_S
+    r = lambda x: None if x is None else round(x, 1)
+    return {"alive": alive, "hb_age": r(hb_age), "line_age": r(line_age), "stt_lag": CAPTURE["lag"], "sources": CAPTURE["sources"]}
+
+
 def calls_put_card(asked, say, nxt) -> dict | None:
     if calls_no_cards():
         return None
@@ -2265,6 +2285,7 @@ def calls_put_line(ch: str, text: str, final: bool) -> dict:
     """A POST /lines line on the Calls tab: an interim replaces that side's live partial, a final line replaces it (or is
     appended) and ends it."""
     text = _calls_text(text)
+    CAPTURE["line_t"] = time.time()
     line = {"id": 0, "t": time.time(), "speaker": "ME" if ch == "me" else "THEM", "text": text, "final": final}
     lines, pid = CALLS["transcript"], _CALLS_PARTIAL.pop(ch, None)
     i = next((k for k, x in enumerate(lines) if pid is not None and x["id"] == pid and not x.get("final")), None)
@@ -2294,7 +2315,7 @@ async def calls_clear(req):
 
 async def calls_state(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
-                              "mode": calls_mode(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
+                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"]})
 
 
@@ -2305,6 +2326,7 @@ async def calls_transcript(req):
     text = _calls_text(b.get("text"))
     if not text:
         return bad("text is required", 400)
+    CAPTURE["line_t"] = time.time()
     line = {"id": 0, "t": time.time(), "speaker": "ME" if str(b.get("speaker", "")).upper() == "ME" else "THEM",
             "text": text, "final": bool(b.get("final"))}
     want = b.get("id")
@@ -2336,7 +2358,7 @@ async def calls_start(req):
     b = await body(req)
     keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
-    CALLS.update(keep)
+    CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(b.get("title"), 200)
     CALLS["active"] = True
@@ -2351,6 +2373,21 @@ async def calls_reset(req):
     _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": False})
+
+
+async def calls_heartbeat(req):
+    """POST /calls/heartbeat {"source": "THEM:loop", "stt_lag": 0.8?} (write secret, like /calls/transcript): the capture chain is
+    up and audio is arriving. Sent every ~2 s by the transcript producer."""
+    if not write_allowed(req):
+        return bad("writes need the X-Vizier-Write secret", 403)
+    b = await body(req)
+    now = time.time()
+    CAPTURE["hb_t"] = now
+    if isinstance(b.get("stt_lag"), (int, float)) and not isinstance(b.get("stt_lag"), bool):
+        CAPTURE["lag"] = round(float(b["stt_lag"]), 2)
+    if b.get("source"):
+        CAPTURE["sources"][str(b["source"])[:32]] = now
+    return web.json_response({"ok": True})
 
 
 def _norm_mode(v) -> str | None:
@@ -2371,6 +2408,25 @@ async def calls_mode_set(req):
         CALLS["cards"] = []
     _calls_save()
     return web.json_response({"ok": True, "mode": m})
+
+
+async def calls_arm(req):
+    """POST /calls/arm {"title", "markdown"?, "mode"?} (display API auth): the calendar's side. Brief loaded, call NOT started and
+    nothing listening: capture and the copilot act only on an open call (active), and only the person flips that
+    (POST /calls/start). Arming never sets active and never touches the transcript or cards."""
+    b = await body(req)
+    if b.get("mode") is not None:
+        m = _norm_mode(b.get("mode"))
+        if m is None:
+            return bad('"mode" must be one of: ' + ", ".join(CALLS_MODES))
+        CALLS["mode"] = m
+    if b.get("markdown"):
+        CALLS["brief"] = str(b["markdown"]).strip()[:20000]
+    CALLS["armed"] = {"title": _calls_text(b.get("title"), 200), "t": time.time()}
+    if not CALLS["active"]:
+        CALLS["title"] = CALLS["armed"]["title"] or CALLS["title"]
+    _calls_save()
+    return web.json_response({"ok": True, "armed": CALLS["armed"], "active": bool(CALLS["active"])})
 
 
 async def calls_brief_set(req):
@@ -2444,7 +2500,9 @@ def make_app() -> web.Application:
     r.add_post("/calls/start", calls_start)
     r.add_post("/calls/reset", calls_reset)
     r.add_post("/calls/clear", calls_clear)
+    r.add_post("/calls/heartbeat", calls_heartbeat)
     r.add_post("/calls/mode", calls_mode_set)
+    r.add_post("/calls/arm", calls_arm)
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
