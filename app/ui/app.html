@@ -190,6 +190,19 @@
   #callscards .card div.say { font-size:30px; color:var(--fg); font-weight:600; white-space:pre-line; }   /* a bullets card: one bullet per line */
   #callscards .card b { display:block; font:700 12px var(--font-sans); letter-spacing:.14em; color:var(--accent); }
   #callscards .card div.say b { color:var(--hi); }
+  #callsmode { padding:3px 12px; font:700 13px var(--font-sans); letter-spacing:.1em; text-transform:uppercase; border-radius:999px; border:2px solid var(--primary); background:transparent; color:var(--primary); cursor:pointer; }
+  #callsmode.listen { border-color:var(--rec); color:var(--rec); } #callsmode.practice { border-color:var(--success); color:var(--success); } #callsmode.brief { border-color:var(--dim); color:var(--fg); }
+  #callsviews { display:inline-flex; gap:4px; } #callsviews button { padding:3px 12px; font:700 13px var(--font-sans); background:transparent; color:var(--dim); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
+  #callsviews button.on { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); } #callsviews button[hidden] { display:none; }
+  .callspanel { flex:1; min-height:0; overflow-y:auto; padding:20px 36px 32px; user-select:text; font:500 22px/1.45 var(--font-sans); } .callspanel[hidden] { display:none; }
+  .callspanel h1, .callspanel h2, .callspanel h3 { margin:1em 0 .3em; font-family:var(--font-sans); color:var(--primary); } .callspanel h1 { font-size:34px; margin-top:.2em; } .callspanel h2 { font-size:26px; } .callspanel h3 { font-size:22px; letter-spacing:.04em; }
+  .callspanel p { margin:.4em 0; } .callspanel ul { margin:.3em 0 .6em; padding-left:1.3em; } .callspanel li { margin:.2em 0; } .callspanel .pc b.k { display:block; font:700 13px var(--font-sans); letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:1.1em 0 .2em; }
+  .callspanel .fu { display:inline-block; padding:2px 12px; border-radius:999px; border:1px solid var(--primary); font:700 14px var(--font-sans); letter-spacing:.08em; text-transform:uppercase; } .callspanel pre.draft { white-space:pre-wrap; font:500 20px/1.4 var(--font-sans); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; }
+  #callscards .card time { right:96px; }
+  #callscards .card.cur { border-left-width:8px; border-left-color:var(--hi); padding:16px 20px; } #callscards .card.cur div.say { font-size:36px; }
+  #callscards .card.old { opacity:.45; padding:8px 14px; } #callscards .card.old div.say { font-size:20px; font-weight:500; } #callscards .card.old div { font-size:16px; }
+  #callscards .card button.used { float:right; margin:0 0 6px 12px; padding:4px 16px; font:700 15px var(--font-sans); background:var(--primary); color:var(--primary-foreground); border:0; border-radius:6px; cursor:pointer; } #callscards .card.old button.used { background:var(--muted); color:var(--fg); }
+  #callscards .usedn { color:var(--dim); font:500 14px var(--font-sans); margin:0 0 10px; }
   #callstr .none, #callscards .none { color:var(--dim); font:500 20px var(--font-sans); }
   #winctl { position:fixed; top:0; right:0; z-index:2147483647; display:flex; height:32px; }
   #winctl button { width:40px; height:32px; border:0; background:transparent; color:var(--foreground); font:15px var(--font-sans); cursor:pointer; padding:0; }
@@ -247,7 +260,7 @@
   <span id="dot" title="link to the vizier service"></span><b data-tauri-drag-region title="drag to move Vizier; its edges resize it">Vizier</b>
   <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
   <span class="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
-  <span class="tab set" id="tab-settings" title="SETTINGS: every Eagle setting; arrows change them">SETTINGS</span>
+  <span class="tab set" id="tab-settings" title="SETTINGS: every setting; arrows change them">SETTINGS</span>
   <button id="topbtn" title="back to line 1, lit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/></svg> Top</button>   <!-- in the header row, never fixed (vizier#76 self-test); VSLs only -->
   <span id="tab-qc" hidden></span><span id="tab-approval" hidden></span>   <!-- QC and APPROVAL removed (the user 2026-11-22: "fix or remove"); the gate runs before Vizier, not in it -->
   <span id="tab-rec" hidden></span><span id="tab-ctx" hidden></span>   <!-- the teleprompter is gone: inert stubs so old refs stay null-safe -->
@@ -282,8 +295,10 @@
   <div id="coach"></div>
 </section>
 <section class="mode" id="m-calls">
-  <div id="callshd"><b id="callstitle">no call</b><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><button id="callsclear" title="clear the screen">Clear</button></div>
+  <div id="callshd"><b id="callstitle">no call</b><button id="callsmode" class="copilot" title="the call mode: click to change it (Copilot, Listen only, Practice, Brief)">Copilot</button><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><span id="callsviews"><button id="vw-live" class="on">Live</button><button id="vw-brief" hidden>Brief</button><button id="vw-post" hidden>After call</button></span><button id="callsclear" title="clear the screen">Clear</button></div>
   <div id="callsbody"><div id="callstr"><div class="sp"></div></div><div id="callscards"></div></div>
+  <div id="callsbrief" class="callspanel" hidden></div>
+  <div id="callspost" class="callspanel" hidden></div>
 </section>
 <section class="mode" id="m-settings"><div class="panel" id="p-settings"></div>
   <div id="keylegend-s" class="keylegend"><b>Tab</b> next panel <b>↑ ↓</b> pick a setting <b>← →</b> change it <b>Alt+V</b> show / hide</div></section>
@@ -423,16 +438,43 @@ function uiWatch(h) {
 // (ME / THEM, interim dim), the cards newest on top (an empty ASKED or NEXT is left out: a POST /bullets card is SAY only),
 // the title and the listening flag (a line or card in the last 15 s).
 // <calls-render>
+const CALLS_MODES = { copilot: "Copilot", listen: "Listen only", practice: "Practice", brief: "Brief" };
+function callsMd(md) {   // a small, safe markdown: # ## ### headings, - lists, **bold**, paragraphs; all text escaped first
+  const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), inl = x => e(x).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  let out = "", ul = false;
+  for (const raw of String(md || "").split("\n")) {
+    const l = raw.trimEnd(), li = l.match(/^\s*[-*]\s+(.*)$/), h = l.match(/^(#{1,3})\s+(.*)$/);
+    if (li) { if (!ul) { out += "<ul>"; ul = true; } out += "<li>" + inl(li[1]) + "</li>"; continue; }
+    if (ul) { out += "</ul>"; ul = false; }
+    if (h) out += `<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`; else if (l.trim()) out += "<p>" + inl(l) + "</p>";
+  }
+  return out + (ul ? "</ul>" : "");
+}
+function callsPostHtml(pc) {
+  if (!pc) return "";
+  const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), fu = pc.followup || {}, st = fu.status || "none";
+  return `<div class="pc"><h1>${e(pc.title || "Call")} · done</h1>${Number(pc.lines) ? `<p>${Number(pc.lines)} lines</p>` : ""}`
+    + `<b class="k">Summary</b>${pc.summary ? "<p>" + e(pc.summary) + "</p>" : "<p>No summary yet.</p>"}`
+    + `<b class="k">What they asked</b>${(pc.asks || []).length ? "<ul>" + pc.asks.map(a => "<li>" + e(a) + "</li>").join("") + "</ul>" : "<p>Nothing recorded.</p>"}`
+    + `<b class="k">Follow-up</b><p><span class="fu">${e(st)}</span></p>${fu.draft ? `<pre class="draft">${e(fu.draft)}</pre>` : ""}`
+    + (pc.build ? `<b class="k">Build</b><p>${e(pc.build)}</p>` : "") + `</div>`;
+}
 function callsRender(st, now, clearedAt) {
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), cut = clearedAt || 0;
-  const lines = ((st && st.transcript) || []).filter(l => l.t > cut), cards = ((st && st.cards) || []).filter(c => c.t > cut);
+  const mode = st && CALLS_MODES[st.mode] ? st.mode : "copilot", quiet = mode === "listen";   // listen-only: a card is never drawn, whatever arrives
+  const lines = ((st && st.transcript) || []).filter(l => l.t > cut), cards = quiet ? [] : ((st && st.cards) || []).filter(c => c.t > cut);
   const hm = t => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
   const last = Math.max(0, ...lines.map(l => l.t), ...cards.map(c => c.t));
+  const open = cards.filter(c => !c.used).reverse(), usedN = cards.length - open.length;   // newest first; the first is the current card
   return {
-    title: (st && st.title) || "no call",
+    title: (st && st.title) || "no call", mode, modeLabel: CALLS_MODES[mode],
     listening: last > 0 && now / 1000 - last < 15,
     lines: lines.map(l => `<p class="ln ${l.speaker === "ME" ? "me" : "them"}${l.final ? "" : " partial"}" data-id="${l.id}"><i>${l.speaker === "ME" ? "ME" : "THEM"}</i>${e(l.text)}</p>`).join(""),
-    cards: cards.slice().reverse().map(c => `<section class="card" data-id="${c.id}"><time>${hm(c.t)}</time>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}</section>`).join(""),
+    cards: open.map((c, i) => `<section class="card ${i ? "old" : "cur"}" data-id="${c.id}"><time>${hm(c.t)}</time><button class="used" data-id="${c.id}" title="done with this one: clear it">Used</button>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}</section>`).join("")
+      + (usedN ? `<div class="usedn">${usedN} used</div>` : ""),
+    openCards: open.length, newestId: cards.reduce((m, c) => Math.max(m, c.id), 0),
+    hasBrief: !!(st && String(st.brief || "").trim()), brief: callsMd(st && st.brief),
+    hasPost: !!(st && st.postcall), post: callsPostHtml(st && st.postcall), postAt: (st && st.postcall && st.postcall.ended_at) || 0,
   };
 }
 // </calls-render>
@@ -448,8 +490,24 @@ function callsAutoTab(prev, st) {
   const show = active && (!p.active || title !== p.title || (p.n > 0 && n === 0));
   return { active, title, n, show };
 }
+// A NEW card (an id above every one already seen) brings Calls up whatever tab is open (12-06: bullets landed on Calls while the
+// speaker script showed, and were never seen). The first poll only records the id; listen-only has no cards, so never switches.
+function callsNewCard(prevMax, st) {
+  const cards = (st && st.mode !== "listen" && st.cards) || [], max = cards.reduce((m, c) => Math.max(m, c.id), 0);
+  return { max: prevMax == null ? max : Math.max(prevMax, max), show: prevMax != null && cards.some(c => c.id > prevMax && !c.used) };
+}
+// Which panel the Calls tab shows by itself: a mode change to brief shows the brief, a new post-call shows it, a new call shows the live view.
+function callsAutoView(prev, st) {
+  const mode = (st && st.mode) || "copilot", at = (st && st.postcall && st.postcall.ended_at) || 0, title = (st && st.title) || "";
+  const p = prev || { mode: "copilot", postAt: 0, title: "", active: false }, active = !!(st && st.active);   // the first poll counts as a change from a blank page
+  let view = null;
+  if (mode !== p.mode) view = mode === "brief" ? "brief" : "live";
+  if (active && (!p.active || title !== p.title)) view = mode === "brief" ? "brief" : "live";
+  if (at && at !== p.postAt) view = "post";   // last, so a call that just ended shows its After-call panel
+  return { state: { mode, postAt: at, title, active }, view };
+}
 // </calls-autotab>
-let callsPrev = null;
+let callsPrev = null, callsMax = null, callsViewPrev = null, callsView = "live";
 async function watchCallsStart() {
   let st; try { st = await getJSON("calls/state"); } catch { return; }
   const r = callsAutoTab(callsPrev, st);
@@ -457,19 +515,44 @@ async function watchCallsStart() {
   if (r.show && mode !== "calls") goTab("calls");
 }
 let callsCut = Number(store.get("calls.cut")) || 0, callsKey = "";
+function setCallsView(v) {
+  callsView = v;
+  $("callsbody").style.display = v === "live" ? "" : "none"; $("callsbrief").hidden = v !== "brief"; $("callspost").hidden = v !== "post";
+  for (const k of ["live", "brief", "post"]) $("vw-" + k).classList.toggle("on", k === v);
+}
 async function pollCalls() {
-  if (mode !== "calls") return;
   let st; try { st = await getJSON("calls/state"); } catch { return; }
+  const nc = callsNewCard(callsMax, st); callsMax = nc.max;
+  if (nc.show && mode !== "calls") goTab("calls");   // a new card shows whatever tab is open
+  if (mode !== "calls") return;
   const r = callsRender(st, Date.now(), callsCut);
+  const av = callsAutoView(callsViewPrev, st); callsViewPrev = av.state;
+  if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
-  const key = r.lines + "\n" + r.cards;
+  const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
+  $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
+  if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
+  const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
   if (key === callsKey) return;
   callsKey = key;
   const tr = $("callstr"), stick = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 80;
   tr.innerHTML = '<div class="sp"></div>' + (r.lines || '<div class="none">Waiting for the call.</div>');
-  $("callscards").innerHTML = r.cards || '<div class="none">Cards appear here, newest on top.</div>';
+  $("callscards").innerHTML = r.cards || (r.mode === "listen" ? '<div class="none">Listen only: transcript and notes, no prompts.</div>' : '<div class="none">Cards appear here, newest on top.</div>');
+  $("callsbrief").innerHTML = r.brief; $("callspost").innerHTML = r.post;
   if (stick) tr.scrollTop = tr.scrollHeight;
 }
+const callsPost = (path, b) => api("calls/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+$("callscards").onclick = async ev => {   // Used: clear that card
+  const b = ev.target.closest && ev.target.closest("button.used"); if (!b) return;
+  try { await callsPost("used", { id: Number(b.dataset.id) }); } catch {}
+  callsKey = ""; pollCalls();
+};
+$("callsmode").onclick = async () => {   // the badge cycles the mode
+  const order = Object.keys(CALLS_MODES), cur = $("callsmode").className.split(" ")[0];
+  try { await callsPost("mode", { mode: order[(order.indexOf(cur) + 1) % order.length] }); } catch {}
+  callsKey = ""; pollCalls();
+};
+for (const k of ["live", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
 // Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
 // needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
 // cannot be reached does the screen fall back to hiding what arrived before now (the local cut).

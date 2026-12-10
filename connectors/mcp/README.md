@@ -20,7 +20,10 @@ Or in any client's JSON config:
 | `read_transcript {since?}` | the open call's final lines, `[seq] ME/THEM: text` |
 | `set_script {markdown}` | puts a script on the teleprompter |
 | `set_status {text}` · `set_note {text}` | the status line · the prompter's one-line note |
-| `start_call {call_id?, title?}` · `end_call` | open / close a call |
+| `start_call {call_id?, title?}` | open a call |
+| `end_call {summary?, asks?, followup_status?, followup_draft?, build?}` · `set_postcall {…}` | close the call and fill (or later update) the After-call panel: summary, what they asked, follow-up status and draft, build line |
+| `set_mode {mode}` | `copilot` (cards of what to say) · `listen` (listen-only: transcript only, no card or bullet is ever kept or shown) · `practice` (mock interviewer) · `brief` (the brief fills the window); a badge shows it |
+| `set_brief {markdown}` | the pre-call brief, a scrollable panel; kept through the call |
 
 | env | meaning |
 |---|---|

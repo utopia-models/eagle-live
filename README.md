@@ -65,7 +65,10 @@ claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/vi
 | `set_script {markdown}` | puts a script on the teleprompter (`## ` block per take, one line per breath; only spoken lines show: headings, `>` coaching notes, `Coach:`-style labels, `[...]` / `(...)` directions and `[show]` cues are dropped) |
 | `set_status {text}` | the overlay's one-line status |
 | `set_note {text}` | the teleprompter's one-line note |
-| `start_call {call_id?, title?}` · `end_call` | open / close a call |
+| `start_call {call_id?, title?}` | open a call |
+| `end_call {summary?, asks?, followup_status?, followup_draft?, build?}` · `set_postcall {…}` | close the call and fill (or later update) the After-call panel: summary, what they asked, follow-up status and draft, build line |
+| `set_mode {mode}` | `copilot` (cards of what to say) · `listen` (listen-only: transcript only, no card or bullet is ever kept or shown) · `practice` (mock interviewer) · `brief` (the brief fills the window); a badge shows it |
+| `set_brief {markdown}` | the pre-call brief, a scrollable panel; kept through the call |
 
 With `VIZIER_MCP_PUSH=1` it also pushes each new transcript line into a Claude Code session as a channel event, so
 the agent hears the call as it happens instead of polling `read_transcript`.

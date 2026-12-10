@@ -241,10 +241,41 @@ async def end_call(app) -> Call | None:
     return c
 
 
+def _list_text(v, n=12, cap=300) -> list[str]:
+    if isinstance(v, str):
+        v = [x.strip().removeprefix("- ").strip() for x in v.splitlines()]
+    return [str(x).strip()[:cap] for x in (v if isinstance(v, list) else []) if str(x).strip()][:n]
+
+
+FU_STATES = ("none", "drafted", "sent", "scheduled", "needs-you")
+
+
+def postcall_build(c, b: dict) -> dict:
+    """The post-call panel's content, from POST /call/end. `summary`, `asks` (what they asked for), `followup` (status:
+    none|drafted|sent|scheduled|needs-you, draft: text) and `build` (one line) come from the agent. Without `asks` the
+    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call."""
+    lines = list(c.lines) if c else []
+    asks = _list_text(b.get("asks"))
+    if not asks:
+        asks = [l["text"][:300] for l in lines if l.get("ch") == "them" and "?" in l["text"]][-8:]
+    fu = b.get("followup") if isinstance(b.get("followup"), dict) else {}
+    status = str(fu.get("status") or b.get("followup_status") or "none").lower()
+    return {"call_id": c.id if c else None, "title": (c.title if c else "") or CALLS.get("title", ""),
+            "ended_at": time.time(), "lines": len(lines),
+            "summary": _calls_text(b.get("summary"), 3000), "asks": asks,
+            "followup": {"status": status if status in FU_STATES else "none",
+                         "draft": _calls_text(fu.get("draft") or b.get("followup_draft"), 3000)},
+            "build": _calls_text(b.get("build"), 300)}
+
+
 async def call_end(req):
-    await body(req)
+    b = await body(req)
     c = await end_call(req.app)
-    return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0})
+    if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
+        CALLS["postcall"] = postcall_build(c, b)
+        _calls_save()
+    return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
+                              "postcall": CALLS["postcall"]})
 
 
 async def lines(req):
@@ -301,6 +332,8 @@ async def bullets(req):
     if not isinstance(items, list) or not items or not all(isinstance(x, str) and x.strip() for x in items):
         return bad('"bullets" must be a non-empty list of strings')
     c = await ensure_call(req.app)
+    if calls_no_cards():   # listen-only: nothing to show, nothing sent to any feed listener
+        return web.json_response({"suppressed": True, "mode": "listen", "call_id": c.id})
     c.bullets += 1
     sid = f"{c.id}-b{c.bullets}"
     feed = S(req.app).feed
@@ -2162,7 +2195,8 @@ def calls_path() -> Path:
 
 
 def _calls_blank() -> dict:
-    return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1}
+    return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
+            "mode": "copilot", "brief": "", "postcall": None}
 
 
 def _calls_load() -> dict:
@@ -2196,9 +2230,28 @@ def _calls_text(v, cap=2000) -> str:
     return str(v or "").strip()[:cap]
 
 
-def calls_put_card(asked, say, nxt) -> dict:
+# The call's mode: copilot (cards of what to say), listen (transcript only: a card or bullet is never stored, drawn or
+# sent, for assessments that ban assistance), practice (a mock interviewer; cards as in copilot), brief (the pre-call brief
+# fills the window). The mode and the brief survive /calls/start (set them before the call); /calls/reset clears them.
+CALLS_MODES = ("copilot", "listen", "practice", "brief")
+CALLS_MODE_ALIAS = {"listen-only": "listen", "listen_only": "listen", "listening": "listen", "homework": "brief"}
+
+
+def calls_mode() -> str:
+    m = CALLS.get("mode")
+    return m if m in CALLS_MODES else "copilot"
+
+
+def calls_no_cards() -> bool:
+    """Listen-only: no card, bullet or suggestion is ever kept or sent. The transcript is."""
+    return calls_mode() == "listen"
+
+
+def calls_put_card(asked, say, nxt) -> dict | None:
+    if calls_no_cards():
+        return None
     card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(asked, 600), "say": _calls_text(say, 900),
-            "next": _calls_text(nxt, 600)}
+            "next": _calls_text(nxt, 600), "used": False}
     CALLS["cards"].append(card)
     del CALLS["cards"][:-CALLS_KEEP_CARDS]
     _calls_save()
@@ -2241,7 +2294,8 @@ async def calls_clear(req):
 
 async def calls_state(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
-                              "transcript": CALLS["transcript"], "cards": CALLS["cards"]})
+                              "mode": calls_mode(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
+                              "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"]})
 
 
 async def calls_transcript(req):
@@ -2272,14 +2326,17 @@ async def calls_card(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
-    return web.json_response(calls_put_card(b.get("asked"), b.get("say"), b.get("next")))
+    card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"))
+    return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 
 
 async def calls_start(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
+    CALLS.update(keep)
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(b.get("title"), 200)
     CALLS["active"] = True
@@ -2294,6 +2351,66 @@ async def calls_reset(req):
     _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": False})
+
+
+def _norm_mode(v) -> str | None:
+    m = str(v or "").strip().lower()
+    m = CALLS_MODE_ALIAS.get(m, m)
+    return m if m in CALLS_MODES else None
+
+
+async def calls_mode_set(req):
+    """POST /calls/mode {"mode": copilot|listen|practice|brief} (display API auth, like /bullets: the MCP set_mode tool and the
+    badge click). Going to listen-only drops the cards already kept, so none can ever be drawn."""
+    b = await body(req)
+    m = _norm_mode(b.get("mode"))
+    if m is None:
+        return bad('"mode" must be one of: ' + ", ".join(CALLS_MODES))
+    CALLS["mode"] = m
+    if m == "listen":
+        CALLS["cards"] = []
+    _calls_save()
+    return web.json_response({"ok": True, "mode": m})
+
+
+async def calls_brief_set(req):
+    """POST /calls/brief {"markdown": "..."} (MCP set_brief): the pre-call brief, a scrollable panel. Empty clears it."""
+    b = await body(req)
+    CALLS["brief"] = str(b.get("markdown") or "").strip()[:20000]
+    _calls_save()
+    return web.json_response({"ok": True, "chars": len(CALLS["brief"])})
+
+
+async def calls_used(req):
+    """POST /calls/used {"id": n} (the card's Used button): the card clears from the screen. {"all": true} clears every card."""
+    b = await body(req)
+    n = 0
+    for c in CALLS["cards"]:
+        if b.get("all") is True or (isinstance(b.get("id"), int) and c["id"] == b["id"]):
+            n += not c.get("used")
+            c["used"] = True
+    _calls_save()
+    return web.json_response({"ok": True, "used": n})
+
+
+async def calls_postcall_set(req):
+    """POST /calls/postcall: update the post-call panel after the fact (e.g. the follow-up went out). Same fields as /call/end;
+    a field left out keeps its value."""
+    b = await body(req)
+    cur = CALLS.get("postcall") or {}
+    new = postcall_build(None, b)
+    for k in ("summary", "build"):
+        new[k] = new[k] or cur.get(k, "")
+    if not b.get("asks"):
+        new["asks"] = cur.get("asks", [])
+    if not (b.get("followup") or b.get("followup_status")):
+        new["followup"] = {**cur.get("followup", {"status": "none", "draft": ""}),
+                           **({"draft": new["followup"]["draft"]} if new["followup"]["draft"] else {})}
+    new["call_id"], new["title"], new["lines"] = cur.get("call_id"), cur.get("title", ""), cur.get("lines", 0)
+    new["ended_at"] = cur.get("ended_at", new["ended_at"])
+    CALLS["postcall"] = new
+    _calls_save()
+    return web.json_response({"ok": True, "postcall": new})
 
 
 def make_app() -> web.Application:
@@ -2327,6 +2444,10 @@ def make_app() -> web.Application:
     r.add_post("/calls/start", calls_start)
     r.add_post("/calls/reset", calls_reset)
     r.add_post("/calls/clear", calls_clear)
+    r.add_post("/calls/mode", calls_mode_set)
+    r.add_post("/calls/brief", calls_brief_set)
+    r.add_post("/calls/used", calls_used)
+    r.add_post("/calls/postcall", calls_postcall_set)
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)
