@@ -1,0 +1,14 @@
+{
+  "_doc": "The one palette: dark glass + one blue accent (Tyler's card 12-10, look = Cluely glass). tailwind.config.js, app.config.ts and the screens read it; theme.test.ts holds contrast and 'no gold left'.",
+  "background": "#0a0e16",
+  "foreground": "#e8edf6",
+  "card": "rgba(255,255,255,0.06)",
+  "muted": "rgba(255,255,255,0.10)",
+  "mutedForeground": "#9fabc0",
+  "border": "rgba(255,255,255,0.14)",
+  "faint": "#6f7b91",
+  "primary": "#5b9bff",
+  "primaryForeground": "#06101f",
+  "destructive": "#ff5c6c",
+  "success": "#34d399"
+}

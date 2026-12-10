@@ -12,7 +12,8 @@ import { syncOnce, type SyncState } from "../sync";
 import { command, follow } from "../follow";
 import { useListen } from "../voice";
 
-const AMBER = "#ffc53d", DIM = "#b5b3ad", RED = "#e5484d";   // Radix dark scales: amber-9, sand-11, red-9
+import theme from "../theme.json";
+const ACCENT = theme.primary, DIM = theme.mutedForeground;
 const READ_AT = 0.14;   // the reading line: 14% from the top, closest to the lens when the phone sits under it
 type Mode = "auto" | "scroll" | "tap";
 const MODES: [Mode, string][] = [["auto", "Auto"], ["scroll", "Scroll"], ["tap", "Tap"]];
@@ -127,7 +128,7 @@ function Reader() {
             <View className="flex-row items-center gap-2">
               <Text className="text-[17px] font-semibold">{counter}</Text>
               {state === "redo" && <View className="rounded-full bg-primary/20 px-2 py-0.5"><Text className="text-xs font-semibold text-primary">Redo</Text></View>}
-              {state === "recorded" && <Check color={AMBER} size={16} />}
+              {state === "recorded" && <Check color={ACCENT} size={16} />}
               <Pressable accessibilityLabel={statusText} hitSlop={10} onPress={() => say(statusText)} onLongPress={() => say(statusText)}><View className={cn("h-2 w-2 rounded-full", dot)} /></Pressable>
             </View>
             <Text className="text-[13px] text-muted-foreground" numberOfLines={1}>{label}</Text>
@@ -139,12 +140,12 @@ function Reader() {
         <View className="mx-4 mb-1 flex-row items-center gap-3">
           <View className="h-8 flex-1 flex-row rounded-lg bg-card p-0.5">
             {MODES.map(([m, t]) => (
-              <Pressable key={m} accessibilityRole="button" accessibilityState={{ selected: mode === m }} className={cn("flex-1 items-center justify-center rounded-md", mode === m && "bg-[#31312e]")} onPress={() => pick(m)}>
+              <Pressable key={m} accessibilityRole="button" accessibilityState={{ selected: mode === m }} className={cn("flex-1 items-center justify-center rounded-md", mode === m && "bg-muted")} onPress={() => pick(m)}>
                 <Text className={cn("text-[13px] font-semibold", mode === m ? "text-foreground" : "text-muted-foreground")}>{t}</Text>
               </Pressable>
             ))}
           </View>
-          <Button variant={tray ? "secondary" : "ghost"} size="icon" accessibilityLabel="Text size and microphone" onPress={toggleTray}><Type color={tray ? AMBER : DIM} size={22} /></Button>
+          <Button variant={tray ? "secondary" : "ghost"} size="icon" accessibilityLabel="Text size and microphone" onPress={toggleTray}><Type color={tray ? ACCENT : DIM} size={22} /></Button>
         </View>
       )}
       <View style={{ flex: 1 }} onLayout={(e: LayoutChangeEvent) => { setH(e.nativeEvent.layout.height); setW(e.nativeEvent.layout.width); }}>
@@ -182,7 +183,7 @@ function Reader() {
         <Text className={cn("mb-1 h-7 text-[22px] font-semibold", !rec && "opacity-0")} style={s.mono}>{rec ? clock(now - take!.t0) : "0:00"}</Text>
         <View className="w-full flex-row items-center justify-between px-8">
           {decide ? (
-            <Button variant="outline" size="default" accessibilityLabel="Redo" onPress={() => mark("redo")}><RotateCcw color={AMBER} size={20} /><Text className="font-semibold text-primary">Redo</Text></Button>
+            <Button variant="outline" size="default" accessibilityLabel="Redo" onPress={() => mark("redo")}><RotateCcw color={ACCENT} size={20} /><Text className="font-semibold text-primary">Redo</Text></Button>
           ) : (
             <Button variant="ghost" size="icon" accessibilityLabel="Redo" disabled={busy} onPress={() => mark("redo")}><RotateCcw color={DIM} size={26} /></Button>
           )}
@@ -190,7 +191,7 @@ function Reader() {
             <View className={cn("bg-destructive", rec ? "h-7 w-7 rounded-md" : "h-[54px] w-[54px] rounded-full")} />
           </Pressable>
           {decide ? (
-            <Button variant="default" size="default" accessibilityLabel="Done" onPress={() => mark("recorded")}><Check color="#111110" size={20} /><Text className="font-semibold text-primary-foreground">Done</Text></Button>
+            <Button variant="default" size="default" accessibilityLabel="Done" onPress={() => mark("recorded")}><Check color={theme.primaryForeground} size={20} /><Text className="font-semibold text-primary-foreground">Done</Text></Button>
           ) : (
             <Button variant="ghost" size="icon" accessibilityLabel="Done" disabled={busy} onPress={() => mark("recorded")}><Check color={DIM} size={26} /></Button>
           )}
@@ -201,7 +202,7 @@ function Reader() {
 }
 
 const s = StyleSheet.create({
-  readline: { position: "absolute", left: 0, right: 0, height: 1, backgroundColor: "rgba(255,197,61,0.4)" },
-  notch: { position: "absolute", left: 0, top: -3, width: 6, height: 7, backgroundColor: AMBER, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
+  readline: { position: "absolute", left: 0, right: 0, height: 1, backgroundColor: theme.primary + "66" },
+  notch: { position: "absolute", left: 0, top: -3, width: 6, height: 7, backgroundColor: ACCENT, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
   mono: { fontFamily: "monospace", fontVariant: ["tabular-nums"] },
 });
