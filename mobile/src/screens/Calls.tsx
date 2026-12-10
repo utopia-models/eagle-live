@@ -1,7 +1,7 @@
 // Calls: the live call, silent text. Transcript (ME / THEM) and cards {ASKED, SAY, NEXT, SOURCE}: the current card large, older cards dim.
 // Never listens by itself: the Listen switch POSTs /calls/listen only when he taps it (card ba2ed8dd "Armed, you flip it").
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { Switch } from "../components/ui/switch";
 import { Md } from "../components/Md";
@@ -14,7 +14,7 @@ type Panel = "live" | "brief" | "post";
 
 export default function Calls() {
   const { st, err, now, refresh } = useCalls();
-  const v = view(st, now), wide = useWindowDimensions().width >= 900;
+  const v = view(st, now);
   const [panel, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
   const trs = useRef<any>(null), seenPost = useRef(0);
   const postAt = v.post?.ended_at ?? 0;
@@ -73,9 +73,7 @@ export default function Calls() {
       )}
       {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
-      {panel === "live" && (wide
-        ? <View className="flex-1 flex-row"><View className="flex-1 border-r border-border">{transcript}</View><View className="flex-1">{cards}</View></View>
-        : <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>)}
+      {panel === "live" && <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>}   {/* one column, phone and laptop alike */}
       {panel === "brief" && <ScrollView contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
         <ScrollView contentContainerStyle={{ padding: 20 }}>
