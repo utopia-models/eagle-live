@@ -77,6 +77,7 @@ const Panes = memo(function Panes() {
       </section>
       <section className="mode" id="m-calls">
         <div id="callshd"><b id="callstitle">no call</b><button id="callsmode" className="copilot" title="the call mode: click to change it (Copilot, Listen only, Practice, Brief)">Copilot</button><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><span id="callsviews"><button id="vw-live" className="on">Live</button><button id="vw-brief" hidden>Brief</button><button id="vw-post" hidden>After call</button></span><Button id="callsclear" title="clear the screen">Clear</Button></div>
+        <div id="callsdead" hidden>NOT LISTENING</div>
         <div id="callsbody"><div id="callstr"><div className="sp"></div></div><div id="callscards"></div></div>
         <div id="callsbrief" className="callspanel" hidden></div>
         <div id="callspost" className="callspanel" hidden></div>

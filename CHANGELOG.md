@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **NOT LISTENING.** `POST /calls/heartbeat` from the transcript producer; `GET /calls/state` carries `capture` and the Calls tab shows a red banner on an open call whose capture is dead (the phone shows it too: `/ui/app.html?tab=calls`, one column under 760 px).
+- **Armed, never auto-listening.** `POST /calls/arm` loads the title, brief and mode from the calendar; nothing listens until the person starts the call (`POST /calls/start`).
+- **Rehearsal.** `tools/rehearse/rehearse.py` replays a recorded call through `/calls/transcript` and the copilot, and writes a JSON report (question-to-card lag, sourced cards, phone parity, post-call row).
+
 - **Call modes.** `POST /calls/mode` / MCP `set_mode`: copilot, listen-only, practice, brief, shown as a badge on the Calls tab (click cycles it). In listen-only a card or bullet is never kept, sent to /feed or drawn; the transcript is kept.
 - **Pre-call brief.** `POST /calls/brief` / MCP `set_brief`: a scrollable markdown panel, kept through the call.
 - **Cards.** The newest open card is large, older ones dim, a Used button clears one (`POST /calls/used`). A new card brings the Calls tab up whatever tab is open.

@@ -162,6 +162,8 @@ function callsRender(st, now, clearedAt) {
     lines: lines.map(l => `<p class="ln ${l.speaker === "ME" ? "me" : "them"}${l.final ? "" : " partial"}" data-id="${l.id}"><i>${l.speaker === "ME" ? "ME" : "THEM"}</i>${e(l.text)}</p>`).join(""),
     cards: open.map((c, i) => `<section class="card ${i ? "old" : "cur"}" data-id="${c.id}"><time>${hm(c.t)}</time><button class="used" data-id="${c.id}" title="done with this one: clear it">Used</button>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}</section>`).join("")
       + (usedN ? `<div class="usedn">${usedN} used</div>` : ""),
+    dead: !!(st && st.active && mode !== "brief" && st.capture && !st.capture.alive),
+    deadMsg: st && st.capture ? "NOT LISTENING" + (st.capture.hb_age != null ? " · no audio for " + Math.round(st.capture.hb_age) + " s" : st.capture.line_age != null ? " · no transcript for " + Math.round(st.capture.line_age) + " s" : " · no transcript yet") : "",
     openCards: open.length, newestId: cards.reduce((m, c) => Math.max(m, c.id), 0),
     hasBrief: !!(st && String(st.brief || "").trim()), brief: callsMd(st && st.brief),
     hasPost: !!(st && st.postcall), post: callsPostHtml(st && st.postcall), postAt: (st && st.postcall && st.postcall.ended_at) || 0,
@@ -220,6 +222,7 @@ async function pollCalls() {
   if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
+  $("callsdead").hidden = !r.dead; $("callsdead").textContent = r.deadMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
   const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
@@ -1090,6 +1093,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   connect(); pollHealth();
   // buildlog / context / scripts / coach feed only the RECORD (rec) mode, which no tab reaches now: 4 idle calls per tick on a lossy link.
   const inRec = f => () => mode === "rec" ? f() : null;
+  if (Q.get("tab") === "calls") goTab("calls");   // the phone mirror: /ui/app.html?tab=calls
   every(1000, pollHealth); every(1000, pollCalls); every(2000, watchCallsStart); every(2000, inRec(coach)); every(2000, inRec(scripts)); every(5000, inRec(buildlog)); every(5000, inRec(context));
 })();
 
