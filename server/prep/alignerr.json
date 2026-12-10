@@ -68,7 +68,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "I designed and built the exporter end to end at Kratos: Python, Helm chart, Grafana dashboards, 13 alert rules. Scrapes took 55 seconds. I moved polling to the background and served a cache. Scrape time dropped to 40 ms."
   },
   {
    "id": "q2",
@@ -92,7 +93,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "A database check read green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. Health now reflects real state."
   },
   {
    "id": "q3",
@@ -116,7 +118,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "I use AI coding agents daily on my own platform, each run in its own systemd unit and git worktree. I read the diff against the task, run the tests, then check the claim against evidence. I catch 'done' with nothing proved, tests edited to pass and the wrong file changed. I name exactly where it went wrong and why."
   },
   {
    "id": "q4",
@@ -140,7 +143,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "Define what correct means per task, with a held-out set of known answers. Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels. I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages. Track pass rates per category across model versions."
   },
   {
    "id": "q5",
@@ -164,7 +168,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. Result: 40 ms scrapes."
   },
   {
    "id": "q6",
@@ -188,7 +193,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "I check the design against how it will really run before merging. On a tasking schema I caught a trigger and column-type mismatch before merge. It would have failed every insert. Automated tests in CI back my other work."
   },
   {
    "id": "q7",
@@ -212,7 +218,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "I was the sole engineer on the 24/7 operations-center alerting app at Kratos. Stack: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak SSO. Overrides write to the database first, with versioned real-time updates. Automated tests run in CI."
   },
   {
    "id": "q8",
@@ -236,7 +243,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "I compare each piece to what it will actually do at runtime. Example: a trigger and column type that disagreed. I explain the defect and the fix in one sentence each. That one would have failed every insert."
   },
   {
    "id": "q9",
@@ -260,7 +268,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "Correctness first, then whether it did what was asked, then clarity, then style. I name the one concrete defect that decides it. I do this daily reviewing AI agents' output. I back it with a test or evidence, not a feeling."
   },
   {
    "id": "q10",
@@ -284,7 +293,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "Software engineer at Kratos since June 2025; BS in CS from George Mason. Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes."
   },
   {
    "id": "q11",
@@ -307,7 +317,8 @@
    "fillers_to_avoid": [
     "I was thinking maybe around",
     "it depends"
-   ]
+   ],
+   "a": "I can do 20 to 40 hours a week, starting now. My rate is $100 an hour. If pushed: in line with the posted range and with shipping production systems. I review AI-written code daily."
   },
   {
    "id": "q12",
@@ -331,7 +342,8 @@
     "um, like, basically",
     "I think maybe",
     "honestly"
-   ]
+   ],
+   "a": "Hardest: signals that looked healthy but weren't. I traced them to what they measured and rebuilt on a direct gauge. Learned: always ask whether a metric measures what it claims. That applies directly to evaluating model output."
   }
  ],
  "sources": [

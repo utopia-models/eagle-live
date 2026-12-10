@@ -42,6 +42,7 @@ import hashlib
 import hmac
 import json
 import os
+import mimetypes
 import re
 import shlex
 import time
@@ -52,6 +53,7 @@ from aiohttp import web
 import obsws
 import player
 import practice
+import practice_live
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -87,7 +89,7 @@ def _config_arg() -> str | None:
 
 CONFIG_FILE = load_config(_config_arg()) if __name__ == "__main__" else None
 DATA = Path(os.environ.get("VIZIER_DATA", Path.home() / ".vizier"))
-practice.setup(DATA)
+practice_live.setup(DATA)
 LOG = Path(os.environ.get("VIZIER_LOG", DATA / "events.jsonl"))
 TOKEN = os.environ.get("VIZIER_TOKEN", "")
 SCRIPTS = Path(os.environ.get("VIZIER_SCRIPTS", DATA / "scripts.md"))
@@ -1012,6 +1014,51 @@ async def handoff(req):
 async def settings(req):
     """GET: the read-only rows of the SETTINGS panel. call_live is the call state this server already holds."""
     return web.json_response({"call_live": bool(CALLS["active"])})
+
+
+# ---------- PREP: interview packs (UTO-11765). One JSON file per venue in $VIZIER_DATA/prep/<venue>.json ----------
+PREP_DIR = Path(os.environ.get("VIZIER_PREP_DIR", DATA / "prep"))
+
+
+def shipped_prep() -> Path:
+    """The packs that ship with the server (UTO-11760); a file in PREP_DIR wins."""
+    return Path(os.environ.get("VIZIER_SHIPPED_PREP") or HERE / "prep")
+
+
+def _prep_pack(path: Path) -> dict | None:
+    for p in (path, shipped_prep() / path.name):
+        try:
+            d = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict):
+            return d
+    return None
+
+
+async def prep_list(req):
+    """GET /prep: the venues that have a pack: {venue, title, questions (count)}."""
+    rows = []
+    names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
+    for n in names:
+        d = _prep_pack(PREP_DIR / n)
+        if d:
+            row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
+            if (d.get("interview") or {}).get("when"):
+                row["when"] = d["interview"]["when"]
+            rows.append(row)
+    return web.json_response({"ok": True, "packs": rows})
+
+
+async def prep_pack(req):
+    """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
+    venue = req.match_info["venue"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
+        return bad("bad venue", 400)
+    d = _prep_pack(PREP_DIR / f"{venue}.json")
+    if d is None:
+        return bad("no pack for " + venue, 404)
+    return web.json_response({"ok": True, "venue": venue, **d})
 
 
 async def _run_json(cmd: str, timeout: float = 10) -> object:
@@ -2089,6 +2136,21 @@ def ui_version() -> dict:
     return {"commit": git_head(), "hash": _UI_HASH["hash"]}
 
 
+WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST", ""))   # the Expo web export (mobile/dist): the one app, served at /app
+
+
+async def web_app(req):
+    """GET /app/...: the Expo web build (the same app as com.utopia.vizier); the laptop's Tauri window loads /app/."""
+    if not str(WEB_DIST) or not WEB_DIST.is_dir():
+        raise web.HTTPNotFound(text="set VIZIER_WEB_DIST to the Expo web export (mobile: npm run build:web)")
+    base = WEB_DIST.resolve()
+    f = (base / req.match_info.get("tail", "")).resolve()
+    if base not in f.parents and f != base or not f.is_file():
+        f = base / "index.html"   # single-page app: any other path is the shell
+    ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    return web.Response(body=f.read_bytes(), content_type=ctype.split(";")[0], headers={"Cache-Control": "no-cache"})
+
+
 async def ui_file(req):
     """GET /ui/<file>: one file of app/ui/, read from disk now (never cached: a merge shows on the next load)."""
     name = req.match_info["file"]
@@ -2354,13 +2416,31 @@ async def calls_state(req):
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"]})
 
 
+# Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
+# capture refuses to start and refuses lines. Practice runs before it, never during (a separate store: /calls/practice).
+AI_INTERVIEW_RE = re.compile(r"\bAI[\s_-]*interview\b", re.I)
+
+
+def policy_off(title) -> bool:
+    return bool(AI_INTERVIEW_RE.search(str(title or "")))
+
+
+def capture_refused(what: str, title) -> "web.Response":
+    print(f"vizier: AI interview: capture refused ({what}) for event {str(title)[:120]!r}: policy off", flush=True)
+    return web.json_response({"ok": False, "refused": True, "policy": "off",
+                              "error": "AI interview: capture is off during this event"}, status=409)
+
+
+
 async def calls_transcript(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
-    why = await practice.capture_block("capture")
+    why = await practice_live.capture_block("capture")
     if why:
         return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return capture_refused("transcript", CALLS.get("title"))
     text = _calls_text(b.get("text"))
     if not text:
         return bad("text is required", 400)
@@ -2398,10 +2478,12 @@ def _practice_set_mode(m: str) -> None:
 async def calls_start(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
-    why = await practice.capture_block("capture")   # never capture during a calendar "AI interview" event
+    why = await practice_live.capture_block("capture")   # never capture during a calendar "AI interview" event
     if why:
         return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
     b = await body(req)
+    if policy_off(b.get("title")) or policy_off((CALLS.get("armed") or {}).get("title")) and not b.get("title"):
+        return capture_refused("start", b.get("title") or (CALLS.get("armed") or {}).get("title"))
     keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
@@ -2427,6 +2509,8 @@ async def calls_heartbeat(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     b = await body(req)
+    if policy_off(CALLS.get("title")):
+        return capture_refused("heartbeat", CALLS.get("title"))
     now = time.time()
     CAPTURE["hb_t"] = now
     if isinstance(b.get("stt_lag"), (int, float)) and not isinstance(b.get("stt_lag"), bool):
@@ -2515,6 +2599,79 @@ async def calls_postcall_set(req):
     return web.json_response({"ok": True, "postcall": new})
 
 
+# ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
+# POST /calls/practice/start {venue, questions?} -> {id, questions}; POST /calls/practice/<id>/answer {i, text, seconds};
+# POST /calls/practice/<id>/finish -> the score card, written to DATA/practice/<id>.json; GET /calls/practice/<id> reads it.
+# The voice (Polly/Kokoro out, faster-whisper in) runs in the app; the text and the timing come here.
+PRACTICE: dict[str, dict] = {}
+
+
+def practice_dir() -> Path:
+    return DATA / "practice"
+
+
+def practice_questions(venue: str) -> list[str]:
+    try:
+        pack = json.loads((DATA / "prep" / f"{venue}.json").read_text())
+        qs = [q["q"] if isinstance(q, dict) else str(q) for q in (pack.get("questions") if isinstance(pack, dict) else pack)]
+        if qs:
+            return qs
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return list(practice.DEFAULT_PACKS.get(venue, []))
+
+
+async def practice_start(req):
+    b = await body(req)
+    if policy_off(CALLS.get("title")) and CALLS.get("active"):
+        return bad("an AI interview is in its slot: practice runs before it, never during", 409)
+    venue = re.sub(r"[^a-z0-9_-]", "", str(b.get("venue") or "alignerr").lower())[:40] or "alignerr"
+    qs = [str(q)[:400] for q in (b.get("questions") or []) if str(q).strip()][:20] or practice_questions(venue)
+    if not qs:
+        return bad(f"no questions for venue {venue!r}", 404)
+    sid = f"{int(time.time())}-{venue}"
+    PRACTICE[sid] = {"id": sid, "venue": venue, "questions": qs, "answers": [None] * len(qs), "t": time.time()}
+    return web.json_response({"ok": True, "id": sid, "mode": "practice", "questions": qs})
+
+
+async def practice_answer(req):
+    s = PRACTICE.get(req.match_info["id"])
+    if not s:
+        return bad("unknown practice id", 404)
+    b = await body(req)
+    i = b.get("i")
+    if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(s["questions"]):
+        return bad('"i" must be a question index', 400)
+    try:
+        secs = float(b.get("seconds"))
+    except (TypeError, ValueError):
+        return bad('"seconds" is required', 400)
+    s["answers"][i] = {"q": s["questions"][i], "text": _calls_text(b.get("text"), 8000), "seconds": max(0.0, secs)}
+    return web.json_response({"ok": True, "replay": practice.score_answer(s["answers"][i]["text"], secs)})
+
+
+async def practice_finish(req):
+    s = PRACTICE.get(req.match_info["id"])
+    if not s:
+        return bad("unknown practice id", 404)
+    card = practice.score_card(s)
+    try:
+        practice_dir().mkdir(parents=True, exist_ok=True)
+        atomic_write(practice_dir() / f"{s['id']}.json", json.dumps(card))
+    except OSError as e:
+        return bad(f"could not write the score card: {e}", 500)
+    return web.json_response({"ok": True, **card})
+
+
+async def practice_get(req):
+    sid = re.sub(r"[^a-z0-9_-]", "", req.match_info["id"].lower())
+    try:
+        return web.json_response(json.loads((practice_dir() / f"{sid}.json").read_text()))
+    except (OSError, ValueError):
+        return bad("no score card", 404)
+
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
@@ -2522,6 +2679,8 @@ def make_app() -> web.Application:
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)
+    r.add_get("/app", lambda req: web.HTTPFound("/app/"))
+    r.add_get("/app/{tail:.*}", web_app)
     r.add_get("/ui/{file}", ui_file)
     r.add_get("/openapi.yaml", openapi)
     r.add_post("/call/start", call_start)
@@ -2540,7 +2699,7 @@ def make_app() -> web.Application:
     r.add_post("/prompter/position", prompter_position)
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
-    practice.register(r, set_mode=_practice_set_mode)
+    practice_live.register(r, set_mode=_practice_set_mode)
     r.add_get("/practice", practice_page)
     r.add_get("/calls/state", calls_state)
     r.add_get("/calls/wait", calls_wait)
@@ -2555,11 +2714,23 @@ def make_app() -> web.Application:
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
+    r.add_post("/calls/practice/start", practice_start)
+    r.add_post("/calls/practice/{id}/answer", practice_answer)
+    r.add_post("/calls/practice/{id}/finish", practice_finish)
+    r.add_get("/calls/practice/{id}", practice_get)
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)
     r.add_get("/buildlog", buildlog)
     r.add_get("/settings", settings)
+    r.add_get("/prep", prep_list)
+    r.add_get("/prep/{venue}", prep_pack)
+    # the same reads under /api/vizier/, the prefix the phone reaches through the Eagle host (UTO-11765)
+    r.add_get("/api/vizier/calls/state", calls_state)
+    r.add_get("/api/vizier/calls/wait", calls_wait)
+    r.add_get("/api/vizier/prep", prep_list)
+    r.add_get("/api/vizier/prep/{venue}", prep_pack)
+    r.add_post("/api/vizier/state/front", state_front)
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)
     r.add_get("/agents", agents)

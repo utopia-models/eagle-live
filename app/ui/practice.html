@@ -29,7 +29,7 @@ button.sec{background:transparent;color:var(--fg)}button:disabled{opacity:.5;cur
 <script>
 const $=id=>document.getElementById(id);let run=null,i=0,rec=null,chunks=[],stream=null,audio=null;
 const j=async(u,o)=>{const r=await fetch(u,o);return {s:r.status,j:await r.json().catch(()=>({}))}};
-(async()=>{const {j:p}=await j("/prep");$("venue").innerHTML=(p.venues||[]).map(v=>`<option value="${v.venue}">${v.venue} (${v.questions} q${v.when?", "+v.when:""})</option>`).join("");
+(async()=>{const {j:p}=await j("/prep");$("venue").innerHTML=(p.packs||[]).map(v=>`<option value="${v.venue}">${v.venue} (${v.questions} q${v.when?", "+v.when:""})</option>`).join("");
  const u=new URLSearchParams(location.search).get("venue");if(u)$("venue").value=u})();
 $("start").onclick=async()=>{
   $("msg").textContent="";$("cards").innerHTML="";$("sum").hidden=true;

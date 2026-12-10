@@ -63,7 +63,8 @@
     "task": "Give a short, specific summary.",
     "action": "I led with the alerting app I built alone, then the agent platform that ties to evaluating AI code.",
     "result": "A concrete picture of production work plus daily review of AI-written code."
-   }
+   },
+   "a": "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform. I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I also run my own agent platform where AI coding agents write code that I review. I want evaluator work where I judge AI-written code, which is what I do daily."
   },
   {
    "id": "q2",
@@ -82,7 +83,8 @@
     "task": "Find why they lied and fix it.",
     "action": "Checked each metric against real behavior, then replaced the check with a direct connection-status gauge.",
     "result": "False health signals eliminated."
-   }
+   },
+   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again."
   },
   {
    "id": "q3",
@@ -101,7 +103,8 @@
     "task": "Decide whether each result is truly done.",
     "action": "Attempt caps, LLM-judge evals, and my own review of the diff and the tests.",
     "result": "Bad 'done' claims get caught before they merge."
-   }
+   },
+   "a": "I read the diff against the task and run the tests. Then I write the test the model skipped, plus edge and failure cases. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. I name exactly where it went wrong, so every claim is checked against evidence."
   },
   {
    "id": "q4",
@@ -120,7 +123,8 @@
     "task": "Cut the cost without losing data.",
     "action": "Moved polling to the background and served cached results.",
     "result": "55 s to 40 ms."
-   }
+   },
+   "a": "A Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve from a cache. Built in Python with a Helm chart, Grafana dashboards and 13 alert rules. Result: scrape time went from 55 seconds to 40 milliseconds."
   },
   {
    "id": "q5",
@@ -140,7 +144,8 @@
     "action": "Wrote the infrastructure as code and the eval loop myself.",
     "result": "A working platform I use daily."
    },
-   "note": "Source is Terac's own hiring blog (agency is a stated signal); the page lists no questions."
+   "note": "Source is Terac's own hiring blog (agency is a stated signal); the page lists no questions.",
+   "a": "I built my own agent platform on one Linux server, unprompted. Each task runs in its own systemd unit and git worktree with attempt caps. I added LLM-judge evals when I saw agents claiming done without proof. Result: I trust the output because every claim is checked."
   },
   {
    "id": "q6",
@@ -160,7 +165,8 @@
     "action": "Isolation per task, attempt caps, LLM-judge evals.",
     "result": "I catch wrong-file changes and unproved 'done' claims."
    },
-   "note": "Source is Terac's hiring blog (side projects are a stated signal)."
+   "note": "Source is Terac's hiring blog (side projects are a stated signal).",
+   "a": "My self-hosted agent platform runs on one Linux server as infrastructure as code. Tasks go to AI coding agents, each isolated in a systemd unit and git worktree. I review what they produce and catch tests edited to pass. Result: dependable AI-assisted output I can verify."
   },
   {
    "id": "q7",
@@ -180,7 +186,8 @@
     "action": "Read the trigger against the column types and found the mismatch.",
     "result": "Bug fixed before it shipped."
    },
-   "note": "Task listing on Jobgether (requirements: debugging unfamiliar codebases, GitHub workflow); no candidate interview report exists publicly."
+   "note": "Task listing on Jobgether (requirements: debugging unfamiliar codebases, GitHub workflow); no candidate interview report exists publicly.",
+   "a": "I review schemas and code carefully before merge. On a tasking schema I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge."
   },
   {
    "id": "q8",
@@ -200,7 +207,8 @@
     "action": "Chose the stack, wrote it, and put tests in CI.",
     "result": "It runs for the operations center."
    },
-   "note": "Role listing on Simplify (professional SWE experience required); no public Terac interview report."
+   "note": "Role listing on Simplify (professional SWE experience required); no public Terac interview report.",
+   "a": "I was the sole engineer on the 24/7 alerting app. Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO. Database-first override writes and versioned real-time updates. Automated tests in CI, and an operations center relies on it."
   },
   {
    "id": "q9",
@@ -220,7 +228,8 @@
     "action": "Helm charts and Grafana sidecars, then the Compose to Kubernetes move.",
     "result": "Reviewable, repeatable changes."
    },
-   "note": "Jobgether task listing; no public interview report."
+   "note": "Jobgether task listing; no public interview report.",
+   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Result: changes ship through git."
   },
   {
    "id": "q10",
@@ -240,7 +249,8 @@
     "action": "Checked the trigger against column types.",
     "result": "Fixed before it reached anyone."
    },
-   "note": "Terac guidance asks for specific real examples; screening questions depend on the opportunity."
+   "note": "Terac guidance asks for specific real examples; screening questions depend on the opportunity.",
+   "a": "A trigger and column-type mismatch in a tasking schema. It would have failed every insert. I caught it before merge. Result: no failed inserts in production."
   },
   {
    "id": "q11",
@@ -260,7 +270,8 @@
     "action": "Pause aloud, then pick one story.",
     "result": "Short, grounded answer."
    },
-   "note": "Terac interview tips: listen to the whole question, short pauses, specific examples."
+   "note": "Terac interview tips: listen to the whole question, short pauses, specific examples.",
+   "a": "I say 'let me think' and keep pauses short. Then I give one concrete example. For example the 55-second scrape that I got to 40 ms. Result: a clear answer in my own words."
   },
   {
    "id": "q12",
@@ -280,7 +291,8 @@
     "action": "Told the health-check story.",
     "result": "Trustworthy health signals."
    },
-   "note": "Terac hiring blog lists depth in one area as a signal."
+   "note": "Terac hiring blog lists depth in one area as a signal.",
+   "a": "My depth is production observability and backend work. I make sure metrics measure what they claim. I fixed a health check that read green through outages. Result: signals people can trust."
   }
  ],
  "sources": [
