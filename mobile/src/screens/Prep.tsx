@@ -12,7 +12,7 @@ import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
-import { cardFor, countdown, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
+import { cardFor, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -84,26 +84,43 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday:
 
 function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void }) {
   const n = next?.next;
+  const [more, setMore] = useState(false), [filed, setFiled] = useState(false);
+  const tapNext = () => {
+    if (!n) return;
+    const t = nextTap(n);
+    if (t.action === "open") return open(t.venue);
+    setMore(m => !m);
+    if (t.file && !filed) call("/api/vizier/prep/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: n.summary, start: n.start, end: n.end }) }).then(() => setFiled(true)).catch(() => {});
+  };
   const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({});
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
     <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
-      <View className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5" accessibilityLabel="Next interview">
+      <Pressable accessibilityRole="button" accessibilityLabel="Next interview" disabled={!n} onPress={tapNext} className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
         <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
         {n ? (
           <>
             <Text className="text-lg font-semibold">{n.summary}</Text>
             <Text className="text-sm text-muted-foreground">{when(n.start)} · {countdown(n.minutes_until, n.live)}</Text>
             {n.venue
-              ? <Button className="mt-1 self-start" accessibilityLabel="Open prep" onPress={() => open(n.venue!)}><Text className="text-sm font-semibold text-primary-foreground">Open prep</Text></Button>
-              : <Text className="text-xs text-muted-foreground">No prep pack matches this event yet.</Text>}
+              ? <Text className="mt-1 text-sm font-semibold text-primary">Open prep</Text>
+              : <Text className="text-xs text-muted-foreground">{NO_PACK_LINE}. Tap for details.</Text>}
+            {more && !n.venue && (
+              <View className="mt-1 gap-0.5" accessibilityLabel="Event details">
+                <Text className="text-sm">{n.summary}</Text>
+                <Text className="text-sm text-muted-foreground">Starts {new Date(n.start).toLocaleString()}</Text>
+                <Text className="text-sm text-muted-foreground">Ends {new Date(n.end).toLocaleString()}</Text>
+                <Text className="text-sm font-semibold">{NO_PACK_LINE}.</Text>
+                <Text className="text-xs text-muted-foreground">{n.requested || filed ? "Request filed." : "Filing the request..."}</Text>
+              </View>
+            )}
           </>
         ) : (
           <Text className="text-[15px] text-muted-foreground">
             {next === null ? "Reading the calendar..." : next.calendar === "ok" ? "No interview on the calendar." : `Calendar unreadable: ${next.error ?? "unknown"}. Pick a venue below.`}
           </Text>
         )}
-      </View>
+      </Pressable>
       {!!err && <Text className="text-xs text-destructive">{err}</Text>}
       {rows && !rows.length && !err && <Text className="text-muted-foreground">No interview packs on this Vizier yet.</Text>}
       <View className="flex-row flex-wrap gap-3">
