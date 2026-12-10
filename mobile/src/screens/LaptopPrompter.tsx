@@ -65,7 +65,7 @@ export default function LaptopPrompter() {
   const lines = v?.lines ?? [];
   const counter = useMemo(() => (v ? `${v.count ? v.pos + 1 + " of " + v.count : "script"} · line ${Math.min(cur + 1, lines.length || 1)} of ${lines.length}` : "loading"), [v, cur, lines.length]);
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{counter}</Text></View>
         <Btn t="Prev" onPress={() => step(-1)} /><Btn t="Next" onPress={() => step(1)} />

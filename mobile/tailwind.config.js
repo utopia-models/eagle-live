@@ -12,6 +12,8 @@ module.exports = {
         card: T.card,                    // glass: translucent white over the dark background
         muted: { DEFAULT: T.muted, foreground: T.mutedForeground },
         border: T.border,
+        panel: T.panel,
+        ring: T.ring,
         faint: T.faint,
         primary: { DEFAULT: T.primary, foreground: T.primaryForeground },   // the one accent: blue
         destructive: T.destructive,      // record / not listening
