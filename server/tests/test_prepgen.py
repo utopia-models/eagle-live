@@ -121,7 +121,11 @@ class Fake:
                                "story": ["Tell me about a hard problem you solved.", "Tell me about a time you worked with a stakeholder."],
                                "asks": ["What does a great first 90 days look like?", "How are projects handed off?", "What are the next steps?"]})
         q = prompt.split("QUESTION: ", 1)[1].split("\n", 1)[0]
-        return self.answers(q, prompt)
+        out = self.answers(q, prompt)
+        if "RETRIEVED KIT EXAMPLES" in prompt and not out.lstrip().startswith("{"):   # the shipped kit has examples: a real answer cites one
+            import re as _re
+            out = json.dumps({"answer": out, "from": [_re.search(r"\n\[([^\]]+#\d+)\]", prompt).group(1)]})
+        return out
 
 
 LOGI = {"Where are you based?": "I'm in Fairfax, Virginia, so I work Eastern hours.",
@@ -287,7 +291,7 @@ def test_prompt_follows_the_kit_entry_structure_examples_and_slots(monkeypatch, 
     q = pack["questions"][0]
     assert q["kit"] == "kit-intro" and q["kit_sources"] == ["https://biginterview.com/blog/tell-me-about-yourself/"] and q["kit_structure"][0] == "Present first"
     other = next(x for x in pack["questions"] if x["kind"] == "location")
-    assert other["kit"] == "interview-recruiter-screen"        # a kind the live kit does not cover falls back to the snapshot
+    assert other["kit"] == "interview-logistics"        # a kind the live kit does not cover falls back to the snapshot
 
 
 def test_unreadable_live_kit_falls_back_to_the_snapshot(monkeypatch):
@@ -329,7 +333,7 @@ def test_answers_must_cite_a_retrieved_example(monkeypatch, tmp_path):
     tries = {"n": 0}
 
     def ans(q, prompt):
-        if "RETRIEVED KIT EXAMPLES" not in prompt:
+        if "RETRIEVED KIT EXAMPLES" not in prompt or "kit-story#1" not in prompt:
             return LOGI.get(q) or BODY.format(r="cloud")
         tries["n"] += 1
         frm = [] if tries["n"] == 1 else (["kit-story#9"] if tries["n"] == 2 else ["kit-story#1"])   # none, then invented, then real
@@ -337,10 +341,11 @@ def test_answers_must_cite_a_retrieved_example(monkeypatch, tmp_path):
     fk = Fake(ans)
     pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), fk))
     cited = [x for x in pack["questions"] if x["from"]]
-    assert cited and cited[0]["from"][0]["id"] == "kit-story#1" and cited[0]["url"] == "https://www.hellointerview.com/ex1"
+    ks = next(x for x in cited if x["from"][0]["id"] == "kit-story#1")
+    assert ks["url"] == "https://www.hellointerview.com/ex1"
     assert any("cites no retrieved kit example" in p for p in fk.prompts) and any("not retrieved" in p for p in fk.prompts)
     uncited = next(x for x in pack["questions"] if x["kind"] == "location")
-    assert uncited["from"] == []      # no retrieved example for that kind: structure only, and no invented source
+    assert uncited["from"] and uncited["from"][0]["id"].startswith("interview-logistics#")   # cites what the snapshot retrieved for it
 
 
 def test_citation_check_unit():

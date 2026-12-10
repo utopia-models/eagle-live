@@ -38,7 +38,7 @@ def docs() -> list[dict]:
     return out
 
 
-def retrieve(question: str, kind: str, k: int = 4) -> list[Hit]:
+def retrieve(question: str, kind: str, k: int = 4, entry_id: str = "") -> list[Hit]:
     """Top k examples by TF-IDF cosine of (question + kind) against example question + text; examples of the same qtype get a 1.5x boost."""
     ds = docs()
     if not ds:
@@ -57,6 +57,8 @@ def retrieve(question: str, kind: str, k: int = 4) -> list[Hit]:
         s = sum(v * dv.get(w, 0) for w, v in qv.items()) / (qn * dn)
         if kind in d["qtypes"]:
             s *= 1.5
+        if entry_id and d["entry"] == entry_id:
+            s *= 2.0   # the entry that governs this question
         if s > 0:
             hits.append(Hit(d["id"], d["text"], d["source"], d["entry"], round(s, 4)))
     return sorted(hits, key=lambda h: -h.score)[:k]
