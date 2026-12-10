@@ -19,7 +19,7 @@ def _auth(password: str, salt: str, challenge: str) -> str:
     return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
 
 
-async def request(url: str, req_type: str, password: str = "", timeout: float = 5.0) -> dict:
+async def request(url: str, req_type: str, password: str = "", timeout: float = 5.0, data: dict | None = None) -> dict:
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as s:
             async with s.ws_connect(url, protocols=("obswebsocket.json",)) as ws:
@@ -35,7 +35,7 @@ async def request(url: str, req_type: str, password: str = "", timeout: float = 
                 if ok.get("op") != 2:
                     raise ObsError(f"OBS refused identify: {ok}")
                 rid = uuid.uuid4().hex
-                await ws.send_json({"op": 6, "d": {"requestType": req_type, "requestId": rid}})
+                await ws.send_json({"op": 6, "d": {"requestType": req_type, "requestId": rid, **({"requestData": data} if data else {})}})
                 while True:
                     m = await ws.receive_json()
                     if m.get("op") == 7 and (m.get("d") or {}).get("requestId") == rid:

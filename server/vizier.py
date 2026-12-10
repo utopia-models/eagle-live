@@ -769,6 +769,32 @@ async def take_row_times_get(req):
                               "start_ms": TAKE["start_ms"], **take_row_times()})
 
 
+def _is_bg_filter(f: dict) -> bool:   # the same test as eagle/laptop/laptopd.py (_is_bg_filter)
+    return any(k in (str(f.get("filterName", "")) + " " + str(f.get("filterKind", ""))).lower()
+               for k in ("background", "chroma", "color_key", "bgremoval", "green"))
+
+
+async def bg_filter_off() -> dict:
+    """After StopRecord OBS returns to the VSL scene: switch every background filter on that scene off and read it back (what
+    laptopd's `record stop` does, eagle/laptop/laptopd.py bg_filter_off). Best effort: a failure here never fails the stop."""
+    try:
+        pw = obs_password()
+        scene = (await obsws.request(OBS_URL, "GetCurrentProgramScene", pw)).get("currentProgramSceneName") or ""
+        if not scene:
+            return {"scene": "", "off": [], "still_on": []}
+        flt = lambda: obsws.request(OBS_URL, "GetSourceFilterList", pw, data={"sourceName": scene})   # noqa: E731
+        for f in (await flt()).get("filters") or []:
+            if _is_bg_filter(f) and f.get("filterEnabled"):
+                await obsws.request(OBS_URL, "SetSourceFilterEnabled", pw, data={"sourceName": scene, "filterName": f["filterName"], "filterEnabled": False})
+        off, still = [], []
+        for f in (await flt()).get("filters") or []:
+            if _is_bg_filter(f):
+                (still if f.get("filterEnabled") else off).append(f["filterName"])
+        return {"scene": scene, "off": off, "still_on": still}
+    except obsws.ObsError as e:
+        return {"scene": "", "off": [], "still_on": [], "error": str(e)[:200]}
+
+
 async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     """ONE obs-websocket request (StartRecord / StopRecord) plus the take bookkeeping and row_times.json. Shared by /take/start|stop
     and the opt-in auto-record, so there is one writer. -> (body, http status)."""
@@ -791,6 +817,8 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
     if already:
         out["already_recording"] = True   # OBS records something we did not start: adopt it for row_times, send nothing
+    if not start and not already:
+        out["bg_filter"] = await bg_filter_off()
     if start:
         # the row on screen when recording begins is the first arrival
         idx = CURSOR["current_line_index"]
