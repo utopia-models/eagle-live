@@ -8,3 +8,5 @@ export const glass = w({ backgroundColor: theme.background, boxShadow: `0 0 0 1p
 export const blueFill = w({ backgroundImage: `linear-gradient(${theme.blueTop}, ${theme.blueBottom})`, backgroundColor: theme.blueBottom, boxShadow: `0 0 0 .5px #0c44a1, ${SH}, inset 0 -1px ${theme.blueBottom}, inset 0 .5px #81b6ff` });
 /** The grey round / chip button: #2e3039 -> #272a31. */
 export const greyFill = w({ backgroundImage: `linear-gradient(${theme.greyTop}, ${theme.greyBottom})`, backgroundColor: theme.greyBottom, boxShadow: `${SH}, inset 0 -1px #16171a, inset 0 .5px #afb3c4` });
+/** Older suggestions and transcript lines fade: age 0 is full, each step older drops the opacity (floor 0.2). */
+export const fadeOf = (age: number, steps: number) => Math.max(0.2, 1 - (Math.min(age, steps) / steps) * 0.8);

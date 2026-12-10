@@ -47,14 +47,14 @@ function Shell() {
             </Pressable>
           ))}
         </View>
-        {desk && <Text className="mr-1 text-[11px] text-muted-foreground">{interact ? "Interact · Alt+C" : "Click-through · Alt+C"}</Text>}
+        {desk && interact !== null && <Text className="mr-1 text-[11px] text-muted-foreground">{interact ? "Interact · Alt+C" : "Click-through · Alt+C"}</Text>}
         {desk && (
           <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(m => !m)} className="h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">⋯</Text></Pressable>
         )}
       </View>
       {menu && desk && (
         <View {...ds({ hit: "1" })} className="absolute right-[10px] top-[62px] z-50 w-56 rounded-2xl p-1.5" style={glass}>
-          {([["Hide Vizier", "Alt+V", () => winCtl("close")], [interact ? "Back to click-through" : "Interact (click Vizier)", "Alt+C", () => winCtl("interact")], ["Quit Vizier", "", () => winCtl("quit")]] as const).map(([l, k, f]) => (
+          {([["Hide Vizier", "Alt+V", () => winCtl("close")], [interact === true ? "Back to click-through" : "Interact (click Vizier)", "Alt+C", () => winCtl("interact")], ["Quit Vizier", "", () => winCtl("quit")]] as const).map(([l, k, f]) => (
             <Pressable key={l} accessibilityRole="button" onPress={() => { setMenu(false); f(); }} className="flex-row items-center justify-between rounded-xl px-3 py-2.5 active:bg-white/10"><Text className="text-[13px] font-medium">{l}</Text><Text className="text-[11px] text-muted-foreground">{k}</Text></Pressable>
           ))}
         </View>
