@@ -23,4 +23,4 @@ def test_ask_becomes_capped_job():
     assert cp.detect_ask("Could it also build a dashboard for my team?")
     assert not cp.detect_ask("Thanks, see you Tuesday.")
     j = cp.build_job("could it build a dashboard?", "Corey Thomas", "c1")
-    assert j["cap_usd"] == 25 and j["kind"] == "build" and j["sandbox"].endswith(".utopiamodels.ai")
+    assert j["cap_usd"] == 25 and j["kind"] == "build" and j["sandbox"].startswith("corey-thomas-c1.")
