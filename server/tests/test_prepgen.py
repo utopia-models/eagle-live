@@ -269,3 +269,28 @@ def test_kit_review_failure_regenerates_with_the_reasons():
     f.review = lambda prompt: ('{"verdict": "fail", "reasons": ["too scripted"]}' if (calls.__setitem__("n", calls["n"] + 1) or calls["n"] == 1) else '{"verdict": "pass"}')
     asyncio.run(gen.generate(P.from_dict(PROF), job(), f))
     assert any("too scripted" in p for p in f.prompts if p.startswith("Write the exact words"))
+
+
+# ---- kit wiring ----
+def test_prompt_follows_the_kit_entry_structure_examples_and_slots(monkeypatch, tmp_path):
+    kit = {"entries": [{"id": "kit-intro", "qtypes": ["intro"], "structure": ["Present first", "Then past", "Then future"],
+                        "slots": [{"name": "present", "from": "notes", "hint": "current role"}],
+                        "examples": [{"text": "I'm a marketing director at AlphaBeta Software.", "source": "https://biginterview.com/blog/tell-me-about-yourself/"}],
+                        "rules": ["Keep it professional."], "sources": ["https://biginterview.com/blog/tell-me-about-yourself/"]}]}
+    f = tmp_path / "kit.json"
+    f.write_text(json.dumps(kit))
+    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    fk = Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud"))
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), fk))
+    intro = next(p for p in fk.prompts if "QUESTION: Tell me about yourself." in p and p.startswith("Write"))
+    assert "KIT ENTRY kit-intro" in intro and "1. Present first" in intro and "REAL EXAMPLE ANSWERS" in intro and "marketing director" in intro and "present (from notes)" in intro
+    q = pack["questions"][0]
+    assert q["kit"] == "kit-intro" and q["kit_sources"] == ["https://biginterview.com/blog/tell-me-about-yourself/"] and q["kit_structure"][0] == "Present first"
+    other = next(x for x in pack["questions"] if x["kind"] == "location")
+    assert other["kit"] == "interview-recruiter-screen"        # a kind the live kit does not cover falls back to the snapshot
+
+
+def test_unreadable_live_kit_falls_back_to_the_snapshot(monkeypatch):
+    from prepgen import kitclient
+    monkeypatch.setenv("VIZIER_KIT_JSON", "/nonexistent")
+    assert {e["id"] for e in kitclient.entries()} >= {"interview-story-answers", "interview-tell-me-about-yourself"}

@@ -1,7 +1,7 @@
 {
-  "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote.",
-  "entries": {
-    "interview-recruiter-screen": {
+  "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote. Entry schema (also what resource-kit `interview_prep` entries export): id, qtypes, structure[], slots[{name,from,hint}], examples[{text,source}] (real answer text copied from the source, never invented), rules[], sources[]. Vizier prefers a live kit via VIZIER_KIT_JSON or VIZIER_KIT_MAP and falls back to this snapshot.",
+  "entries": [
+    {
       "sources": [
         "https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions",
         "https://www.techinterviewhandbook.org/negotiation-rules/",
@@ -13,9 +13,22 @@
         "No unprompted concession: do not volunteer flexibility, a floor, a deadline or a gap.",
         "Say a fact once, plainly, as a person would, in a full sentence. A clipped fragment is wrong.",
         "After a logistics answer, return to value: a short line on the work or a question about the role."
-      ]
+      ],
+      "id": "interview-recruiter-screen",
+      "structure": [
+        "Answer the question asked in one or two sentences",
+        "Stop, or hand the turn back with a question about the role"
+      ],
+      "slots": [
+        {
+          "name": "fact",
+          "from": "profile",
+          "hint": "location, authorization, start or leave reason as the profile states it"
+        }
+      ],
+      "examples": []
     },
-    "interview-salary-deflect": {
+    {
       "sources": [
         "https://fearlesssalarynegotiation.com/the-dreaded-salary-question/",
         "https://interviewing.io/blog/negotiate-salary-recruiter",
@@ -26,9 +39,23 @@
         "Say there is no specific number yet and ask for the range, offering to say whether it is in the ballpark.",
         "If the posting already shows a range, confirming it is in the ballpark is not a concession: say it once, warmly, then move to scope.",
         "Never say a number below the posted range and never ask for the upper end unprompted."
-      ]
+      ],
+      "id": "interview-salary-deflect",
+      "structure": [
+        "No specific number yet",
+        "Ask for the range and offer to say if it is in the ballpark",
+        "Move to scope"
+      ],
+      "slots": [
+        {
+          "name": "range",
+          "from": "post",
+          "hint": "only if the post shows a range"
+        }
+      ],
+      "examples": []
     },
-    "interview-story-answers": {
+    {
       "sources": [
         "https://hellointerview.substack.com/p/how-behavioral-interviews-really",
         "https://www.hellointerview.com/blog/how-behavioral-interviews-really-work"
@@ -41,9 +68,29 @@
         "Never blame a past employer.",
         "Write it as natural speech, not a recited script.",
         "Professional register: no filler openers ('Sure,', 'So,', 'Well,', 'Honestly,'), no hedging, no slang."
-      ]
+      ],
+      "id": "interview-story-answers",
+      "structure": [
+        "Point first: the outcome or lesson in one sentence",
+        "Problem in one sentence",
+        "What the speaker did",
+        "Result, one number said as 'about'"
+      ],
+      "slots": [
+        {
+          "name": "point",
+          "from": "notes",
+          "hint": "the most relevant note"
+        },
+        {
+          "name": "result",
+          "from": "notes",
+          "hint": "a number that appears in the note"
+        }
+      ],
+      "examples": []
     },
-    "interview-tell-me-about-yourself": {
+    {
       "sources": [
         "https://biginterview.com/blog/tell-me-about-yourself/"
       ],
@@ -53,9 +100,33 @@
         "Present: name the CURRENT role and employer first, in the present tense, with the scope of the work and one recent accomplishment.",
         "Past: earlier roles are in the past tense and only as far as they explain the present.",
         "Future: close on how this role fits the speaker's direction. Keep it professional, about the work, no personal story."
-      ]
+      ],
+      "id": "interview-tell-me-about-yourself",
+      "structure": [
+        "Present: current role and employer, scope, one recent accomplishment",
+        "Past: earlier roles that explain the present",
+        "Future: why this role and company fit the next step"
+      ],
+      "slots": [
+        {
+          "name": "present",
+          "from": "notes",
+          "hint": "CURRENT ROLE only, present tense"
+        },
+        {
+          "name": "past",
+          "from": "notes",
+          "hint": "PAST ROLES, past tense"
+        },
+        {
+          "name": "future",
+          "from": "post",
+          "hint": "what the role does"
+        }
+      ],
+      "examples": []
     }
-  },
+  ],
   "kinds": {
     "opener": {
       "entry": "interview-recruiter-screen",
