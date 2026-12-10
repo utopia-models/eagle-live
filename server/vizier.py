@@ -2517,8 +2517,8 @@ async def calls_listen(req):
     """POST /calls/listen {"title"?}: the app's Start listening button. The same flip as /calls/start (a call opens, capture is welcome), but
     for a paired device: header X-Vizier-Listen = DATA/listen.token (or the write secret). The phone and the web app hold no write secret, and
     anything else on the tailnet holds neither, so only a paired device's tap starts listening. Nothing arms or starts a call by itself."""
-    got = req.headers.get("X-Vizier-Listen", "").strip()
-    if not (got and hmac.compare_digest(got, listen_token())) and not write_allowed(req):
+    got, tok = req.headers.get("X-Vizier-Listen", "").strip(), listen_token()
+    if not (got and hmac.compare_digest(got, tok)) and not write_allowed(req):
         return bad("this device is not paired: open the app once with ?pair=<token> (token in DATA/listen.token)", 403)
     b = await body(req)
     if CALLS.get("active"):
