@@ -52,7 +52,12 @@ function startRec(){
 $("done").onclick=()=>{if(!rec||rec.state==="inactive")return;clearTimeout(rec._t);$("done").hidden=true;$("skip").hidden=true;$("state").textContent="Transcribing and scoring...";$("state").className="dim";
   rec.onstop=async()=>{const q=run.questions[i];const b=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
     const r=await j(`/practice/${run.id}/answer?q=${q.id}`,{method:"POST",headers:{"Content-Type":b.type},body:b});
-    if(r.s!==200){$("state").textContent="Error: "+(r.j.error||r.s);if(r.j.refused)$("run").classList.add("refused");return}
+    if(r.s>=300){$("state").textContent="Error: "+(r.j.error||r.s);if(r.j.refused)$("run").classList.add("refused");return}
+    let got=null;for(let k=0;k<400&&!got;k++){await new Promise(ok=>setTimeout(ok,1500));
+      const s=await j(`/calls/practice/${run.id}`);got=(s.j.answers||[]).find(a=>a.question_id===q.id);
+      if(!got&&s.j.errors&&s.j.errors[q.id]){$("state").textContent="Error: "+s.j.errors[q.id];return}
+      if(got)r.j={card:got,summary:s.j.summary}}
+    if(!got){$("state").textContent="Timed out waiting for the transcript";return}
     card(r.j.card);next(r.j)};rec.stop()};
 $("skip").onclick=()=>{if(rec&&rec.state!=="inactive"){rec.onstop=null;rec.stop()}clearTimeout(rec&&rec._t);next({})};
 function card(c){

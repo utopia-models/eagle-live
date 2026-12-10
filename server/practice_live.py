@@ -296,6 +296,7 @@ async def practice_answer(req):
         return _j({"ok": False, "error": "unknown question id (q=)"}, 400)
     raw = await req.read()
     ctype = req.headers.get("Content-Type", "")
+    audio = None
     if ctype.startswith("application/json"):   # a typed/synthetic answer: {"text", "duration_s"}
         try:
             b = json.loads(raw or b"{}")
@@ -308,20 +309,45 @@ async def practice_answer(req):
         ext = ".wav" if "wav" in ctype else ".webm"
         ad = runs_dir() / r["id"]
         ad.mkdir(parents=True, exist_ok=True)
-        f = ad / f"{q['id']}{ext}"
-        f.write_bytes(raw)
-        try:
-            res = await stt(f)
-        except Exception as e:   # noqa: BLE001
-            LOG(f"stt error: {e}")
-            return _j({"ok": False, "error": str(e)[:300]}, 502)
-    card = score_answer(q, r["stories"].get(q.get("story")), res["text"], res["duration"])
-    r["answers"] = [a for a in r["answers"] if a["question_id"] != q["id"]] + [card]
-    r["summary"] = summarize(r)
-    if len(r["answers"]) >= len(r["questions"]):
-        r["status"] = "done"
-    save_run(r)
-    return _j({"ok": True, "card": card, "status": r["status"], "summary": r["summary"]})
+        audio = ad / f"{q['id']}{ext}"
+        audio.write_bytes(raw)
+        res = None
+    if req.query.get("wait") == "1" or audio is None:
+        return await _finish(r["id"], q, audio, res)
+    # STT can take minutes on a busy box and the server kills a handler at 75 s: answer 202 now, the card lands in the run
+    # (GET /calls/practice/<id>: answers[], or errors[<q>])
+    t = asyncio.get_event_loop().create_task(_finish(r["id"], q, audio, None, quiet=True))
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+    return _j({"ok": True, "pending": True, "question_id": q["id"]}, 202)
+
+
+_TASKS: set = set()
+_RUN_LOCK: dict = {}
+
+
+async def _finish(rid: str, q: dict, audio, res, quiet: bool = False):
+    lock = _RUN_LOCK.setdefault(rid, asyncio.Lock())
+    try:
+        if res is None:
+            res = await stt(audio)
+    except Exception as e:   # noqa: BLE001
+        LOG(f"stt error: {e}")
+        async with lock:
+            r = load_run(rid)
+            r.setdefault("errors", {})[q["id"]] = str(e)[:300]
+            save_run(r)
+        return None if quiet else _j({"ok": False, "error": str(e)[:300]}, 502)
+    async with lock:
+        r = load_run(rid)
+        card = score_answer(q, r["stories"].get(q.get("story")), res["text"], res["duration"])
+        r["answers"] = [a for a in r["answers"] if a["question_id"] != q["id"]] + [card]
+        r.get("errors", {}).pop(q["id"], None)
+        r["summary"] = summarize(r)
+        if len(r["answers"]) >= len(r["questions"]):
+            r["status"] = "done"
+        save_run(r)
+    return None if quiet else _j({"ok": True, "card": card, "status": r["status"], "summary": r["summary"]})
 
 
 async def practice_tts(req):
