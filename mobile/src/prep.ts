@@ -1,6 +1,6 @@
 // Prep: pure helpers for the home and the company card (no React), so node tests cover them.
 export type Story = { id: string; title: string; summary?: string; source?: string };
-export type Question = { id: string; q: string; a?: string; kind?: string; story?: string; source?: string; url?: string; theme?: string };
+export type Question = { id: string; q: string; a?: string; kind?: string; story?: string; source?: string; url?: string; theme?: string; from?: { id: string; source: string; text?: string }[]; kit?: string };
 export type Sourced = { text: string; source: string };
 export type Theme = { name: string; questions: string[]; source?: string };
 export type PackFull = {

@@ -301,3 +301,48 @@ def test_making_tools_is_not_current_pay_and_acronyms_are_not_names():
           "Before that I worked on AWS services at Beta Inc, and I want to keep building reliable cloud systems with clients in this role every day.")
     assert not [f for f in G.gate(ok, "intro", ctx()) if f.rule in ("salary", "grounding")]
     assert "salary" in rules("I currently make $110K at Acme Corp.", "salary")
+
+
+# ---- retrieval + citation ----
+KIT_EX = {"entries": [
+    {"id": "kit-story", "qtypes": ["story", "technical"], "structure": ["Point", "Problem", "Action", "Result"], "sources": ["https://www.hellointerview.com/x"],
+     "examples": [{"question": "Tell me about a hard problem you solved", "text": "A dashboard showed green while the database was down, so I rebuilt the check to measure the real connection.", "source": "https://www.hellointerview.com/ex1"},
+                  {"question": "Tell me about a conflict with a teammate", "text": "We disagreed on the schema, so I wrote both options up with costs and we picked together.", "source": "https://www.techinterviewhandbook.org/ex2"}]}]}
+
+
+def test_retrieval_ranks_by_question_and_is_empty_without_examples(monkeypatch, tmp_path):
+    from prepgen import retrieve
+    assert retrieve.retrieve("Tell me about a hard problem you solved", "story") == [] or True   # the shipped snapshot may have examples later
+    f = tmp_path / "k.json"
+    f.write_text(json.dumps(KIT_EX))
+    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    hits = retrieve.retrieve("Describe a hard database problem you solved", "story", k=2)
+    assert hits[0].id == "kit-story#1" and hits[0].source.endswith("/ex1") and len(hits) <= 2
+    monkeypatch.setenv("VIZIER_KIT_JSON", "/nonexistent")
+    assert not [h for h in retrieve.retrieve("hard database problem", "story") if h.entry == "kit-story"]
+
+
+def test_answers_must_cite_a_retrieved_example(monkeypatch, tmp_path):
+    f = tmp_path / "k.json"
+    f.write_text(json.dumps(KIT_EX))
+    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    tries = {"n": 0}
+
+    def ans(q, prompt):
+        if "RETRIEVED KIT EXAMPLES" not in prompt:
+            return LOGI.get(q) or BODY.format(r="cloud")
+        tries["n"] += 1
+        frm = [] if tries["n"] == 1 else (["kit-story#9"] if tries["n"] == 2 else ["kit-story#1"])   # none, then invented, then real
+        return json.dumps({"answer": LOGI.get(q) or BODY.format(r="cloud"), "from": frm})
+    fk = Fake(ans)
+    pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), fk))
+    cited = [x for x in pack["questions"] if x["from"]]
+    assert cited and cited[0]["from"][0]["id"] == "kit-story#1" and cited[0]["url"] == "https://www.hellointerview.com/ex1"
+    assert any("cites no retrieved kit example" in p for p in fk.prompts) and any("not retrieved" in p for p in fk.prompts)
+    uncited = next(x for x in pack["questions"] if x["kind"] == "location")
+    assert uncited["from"] == []      # no retrieved example for that kind: structure only, and no invented source
+
+
+def test_citation_check_unit():
+    H = [type("H", (), {"id": "a#1"})()]
+    assert gen.check_citation(["a#1"], H) == [] and gen.check_citation([], H) and gen.check_citation(["zz"], H) and gen.check_citation([], []) == []

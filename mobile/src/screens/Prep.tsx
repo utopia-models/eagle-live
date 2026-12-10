@@ -194,7 +194,8 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
           <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`Open answer ${i + 1}`} onPress={() => setFocus(i)} className="gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-70">
             <Text className="text-lg font-bold">{i + 1}. {x.q}</Text>
             {t ? <Text className="text-xl leading-8">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
-            {!!web(x.url) && <Link url={x.url!} label={"SOURCE · " + host(x.url!)} />}
+            {!!web(x.url) && <Link url={x.url!} label={(x.from?.length ? "from: " : "SOURCE · ") + host(x.url!)} />}
+            {x.from === undefined ? null : !x.from.length && !!x.kit && <Text className="text-xs text-muted-foreground">from: kit structure ({x.kit})</Text>}
           </Pressable>
         );
       })}
