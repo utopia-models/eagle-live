@@ -6,6 +6,7 @@ GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 whe
 POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> speech-to-text -> a score card
 GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
 GET /practice/providers          which calendar and speech-to-text this Vizier uses, and whether they are ready
+GET /practice/llm                which language-model provider (VIZIER_LLM) the mock interviewer and prep generation use
 The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." is on; practice
 happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): VIZIER_CALENDAR
 (none by default; an ICS feed, a JSON file, a command or a connector pack) and VIZIER_STT (bundled faster-whisper by default, or BYOK).
@@ -338,6 +339,11 @@ async def providers_get(_req):
     """GET /practice/providers: {calendar, stt, stt_ready}; no secret, no path."""
     p = stt_provider()
     return _j({"ok": True, "calendar": providers.calendar_kind(), "stt": p.name, "stt_ready": p.ready()})
+
+
+async def llm_get(_req):
+    """GET /practice/llm: {llm} = auto's pick or the configured kind (cli, anthropic, openai, ollama, module, off, invalid); no key."""
+    return _j({"ok": True, "llm": providers.llm_kind()})
 
 
 def all_pack_questions() -> list[str]:
@@ -733,6 +739,7 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         r.add_get(pre + "/practice/tts", practice_tts)
         r.add_get(pre + "/calls/practice", runs_list)
         r.add_get(pre + "/practice/providers", providers_get)
+        r.add_get(pre + "/practice/llm", llm_get)
     if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":
         async def preload(_app):
             async def go():

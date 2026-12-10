@@ -1,40 +1,19 @@
-"""The mock interviewer's model calls (follow-up decision now, the debrief rubric later). One backend: the `claude -p` CLI on this box
-(the flat subscription; no pay-per-use key). VIZIER_LLM_CMD overrides the command (shlex; the prompt goes on stdin; stdout is the reply).
-Unreachable / failing / unparsable = LLMUnavailable, and callers say so: a missing model never becomes a made-up decision or score."""
+"""The mock interviewer's model calls (follow-up decision now, the debrief rubric later) and prep-pack generation's.
+Which model answers is a provider (server/providers.py, VIZIER_LLM): bring your own Anthropic or OpenAI-compatible key, a local
+Ollama, a command such as `claude -p`, or a connector pack. Unreachable / failing / unconfigured / unparsable = LLMUnavailable,
+and callers say so: a missing model never becomes a made-up decision or score."""
 from __future__ import annotations
 
-import asyncio
 import json
-import os
 import re
-import shlex
-import tempfile
 
-# no tools, no MCP servers, no user hooks or slash commands: a bare completion (measured 14 s instead of 49 s on a loaded box)
-DEFAULT_CMD = ["claude", "-p", "--model", "sonnet", "--no-session-persistence", "--output-format", "text", "--strict-mcp-config", "--setting-sources", "project",
-               "--tools", "", "--disable-slash-commands"]
-
-
-class LLMUnavailable(Exception):
-    pass
+import providers
+from providers import LLMUnavailable  # noqa: F401  (callers catch mock_llm.LLMUnavailable)
 
 
 async def ask(prompt: str, timeout: float = 90, nice: int = 0) -> str:
-    c = os.environ.get("VIZIER_LLM_CMD")
-    cmd = shlex.split(c) if c and c.strip() else DEFAULT_CMD
-    if c is not None and c.strip() in ("", "off"):
-        raise LLMUnavailable("no model backend configured (VIZIER_LLM_CMD=off)")
-    if nice:   # background work (pack generation) yields to the voice services on a loaded box
-        cmd = ["nice", "-n", str(nice), *cmd]
-    try:
-        p = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                                                 cwd=tempfile.gettempdir(), env={**os.environ, "FLEET_NOTIFY": "off"})
-        out, err = await asyncio.wait_for(p.communicate(prompt.encode()), timeout)
-    except (OSError, asyncio.TimeoutError) as e:
-        raise LLMUnavailable(f"model backend unreachable: {type(e).__name__}") from e
-    if p.returncode != 0 or not out.strip():
-        raise LLMUnavailable(f"model backend failed (exit {p.returncode}): {err.decode(errors='replace').strip()[-160:]}")
-    return out.decode(errors="replace").strip()
+    """One completion from the configured provider (resolved per call). nice lowers a local command's priority for background work."""
+    return await providers.make_llm().complete(prompt, timeout, nice)
 
 
 def parse_json(text: str) -> dict:

@@ -12,6 +12,10 @@ posted to its HTTP API. Your agent, a script or `curl` does the listening and th
 lines, bullets and scripts; every open window redraws at once. That keeps Vizier small, lets you choose your own
 speech-to-text and model, and lets any agent drive it.
 
+The one exception is the optional practice mode (mock interviewer and prep packs), which asks a model you choose:
+`VIZIER_LLM` = `anthropic` or `openai` with your own key, a local `ollama`, a command such as `claude -p` (`cli`), or a
+connector pack (`module:<file.py>`). See `vizier.env.example` and `server/providers.py`.
+
 ![Vizier showing a live call: two bullets to say next, the transcript below](docs/vizier-call.png)
 
 ```

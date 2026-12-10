@@ -1,4 +1,5 @@
-"""Providers: where practice reads the calendar and how it turns speech into text. Nothing here names a host, a user or a fleet.
+"""Providers: where practice reads the calendar, how it turns speech into text and which language model it asks. Nothing here names
+a host, a user or a fleet.
 
 Calendar (VIZIER_CALENDAR), used by the capture policy ("never capture during an 'AI interview' event") and GET /prep/next:
   (unset) | none | off     no calendar: the policy has nothing to refuse on, /prep/next says "no calendar source"
@@ -16,6 +17,22 @@ Speech to text (VIZIER_STT):
   openai            bring your own key: any OpenAI-compatible /audio/transcriptions endpoint (OpenAI, Groq, a local server).
                     VIZIER_STT_API_KEY (else OPENAI_API_KEY), VIZIER_STT_URL, VIZIER_STT_MODEL (default whisper-1).
   off               no transcription: typed answers still score, audio answers get a clear error.
+
+Language model (VIZIER_LLM), used by the mock interviewer's follow-ups, its report and prep-pack generation. Bring your own key:
+  auto (default)    the first that is there: VIZIER_LLM_CMD, a `claude` CLI on PATH, ANTHROPIC_API_KEY, OPENAI_API_KEY; else none
+  cli               a command; the prompt goes on stdin, stdout is the reply. VIZIER_LLM_CMD (shlex), default `claude -p` bare
+                    (VIZIER_LLM_MODEL, default sonnet). Any CLI works: `llm`, `ollama run <model>`, a script.
+  anthropic         the Anthropic Messages API. VIZIER_LLM_API_KEY (else ANTHROPIC_API_KEY), VIZIER_LLM_MODEL (default
+                    claude-sonnet-5-5), VIZIER_LLM_URL (default https://api.anthropic.com/v1/messages).
+  openai            any OpenAI-compatible /chat/completions (OpenAI, OpenRouter, Groq, vLLM, LM Studio). VIZIER_LLM_API_KEY
+                    (else OPENAI_API_KEY), VIZIER_LLM_URL (default https://api.openai.com/v1/chat/completions), VIZIER_LLM_MODEL
+                    (default gpt-4.1-mini).
+  ollama            a local Ollama through its OpenAI-compatible endpoint; no key. VIZIER_LLM_URL (default
+                    http://127.0.0.1:11434/v1/chat/completions), VIZIER_LLM_MODEL (default llama3.1).
+  module:<file.py>  a connector pack: a Python file with complete(prompt) -> str (sync or async). A tenant's private pack
+                    (its own CLI wrapper, gateway or key vault) plugs in here, outside this repo.
+  off               no model: callers fall back to their labelled rules or say "not scored"; never a made-up answer.
+VIZIER_LLM_CMD=off (or empty) still means off, and a set VIZIER_LLM_CMD with no VIZIER_LLM means cli.
 """
 from __future__ import annotations
 
@@ -115,17 +132,19 @@ async def read_calendar(start: dt.datetime, end: dt.datetime, wrap: Callable[...
 _PACKS: dict = {}
 
 
-def _load_pack(path: str) -> Callable:
+def _load_pack(path: str, fn: str = "events") -> Callable:
+    """A connector pack's function: events(start, end) for a calendar, complete(prompt) for a model."""
     p = Path(path).expanduser().resolve()
     key = (str(p), p.stat().st_mtime)
     if key not in _PACKS:
         spec = importlib.util.spec_from_file_location(f"vizier_pack_{abs(hash(str(p)))}", p)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        if not callable(getattr(mod, "events", None)):
-            raise RuntimeError(f"connector pack {p.name} has no events(start, end)")
-        _PACKS[key] = mod.events
-    return _PACKS[key]
+        _PACKS[key] = mod
+    f = getattr(_PACKS[key], fn, None)
+    if not callable(f):
+        raise RuntimeError(f"connector pack {p.name} has no {fn}({'start, end' if fn == 'events' else 'prompt'})")
+    return f
 
 
 def _overlaps(e: dict, start: dt.datetime, end: dt.datetime) -> bool:
@@ -378,3 +397,205 @@ def make_stt(data: Callable[[], Path], wrap: Callable[..., list[str]]):
         return NoStt()
     return LocalWhisper(data, wrap)
 
+
+
+# ---------------------------------------------------------------- language model
+
+
+class LLMUnavailable(Exception):
+    """No model answered: unreachable, failing, unconfigured or an empty reply. Callers say so; they never invent a reply."""
+
+
+# no tools, no MCP servers, no user hooks or slash commands: a bare completion (measured 14 s instead of 49 s on a loaded box)
+CLAUDE_CLI = ["claude", "-p", "--model", "{model}", "--no-session-persistence", "--output-format", "text", "--strict-mcp-config",
+              "--setting-sources", "project", "--tools", "", "--disable-slash-commands"]
+LLM_KINDS = ("auto", "cli", "anthropic", "openai", "ollama", "module", "off")
+
+
+def _env(k: str) -> str:
+    return (os.environ.get(k) or "").strip()
+
+
+def llm_spec() -> tuple[str, str]:
+    """(kind, why): the provider the next call uses, resolved from the environment each time (a config change needs no restart)."""
+    v = _env("VIZIER_LLM").lower()
+    cmd = os.environ.get("VIZIER_LLM_CMD")
+    if not v or v == "auto":
+        if cmd is not None:
+            return ("cli", "VIZIER_LLM_CMD") if cmd.strip() and cmd.strip().lower() != "off" else ("off", "VIZIER_LLM_CMD=off")
+        if not v:
+            v = "auto"
+    if v == "auto":
+        import shutil
+        if shutil.which("claude"):
+            return ("cli", "auto: claude CLI on PATH")
+        if _env("VIZIER_LLM_API_KEY") or _env("ANTHROPIC_API_KEY"):
+            return ("anthropic", "auto: ANTHROPIC_API_KEY")
+        if _env("OPENAI_API_KEY"):
+            return ("openai", "auto: OPENAI_API_KEY")
+        return ("off", "auto: no claude CLI, ANTHROPIC_API_KEY or OPENAI_API_KEY")
+    if v in ("none", "off"):
+        return ("off", "VIZIER_LLM=off")
+    if v.startswith("module:"):
+        path = _env("VIZIER_LLM").split(":", 1)[1].strip()
+        if not path:
+            raise LLMUnavailable("VIZIER_LLM=module: needs a file, e.g. module:/path/to/pack.py")
+        return ("module", path)
+    if v.endswith(".py"):
+        return ("module", _env("VIZIER_LLM"))
+    if v in ("cli", "anthropic", "openai", "ollama"):
+        return (v, "VIZIER_LLM")
+    raise LLMUnavailable(f"VIZIER_LLM={v!r}: use auto, cli, anthropic, openai, ollama, module:<file.py> or off")
+
+
+def llm_kind() -> str:
+    try:
+        return llm_spec()[0]
+    except LLMUnavailable:
+        return "invalid"
+
+
+class CliLLM:
+    """A command on this machine (default: the bare `claude -p`). The prompt goes on stdin; stdout is the reply."""
+    name = "cli"
+
+    def command(self) -> list[str]:
+        c = os.environ.get("VIZIER_LLM_CMD")
+        if c and c.strip():
+            return shlex.split(c)
+        model = _env("VIZIER_LLM_MODEL") or "sonnet"
+        return [a.replace("{model}", model) for a in CLAUDE_CLI]
+
+    async def complete(self, prompt: str, timeout: float = 90, nice: int = 0) -> str:
+        cmd = self.command()
+        if nice and sys.platform != "win32":   # background work (pack generation) yields to live work on a loaded box
+            cmd = ["nice", "-n", str(nice), *cmd]
+        import tempfile
+        try:
+            p = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                     stderr=asyncio.subprocess.PIPE, cwd=tempfile.gettempdir())
+            out, err = await asyncio.wait_for(p.communicate(prompt.encode()), timeout)
+        except (OSError, asyncio.TimeoutError) as e:
+            raise LLMUnavailable(f"model backend unreachable: {type(e).__name__}") from e
+        if p.returncode != 0 or not out.strip():
+            why = (err.strip() or out.strip()).decode(errors="replace")[-160:]   # some CLIs ("Not logged in") say why on stdout
+            raise LLMUnavailable(f"model backend failed (exit {p.returncode}): {why}")
+        return out.decode(errors="replace").strip()
+
+
+async def _post_json(url: str, headers: dict, body: dict, timeout: float) -> dict:
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as ses:
+            async with ses.post(url, json=body, headers=headers) as resp:
+                text = await resp.text()
+                if resp.status != 200:
+                    raise LLMUnavailable(f"model backend HTTP {resp.status}: {text[:160]}")
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+        raise LLMUnavailable(f"model backend unreachable: {type(e).__name__}") from e
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        raise LLMUnavailable("model backend reply was not JSON") from e
+
+
+class AnthropicLLM:
+    """Bring your own key: the Anthropic Messages API."""
+    name = "anthropic"
+
+    @staticmethod
+    def _key() -> str:
+        return _env("VIZIER_LLM_API_KEY") or _env("ANTHROPIC_API_KEY")
+
+    async def complete(self, prompt: str, timeout: float = 90, nice: int = 0) -> str:
+        key = self._key()
+        if not key:
+            raise LLMUnavailable("VIZIER_LLM=anthropic needs VIZIER_LLM_API_KEY (or ANTHROPIC_API_KEY)")
+        body = {"model": _env("VIZIER_LLM_MODEL") or "claude-sonnet-5-5", "max_tokens": int(_env("VIZIER_LLM_MAX_TOKENS") or 4096),
+                "messages": [{"role": "user", "content": prompt}]}
+        j = await _post_json(_env("VIZIER_LLM_URL") or "https://api.anthropic.com/v1/messages",
+                             {"x-api-key": key, "anthropic-version": "2023-06-01"}, body, timeout)
+        out = "".join(b.get("text", "") for b in j.get("content") or [] if isinstance(b, dict) and b.get("type") == "text").strip()
+        if not out:
+            raise LLMUnavailable("model backend returned no text")
+        return out
+
+
+class OpenAICompatibleLLM:
+    """Bring your own key (or a local server): any OpenAI-compatible /chat/completions endpoint."""
+    name = "openai"
+    url = "https://api.openai.com/v1/chat/completions"
+    model = "gpt-4.1-mini"
+    needs_key = True
+
+    def _key(self) -> str:
+        return _env("VIZIER_LLM_API_KEY") or _env("OPENAI_API_KEY")
+
+    async def complete(self, prompt: str, timeout: float = 90, nice: int = 0) -> str:
+        key = self._key()
+        if self.needs_key and not key:
+            raise LLMUnavailable(f"VIZIER_LLM={self.name} needs VIZIER_LLM_API_KEY (or OPENAI_API_KEY)")
+        body = {"model": _env("VIZIER_LLM_MODEL") or self.model, "messages": [{"role": "user", "content": prompt}]}
+        j = await _post_json(_env("VIZIER_LLM_URL") or self.url, {"Authorization": f"Bearer {key}"} if key else {}, body, timeout)
+        try:
+            out = str(j["choices"][0]["message"]["content"] or "").strip()
+        except (KeyError, IndexError, TypeError):
+            out = ""
+        if not out:
+            raise LLMUnavailable("model backend returned no text")
+        return out
+
+
+class OllamaLLM(OpenAICompatibleLLM):
+    name = "ollama"
+    url = "http://127.0.0.1:11434/v1/chat/completions"
+    model = "llama3.1"
+    needs_key = False
+
+
+class ModuleLLM:
+    """A connector pack: a Python file with complete(prompt) -> str (sync or async)."""
+    name = "module"
+
+    def __init__(self, path: str):
+        self.path = path
+
+    async def complete(self, prompt: str, timeout: float = 90, nice: int = 0) -> str:
+        try:
+            fn = _load_pack(self.path, "complete")
+            r = fn(prompt)
+            if inspect.isawaitable(r):
+                r = await asyncio.wait_for(r, timeout)
+        except LLMUnavailable:
+            raise
+        except Exception as e:  # noqa: BLE001  (a pack's failure is the backend's failure, reported as such)
+            raise LLMUnavailable(f"model pack failed: {type(e).__name__}: {str(e)[:160]}") from e
+        out = str(r or "").strip()
+        if not out:
+            raise LLMUnavailable("model pack returned no text")
+        return out
+
+
+class NoLLM:
+    name = "off"
+
+    def __init__(self, why: str):
+        self.why = why
+
+    async def complete(self, prompt: str, timeout: float = 90, nice: int = 0) -> str:
+        raise LLMUnavailable(f"no model backend configured ({self.why}); set VIZIER_LLM=anthropic|openai|ollama|cli|module:<file.py>")
+
+
+def make_llm():
+    kind, why = llm_spec()
+    if kind == "cli":
+        return CliLLM()
+    if kind == "anthropic":
+        return AnthropicLLM()
+    if kind == "openai":
+        return OpenAICompatibleLLM()
+    if kind == "ollama":
+        return OllamaLLM()
+    if kind == "module":
+        return ModuleLLM(why)
+    return NoLLM(why)
