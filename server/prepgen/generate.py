@@ -69,17 +69,21 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "pack"
 
 
-def _kit_block(kind: str) -> tuple[str, list[str]]:
+def _kit_block(kind: str, question: str = "") -> tuple[str, list[str]]:
     """The kit entry for this question type, rendered for the prompt: structure to follow, slots to fill, real examples to imitate, rules."""
-    e = kitclient.entry_for(kind)
+    e = kitclient.entry_for(kind, question)
     L = [f"KIT ENTRY {e['id']} for a {kind.replace('_', ' ')} question. Follow this STRUCTURE, in order:"]
     L += [f"{i}. {x}" for i, x in enumerate(e.get("structure") or [], 1)]
+    if e.get("scores"):
+        L.append("What the interviewer scores: " + e["scores"][:500])
     if e.get("slots"):
         L.append("Fill ONLY these slots, from the candidate record or job post as marked:")
         L += [f"- {x['name']} (from {x['from']}): {x.get('hint', '')}" for x in e["slots"]]
     if e.get("examples"):
         L.append("REAL EXAMPLE ANSWERS from the kit (copy their shape and register; never their facts):")
         L += [f"- \"{x['text']}\" ({x['source']})" for x in e["examples"][:3]]
+    if e.get("template"):
+        L.append("SHAPE TO FOLLOW (the kit's template; fill every {slot} from the candidate record, never leave a placeholder, never copy its facts): " + e["template"])
     L.append("RULES:")
     L += [f"- {r}" for r in e.get("rules") or []]
     return "\n".join(L), list(e.get("sources") or [])
@@ -118,7 +122,7 @@ def clean(text: str) -> str:
 
 
 def review_prompt(kind: str, question: str, answer: str) -> str:
-    kit, src = _kit_block(kind)
+    kit, src = _kit_block(kind, question)
     return (f"You review ONE interview answer against its kit source before the candidate reads it aloud.\nQUESTION: {question}\nANSWER: {answer}\n\n{kit}\nSOURCES: {', '.join(src)}\n\n"
             "Fail ONLY for a clear break of a rule above, an answer that does not address the question asked, or an unprofessional register. Style preferences are not failures; give at most 2 reasons, each a concrete fix. "
             'Reply with only JSON: {"verdict": "pass" or "fail", "reasons": [short reasons, each a concrete fix]}')
@@ -149,7 +153,7 @@ def check_citation(used: list, hits: list) -> list[Finding]:
 async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ctx: Context):
     """-> (answer, [], hits_used) when one passes gate, citation and kit review within RETRIES regenerations, else (None, last findings, [])."""
     fb: list[Finding] = []
-    hits = retrieve.retrieve(f"{question} {j.role}", kind)
+    hits = retrieve.retrieve(f"{question} {j.role}", kind, entry_id=kitclient.entry_for(kind, question)["id"])
     for _ in range(RETRIES + 1):
         raw = await ask(answer_prompt(p, j, kind, question, fb, hits))
         used: list = []
@@ -212,7 +216,7 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
         if a is None:
             dropped.append({"q": q, "kind": k, "findings": [{"rule": f.rule, "why": f.why} for f in fb], "draft": _last.get(q, "")})
             continue
-        ke = kitclient.entry_for(k)
+        ke = kitclient.entry_for(k, q)
         e, src = ke["id"], list(ke.get("sources") or [])
         sources += [s for s in src if s not in sources]
         i = len(questions)

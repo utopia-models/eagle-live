@@ -2,6 +2,1814 @@
   "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote. Entry schema (also what resource-kit `interview_prep` entries export): id, qtypes, structure[], slots[{name,from,hint}], examples[{text,source}] (real answer text copied from the source, never invented), rules[], sources[]. Vizier prefers a live kit via VIZIER_KIT_JSON or VIZIER_KIT_MAP and falls back to this snapshot.",
   "entries": [
     {
+      "id": "interview-ai-llm-agents",
+      "title": "Describe your experience building with LLMs, AI agents and RAG",
+      "qtypes": [
+        "technical"
+      ],
+      "variants": [
+        "Describe your experience building with LLMs.",
+        "Where do you use LLMs and how have they helped you?",
+        "Tell me about an AI agent or RAG system you built.",
+        "What is the hardest LLM integration you have done?",
+        "How do you decide between RAG, fine-tuning and a plain prompt?"
+      ],
+      "scores": "Interviewers listen for hands-on judgment, not tool names: whether you verified the model's output, weighed cost, latency and quality, and kept responsibility for correctness (Hello Interview community question page, https://www.hellointerview.com/community/questions/llms-work-efficiency/cmpvaosa53rjr08ad7p5iw269: 'Weak answers outsource thinking; strong answers use the LLM to accelerate work while keeping responsibility for correctness.'). Behavioral rounds for AI roles are heavy on distinct stories with metrics (Exponent question page, https://www.aced.io/questions/7263, candidate reports).",
+      "structure": [
+        "headline: One sentence: what you built with LLMs, for whom, and what it did. Current or most relevant project first. (about 10 s)",
+        "simplest_thing_first: Name the starting point and the choice you made (plain prompt, workflow, RAG, agent) and why that was the simplest thing that worked. (about 15 s)",
+        "how_you_built_it: Two or three concrete pieces: retrieval or tools, prompts, the stack. Name real tools only. (about 20 s)",
+        "how_you_checked_it: How you measured quality: an eval set, test cases, human review, guardrails. Say what you did not trust the model to do. (about 15 s)",
+        "result_and_lesson: One result said as 'about', plus one thing you would do differently or a trade-off you accepted. (about 15 s)"
+      ],
+      "slots": [
+        {
+          "name": "project_one_liner",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for the one LLM or agent project; if none, answer with the learning-and-side-project version, never invent one."
+        },
+        {
+          "name": "approach_choice",
+          "from": "notes",
+          "hint": "fills simplest_thing_first. If missing: Leave out the sentence; keep the 'simplest first' framing generic."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills how_you_built_it. If missing: Name only skills listed in the notes; otherwise say 'the standard model API and a vector store' only if the notes say so, else skip."
+        },
+        {
+          "name": "verification",
+          "from": "notes",
+          "hint": "fills how_you_checked_it. If missing: Ask how it was checked; if unknown, leave out rather than claim an eval set."
+        },
+        {
+          "name": "result",
+          "from": "notes",
+          "hint": "fills result_and_lesson. If missing: Drop the number; state the outcome qualitatively or skip."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Describe your experience building with LLMs.",
+          "text": "I build with LLMs by starting with the simplest thing that works. For most tasks that is a well-tested prompt, then a fixed workflow where the steps are known, and only then an agent, when the number of steps cannot be predicted. The part that decides whether it works is the tools: I write their descriptions and test them the way I would test an API for another developer. I keep a set of evaluation cases and run them on every prompt change, so I know when quality moves instead of eyeballing outputs. The trade-off is that an agent buys flexibility at the cost of latency and cost, so I only use one when the task is open-ended.",
+          "source": "https://www.anthropic.com/engineering/building-effective-agents",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Describe your experience building with LLMs.",
+          "text": "On the support-search tool I built, I used retrieval rather than fine-tuning. Retrieval is cheaper to keep current, because I just refresh the index, and quality depends on how relevant and detailed the retrieved documents are, so most of my time went into the documents. I kept each prompt small and doing one job. And I put evals first, since without them every change is a guess; I also did not treat an LLM judge as a silver bullet, so I spot-checked it by hand.",
+          "source": "https://oreilly.com/radar/what-we-learned-from-a-year-of-building-with-llms-part-i/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Describe your experience building with LLMs.",
+          "text": "I used an LLM to generate a list of likely boundary conditions and a rough test structure, then I reviewed every case, removed the ones that did not apply, and ran them against the code. It saved me time on the boring part, and I stayed responsible for whether the tests were right.",
+          "source": "https://www.hellointerview.com/community/questions/llms-work-efficiency/cmpvaosa53rjr08ad7p5iw269",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Explain why RAG is required when LLMs are already powerful.",
+          "text": "LLMs are powerful, as they are trained on large volumes of data using sophisticated techniques. However, LLMs because of knowledge cutoff (static knowledge), struggle to answer queries related to the latest events or the data not present in their training corpus. RAG addresses this challenge by retrieving relevant context from external knowledge sources, which allows LLMs to provide accurate responses. This is why RAG is essential for LLM-based applications that need to be accurate. Otherwise, LLMs alone might provide you answers that are incomplete or outdated.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_1-3.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Is RAG still relevant in the era of long context LLMs?",
+          "text": "RAG is still important even with long context LLMs. This is because long-context LLMs without RAG have three big problems: *lost in the middle*, *high API costs*, and *increased latency*. Long-context LLMs often struggle to find the most relevant information in large contexts, which hurts the quality of generated responses. Furthermore, processing lengthy sequences in each API call results in high latency and high API costs. RAG addresses these issues by providing the most relevant information from external knowledge sources. So, you still need RAG to get accurate and cost-efficient responses, even with long context LLMs.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_1-3.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "What are the fundamental challenges of RAG systems?",
+          "text": "RAG is powerful, but it has to deal with the following challenges: - *Scalability*: Searching and retrieving from large, dynamic knowledge sources quickly and efficiently requires a lot of computing power and well-optimized indexing, which can be expensive or take a long time. - *Latency* - The two-step process (retrieval then generation) can cause delays, making it less suitable for real-time applications without careful optimization. - *Hallucination Risk* - Even with retrieval, the model might generate plausible but unsupported details if the retrieved data is ambiguous or insufficient. - *Bias and Noise* - Retrieved content might carry biases, errors, or irrelevant noise from the web or other sources, which can propagate into the output.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_1-3.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Explain the importance of chunking in RAG.",
+          "text": "Chunking in Retrieval-Augmented Generation (RAG) is crucial because it breaks down large texts into smaller and semantically coherent segments called chunks. Proper chunking helps to find relevant information efficiently by creating focused chunks that maintain context and avoid irrelevant noise. Choosing the right chunk size balances detail and context, optimizing both retrieval accuracy and computational efficiency. Ineffective chunking can lead to poor retrieval results and incoherent responses, which makes it a foundational step for successful RAG performance in real-world applications. **☕ Support the Author**",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_10-12.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "How do you choose the chunk size for a RAG system?",
+          "text": "Choosing the chunk size for a RAG system involves balancing granularity, context completeness, and computational efficiency. Smaller chunks (e.g., 100-200 tokens) allow precise retrieval but may lack sufficient context. Larger chunks (e.g., 500-1000 tokens) provide more context at the cost of increased computational load and potential noise. The optimal size depends on the use case, document structure, embedding model, and the generator (LLM) model. For example, smaller chunks are suitable for fact-based queries, and more complex queries benefit from larger ones.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_13-15.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "What are effective strategies to reduce latency in RAG systems?",
+          "text": "Caching, embedding quantization, selective query rewriting, and selective re-ranking are some of the ways to reduce RAG latency. Caching stores retrieved results or generated responses to avoid redundant computation. Embedding quantization to lower bit precision reduces memory and computational load, speeding up retrieval. Selective query rewriting enhances recall and relevance by refining queries prior to retrieval, primarily utilized for complex or ambiguous queries. Selective re-ranking is only used for complicated queries, which cuts down on unnecessary computation for simpler ones.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_4-6.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "How does RAG help reduce hallucinations in LLM generated responses?",
+          "text": "Without RAG, LLM answers user questions based on what it learned from the training corpus, which may not be up-to-date or complete. This could lead to hallucinated responses, which are answers that sound right but are wrong. Retrieval-Augmented Generation (RAG) helps cut down on hallucinations in LLM-generated responses by adding an external retrieval system that pulls relevant, factual information from trusted, up-to-date external knowledge sources. By combining retrieval with generation, RAG ensures that answers are more accurate, contextually relevant, and less prone to fabrications or false information, significantly enhancing the reliability of the output.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_4-6.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "A RAG system retrieves 20 candidate document chunks but can only fit 5 in the LLM's context window. Without re-ranking, how might this limitation affect response quality, and what specific problems would a re-ranker solve?",
+          "text": "When a RAG system retrieves 20 candidate document chunks but can only fit 5 in the LLM's context window, the limitation can cause the model to miss critical information from the discarded document chunks. Without re-ranking, the top 5 document chunks may not be the most relevant, leading to incomplete or less accurate answers. A re-ranker solves this by analyzing and scoring all retrieved document chunks based on relevance and contextual alignment with the query, ensuring the most relevant chunks are included in the limited window. This filtering reduces retrieval noise, enhances coherence, and maximizes the usefulness of the input for the generative model, thereby improving the overall quality of the response.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_64-66.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Why is re-ranking important in the RAG pipeline after initial document retrieval?",
+          "text": "The top K chunks fetched by the RAG retriever may have irrelevant chunks ahead of relevant ones. Passing these results directly to the LLM hurts the quality of the answers because LLMs mostly look at the top-ranked chunks that are given as context. Re-ranking uses cross-encoder models to deeply measure the semantic relevance of query-chunk pairs and then brings relevant chunks ahead of irrelevant chunks. This reduces the noise and helps the generator LLM to generate more accurate and coherent answers.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_7-9.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Distinguish between Faithfulness and Context Precision metrics in RAG evaluation. Why might a system have high Context Precision but low Faithfulness, and what would this indicate about your pipeline?",
+          "text": "Faithfulness measures how factually consistent a RAG generator’s response is with the retrieved context. This metric is computed as the ratio of supported claims to total claims in the response. The Context Precision metric focuses on the prioritization of relevant information by evaluating how well a retriever ranks relevant chunks within the top K. A system might have high Context Precision but low Faithfulness if the retriever effectively ranks relevant chunks highly, but the generator introduces unsupported or contradictory claims not grounded in the context. This indicates a strong retrieval stage but a flawed generation stage, where the model fails to accurately interpret or utilize the retrieved information.",
+          "source": "https://github.com/KalyanKS-NLP/RAG-Interview-Questions-and-Answers-Hub/blob/main/Interview_QA/QA_97-99.md",
+          "license": "Apache-2.0"
+        }
+      ],
+      "template": "I {project_one_liner}. I started with the simplest approach, {approach_choice}, and only added complexity where it was needed. On the build side I worked with {tech_stack}, and I kept prompts small and each tool clearly described. To check quality I {verification}, because I do not rely on the model to judge itself. The result was {result}. The trade-off I accepted was extra latency and cost in exchange for better answers, and next time I would set up the evaluation cases earlier.",
+      "rules": [
+        "Lead with what you built and what it did, then how; one project, not a tool list. (synthesis; Hello Interview page: use the LLM 'with sound judgment and verification')",
+        "Say how you verified output; never imply you trusted the model blindly. (Hello Interview community page)",
+        "Start from the simplest approach and say why you stepped up. (Anthropic, Building effective agents: 'finding the simplest solution possible, and only increasing complexity when needed')",
+        "Mention one trade-off in cost, latency or quality. (interview-prep guidance from search listings; synthesis)",
+        "Use numbers as 'about'; speak 110 to 220 words; no blaming past employers. (synthesis)",
+        "Name only tools and results that are in the candidate's notes; leave a sentence out rather than invent one. (synthesis)",
+        "Avoid: Listing models and libraries without a project (Hello Interview: weak answers outsource thinking).",
+        "Avoid: Pasting model output with no verification step (Hello Interview community page, poor answer).",
+        "Avoid: Reaching for an agent when a prompt or fixed workflow would do (Anthropic, Building effective agents).",
+        "Avoid: Reusing one story for every question (Exponent question page, candidate report: have distinct experiences with metrics)."
+      ],
+      "sources": [
+        "https://www.anthropic.com/engineering/building-effective-agents",
+        "https://oreilly.com/radar/what-we-learned-from-a-year-of-building-with-llms-part-i/",
+        "https://eugeneyan.com/writing/llm-patterns/",
+        "https://www.hellointerview.com/community/questions/llms-work-efficiency/cmpvaosa53rjr08ad7p5iw269",
+        "https://www.aced.io/questions/7263"
+      ]
+    },
+    {
+      "id": "interview-clients-stakeholders",
+      "title": "Working with clients and non-technical stakeholders, and ambiguity",
+      "qtypes": [
+        "clients"
+      ],
+      "variants": [
+        "Tell me about a time you explained a technical concept to a non-technical stakeholder.",
+        "How do you work with clients or business stakeholders who aren't technical?",
+        "Tell me about a time the requirements were unclear or kept changing.",
+        "How do you handle a client who asks for something that isn't the right solution?",
+        "How do you make sure you build what the client actually needs?"
+      ],
+      "scores": "Hello Interview (page read): the question is not testing how technical the concept was; strong answers optimize for what the listener needs to understand, weak ones for technical completeness. Chitamoor's prep guide (page read): engineering and business concerns connected, plain language without condescension, outcomes, risks and trade-offs over implementation detail. https://www.hellointerview.com/community/questions/technical-concept-stakeholders/cmhy2ye2s009m08adsset1nrm",
+      "structure": [
+        "headline: One sentence: who the stakeholder was and what they needed to decide or understand. (about 10 s)",
+        "stakes: What was at stake for them in their terms (money, customers, deadline), not the technology. (about 10 s)",
+        "translation: How I explained or clarified it: lead with the impact, one plain analogy or example, no jargon. (about 25 s)",
+        "check: How I checked it landed (asked if it made sense, wrote a short summary they could reuse); for ambiguity, what I confirmed in writing. (about 15 s)",
+        "result: The outcome they got, with an about-number if there is one. (about 15 s)"
+      ],
+      "slots": [
+        {
+          "name": "situation",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for one real client or stakeholder story; never invent one."
+        },
+        {
+          "name": "stakeholder_need",
+          "from": "notes",
+          "hint": "fills stakes. If missing: Leave the stakes sentence out."
+        },
+        {
+          "name": "result",
+          "from": "notes",
+          "hint": "fills result. If missing: End with what the client could do afterwards, no number."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about a time you explained a technical concept to a non-technical stakeholder.",
+          "text": "A customer was getting two emails for one action. The support team kept asking me whether it was a bug. I told them, in plain words, that in some cases our system was treating one customer action like it happened twice. I wrote that up as a short summary, and support used it to answer customers while I fixed it.",
+          "source": "https://www.hellointerview.com/community/questions/technical-concept-stakeholders/cmhy2ye2s009m08adsset1nrm",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you explained a technical concept to a non-technical stakeholder.",
+          "text": "Today, a single bug can take down our entire platform. Think of it like a restaurant. ... Does that make sense, or should I go deeper on any part? ... The CFO later said it was the first time he'd understood why we needed a technical investment.",
+          "source": "https://chitamoor.github.io/interview-prep/category/communication-and-influence/q01_communicate_technical_to_non_technical",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you explained a technical concept to a non-technical stakeholder.",
+          "text": "(not opened) Practice by explaining a foundational web concept first to a non-developer such as a designer or product manager, then to a peer.",
+          "source": "https://jacobian.org/2021/feb/8/interview-questions-explain-a-topic/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "How do you manage stakeholders' expectations while protecting your team from scope creep?",
+          "text": "Situation: At an e-commerce company, I led a platform team of 8. We had committed to a Q3 launch of a new checkout flow. Mid-sprint, the VP of Product asked us to add three \"quick wins\" from the marketing team—gift wrapping, loyalty points integration, and a new payment provider—without changing the timeline. The team was already at capacity, and adding scope would mean cutting corners or burning people out. Task: I needed to push back on scope creep while maintaining a strong relationship with the VP and finding a path that didn't leave anyone feeling dismissed. Action: I scheduled a 30-minute call with the VP and came prepared with data: our velocity, our current sprint commitment, and the estimated effort for each request. I framed it as a trade-off conversation, not a refusal. I proposed we prioritize one of the three—loyalty points—because it had the highest impact and could be integrated with minimal rework. For the other two, I suggested we add them to the backlog with clear sequencing for Q4. I also offered to run a lightweight impact analysis so we could make a data-driven decision. The VP initially pushed back, so I asked what would happen if we shipped late or with quali",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/01_leadership_and_management/q05_stakeholder_expectations_scope_creep.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you had to sell a technical idea to skeptical stakeholders.",
+          "text": "Situation: I proposed migrating our main application to a new cloud region to reduce latency for our APAC customers. The product and finance teams were skeptical—they saw cost, risk, and disruption with no guaranteed revenue lift. I was the engineering manager making the case. Task: I had to sell a technical initiative to stakeholders who didn't see the value and were worried about the downside. Action: I started by understanding their concerns. In 1:1s, I heard: \"What if something breaks?\" \"How much will this cost?\" \"Can't we just optimize the current setup?\" I tailored my pitch to each. For product, I framed it as customer experience—we had support tickets and NPS data showing APAC users experienced 2–3x higher latency. For finance, I built a cost model: the migration would cost X one-time and Y ongoing, but we'd avoid Z in potential churn (I used conservative estimates from our data team). For risk, I proposed a phased rollout: read replicas first, then gradual traffic shift, with rollback plans. I also ran a two-week pilot in a non-critical service to prove we could do it safely. I brought proof: latency metrics from the pilot, a case study from a similar company. When they pus",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q04_sell_technical_idea_skeptical_stakeholders.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you present engineering roadmaps and progress to executive leadership?",
+          "text": "Situation: I was asked to present our engineering roadmap to the C-suite at a quarterly business review. The audience included the CEO, CFO, and CRO—none technical. They cared about strategy, risk, and ROI. I had 15 minutes and needed to cover six months of work across four teams. Task: I had to communicate our roadmap at the right level—outcomes and impact, not implementation details—and handle tough questions. Action: I structured the deck around three sections: where we are, where we're going, and what we need. I led each section with a one-sentence headline. For \"where we're going,\" I used a simple timeline with milestones and business outcomes—e.g., \"Q2: New checkout flow—expected 5% conversion lift.\" I avoided jargon; when I had to mention technical concepts, I paired them with business impact. I anticipated questions: \"Why will this take 6 months?\" I had a one-pager with a high-level breakdown and dependencies. \"What if we cut scope?\" I had a prioritized list of what we could defer. When the CFO asked about cost overruns on a past project, I acknowledged it, explained what we'd learned, and showed how we'd changed our estimation process. I kept the deck to 10 slides; the res",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q03_present_roadmaps_to_executives.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you communicate technical concepts to non-technical stakeholders?",
+          "text": "Situation: At a healthcare tech company, our engineering team needed to migrate our core platform from a monolith to microservices. The CFO and board were skeptical—they saw it as a costly rewrite with no immediate customer benefit. I was the engineering manager presenting the case to the executive team. Task: I had to explain the technical rationale and business value in terms that non-technical leaders could understand and act on. Action: I led with outcomes, not architecture. Instead of discussing service boundaries or event-driven design, I framed it as: \"Today, a single bug can take down our entire platform. After this migration, we isolate failures—one service can have issues without affecting the rest. That means fewer outages and faster recovery.\" I used an analogy: \"Think of it like a restaurant. Right now we have one kitchen that does everything—if the grill breaks, we're closed. We're moving to separate stations—if the grill breaks, we can still serve salads and desserts.\" I prepared a one-pager with three bullets: risk reduction, deployment speed, and cost of delay. I invited questions and checked for understanding: \"Does that make sense, or should I go deeper on any pa",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q01_communicate_technical_to_non_technical.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when miscommunication caused a problem. How did you resolve it and prevent it from recurring?",
+          "text": "Situation: We were building an integration with a partner's API. I had communicated the launch date to our product manager, who had shared it with the partner. The partner had built their side and was ready. Our team, however, was behind—we'd hit an unexpected auth complexity. I hadn't updated product on the delay, and they hadn't asked. We missed the committed date by a week. The partner was frustrated, and we had to scramble to explain and reset expectations. Task: I had to fix the immediate situation, own my part, and put in place a process to prevent this from happening again. Action: I immediately apologized to the product manager and the partner. I took ownership—I should have flagged the delay as soon as we knew we were at risk. I set up a call with the partner to explain, provide a revised timeline, and offer a status update cadence. For the fix, we reprioritized and delivered within the new window. For prevention, I introduced two changes: (1) a weekly \"external commitment\" check-in where we reviewed any dates we'd shared with partners or customers and validated we were on track; (2) a simple rule: if we're more than 2 days off a committed date, we communicate proactively—",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q07_miscommunication_caused_problem.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time when you had to deliver bad news to stakeholders or your team.",
+          "text": "Situation: Our company had to cut 15% of headcount. I was responsible for informing my team. Two of my eight reports would be laid off. I had 24 hours to prepare before the company-wide announcement. Task: I needed to deliver the news to those affected with clarity and empathy, and support the remaining team. Action: I scheduled 1:1s with the two affected individuals first—before the all-hands. I prepared: I knew the severance details, outplacement support, and timeline. I delivered the news directly in the first 30 seconds—no small talk, no delay. I said: \"I need to share something difficult. Your role is being eliminated as part of the company restructuring. This is not a reflection of your performance.\" I paused and let them react. I answered their questions honestly. I didn't sugarcoat or deflect. For the rest of the team, I held a meeting immediately after the announcement. I acknowledged the loss, shared what I could, and made space for their feelings. I also committed to being available for the next week. Result: Both affected individuals said they appreciated the directness and the respect of being told first. The remaining team stayed productive. I learned that bad news re",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q06_deliver_bad_news.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you made a technical compromise to meet a business deadline.",
+          "text": "Situation: At a SaaS company, we had committed to launching a new API for enterprise customers by the end of Q2. The contract had a hard deadline tied to a large deal. With six weeks left, we discovered that our planned authentication approach wouldn't scale to the customer's SSO requirements. A proper implementation would take four to five weeks; we had six for the entire integration. Task: I was the engineering manager for the API team. I had to decide whether to push for a delay—risking the deal—or ship a compromise that we could remediate later. Action: I convened a quick assessment with the tech lead and architect. We identified a shortcut: we could ship OAuth2 with a limited set of identity providers first, then add full SAML/SSO support in a follow-up release. I documented the compromise in an ADR: what we were shipping, what we were deferring, and the remediation plan with a target date. I presented this to the customer success and sales leads, explaining the trade-off and the 30-day follow-up commitment. They agreed. We also added the technical debt to our backlog with a \"must fix\" label and assigned an owner. Result: We shipped on time, the deal closed, and we delivered t",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/09_customer_and_business_focus/q03_technical_compromise_business_deadline.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle disagreements with product managers or other stakeholders about priorities?",
+          "text": "Situation: Our PM wanted to ship a feature in 4 weeks. My team's estimate was 8 weeks—we had tech debt and dependencies. The PM was under pressure from sales. We were at an impasse. Task: I needed to find a path forward that respected both engineering reality and product needs. Action: I asked to understand the PM's constraints: why 4 weeks? The key customer had a board demo. I proposed a phased approach: we could ship an MVP in 4 weeks that covered the demo scenario—one user flow, limited scope—and deliver the full feature in 8 weeks. I laid out the trade-offs: MVP would require some shortcuts we'd need to refactor later. I used data: our velocity, the dependency graph, and the risk of overcommitting. The PM pushed back—\"Sales promised the full feature.\" I suggested we align with sales on the phased story: \"We'll show the vision in 4 weeks and deliver the rest in 8.\" I made it a joint problem, not engineering vs. product. We brought in the sales lead and got alignment. Result: We shipped the MVP on time. The demo went well. We delivered the full feature in 9 weeks. I learned that disagreements with product often resolve when you understand their constraints and propose alternative",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q02_disagreements_with_product_managers.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you ensure alignment and clear communication across cross-functional teams?",
+          "text": "Situation: At a marketplace company, we had separate engineering, product, design, and operations teams. We'd had several incidents where features shipped without proper ops readiness, or product committed to timelines without engineering input. Silos were causing rework and missed expectations. Task: I was responsible for improving alignment and communication across these teams so we could deliver more predictably. Action: I introduced several mechanisms. First, a shared weekly planning sync: product, design, eng, and ops leads met for 60 minutes to review the backlog, dependencies, and blockers. We used a shared doc for the agenda and outcomes. Second, we adopted a definition of done that included ops sign-off—no feature could \"ship\" without runbooks and monitoring. Third, we created a #launch-coordination channel for real-time updates during releases. Fourth, we ran a quarterly \"alignment retro\" where we reviewed what had gone wrong and adjusted our rituals. When we had a conflict—product wanted to ship a feature that ops said wasn't ready—I facilitated a 30-minute sync. We surfaced the disagreement, agreed on criteria for \"ready,\" and pushed the date by one week. We documented ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q05_alignment_cross_functional_teams.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you advocated for a technical investment that had long-term business value.",
+          "text": "Situation: At a Series B startup, our monolith was becoming a bottleneck. Deployments took 45 minutes, and a single bug could take down the entire platform. I believed we needed to invest in a service decomposition and CI/CD overhaul, but the CEO was focused on growth and saw it as \"engineering wanting to rewrite everything.\" The CFO was skeptical of any project without immediate revenue impact. Task: I had to make the business case for a six-month technical investment that wouldn't show customer-facing results until the end. Action: I built a cost-of-inaction analysis. I quantified: average of 2 production incidents per month, each costing roughly 4 engineer-hours in firefighting and an estimated 3% churn risk during outages. I projected that over 18 months, the status quo would cost more in lost productivity and risk than the investment. I also framed it as \"unlocking velocity\"—after the migration, we could ship features 2–3x faster. I presented this to the leadership team with a phased plan: Phase 1 (CI/CD and observability) would show results in 8 weeks. I offered to tie my team's OKRs to both the migration milestones and feature delivery, so we'd be accountable for both. I fou",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/09_customer_and_business_focus/q07_advocated_technical_investment_long_term_value.md",
+          "license": "MIT"
+        }
+      ],
+      "template": "On {situation}, the person I was working with wasn't technical and needed to {stakeholder_need}. The thing at stake for them was {stakes_in_their_terms}, so I started with that rather than how it worked. I explained it like {plain_analogy}, and then asked whether that made sense or if I should go further on any part. I also sent a short written summary so they could use it with their own people. {result}. That's how I usually work with clients: start from what they need, say it plainly, and confirm in writing.",
+      "rules": [
+        "Open with the stakeholder and what they needed, not the technology (Hello Interview: you are not tested on how technical it was).",
+        "Lead with impact, then one plain analogy; no acronyms (Chitamoor; search-listing advice 'explain the value first').",
+        "Say how you checked it landed, in one sentence (Chitamoor: 'Does that make sense, or should I go deeper...').",
+        "For unclear requirements, say what you wrote down and who confirmed it (synthesis).",
+        "Never blame the client for vague requirements; say what you did to get clarity (synthesis).",
+        "End on the outcome for them, with about-numbers (synthesis).",
+        "Avoid: Explaining everything in technical detail and calling it thorough (Hello Interview poor answer).",
+        "Avoid: Stopping at 'I explained it simply' with no listener outcome (Hello Interview).",
+        "Avoid: Condescending tone or jargon (Chitamoor).",
+        "Avoid: Blaming the client for vague requirements (synthesis)."
+      ],
+      "sources": [
+        "https://www.hellointerview.com/community/questions/technical-concept-stakeholders/cmhy2ye2s009m08adsset1nrm",
+        "https://chitamoor.github.io/interview-prep/category/communication-and-influence/q01_communicate_technical_to_non_technical",
+        "https://www.greatfrontend.com/behavioral-interview-guidebook/collaboration",
+        "https://jacobian.org/2021/feb/8/interview-questions-explain-a-topic/"
+      ]
+    },
+    {
+      "id": "interview-cloud-aws",
+      "title": "Describe your AWS and cloud experience (services, trade-offs, cost, incident)",
+      "qtypes": [
+        "technical"
+      ],
+      "variants": [
+        "Tell me about your experience with AWS.",
+        "Which AWS services have you used and why?",
+        "Tell me about a time you reduced cloud cost.",
+        "Describe a cloud incident you handled.",
+        "How do you decide between cost and reliability?"
+      ],
+      "scores": "Interviewers look for specific details of your own accomplishments and honesty about what you do not know (Indeed, 7 AWS Interview Questions, https://ca.indeed.com/career-advice/interviewing/aws-interview-questions: 'Prepare to talk about specific details'; 'Be truthful'). The AWS Well-Architected Framework frames the substance: cost is balanced against security, reliability, performance and operational effort, and judged by business impact (https://docs.aws.amazon.com/wellarchitected/latest/framework/cost-understanding-tradeoffs.md).",
+      "structure": [
+        "headline: One sentence: your cloud role and the kind of workload you ran on AWS, current role first. (about 10 s)",
+        "services_and_why: Three or four services you actually used, each tied to what it was for. (about 20 s)",
+        "one_trade_off: One decision where you balanced cost against reliability, performance or effort, and what you chose. (about 20 s)",
+        "cost_or_incident: One concrete cost reduction or incident: what you saw, what you changed, how you verified. (about 20 s)",
+        "result_and_lesson: Result as 'about' and one lesson or thing you would revisit. (about 10 s)"
+      ],
+      "slots": [
+        {
+          "name": "cloud_role",
+          "from": "profile",
+          "hint": "fills headline. If missing: Leave out the title; say 'I run and maintain services on AWS' only if the notes show AWS work."
+        },
+        {
+          "name": "services",
+          "from": "notes",
+          "hint": "fills services_and_why. If missing: Name only services in the notes; if none listed, ask, never invent."
+        },
+        {
+          "name": "trade_off",
+          "from": "notes",
+          "hint": "fills one_trade_off. If missing: Skip the beat and say it generically in one clause."
+        },
+        {
+          "name": "cost_or_incident",
+          "from": "notes",
+          "hint": "fills cost_or_incident. If missing: Ask for one real cost or incident story; if none, drop the step."
+        },
+        {
+          "name": "result",
+          "from": "notes",
+          "hint": "fills result_and_lesson. If missing: State the outcome without a number."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about your experience with AWS.",
+          "text": "I started with the bill, not the servers. About two NAT gateways were a big slice of the fixed charges, so I targeted the hourly fees first, with three constraints: no long production downtime, keep a path to scaling, and no removals based on guesswork. I consolidated load balancers behind one per environment, right-sized the Fargate tasks after checking low CPU and memory, removed an idle Aurora reader, and made staging on-demand. I accepted trade-offs: single tasks mean brief interruptions on failure, and failover without a reader is slower. I projected roughly 73 to 77 percent lower spend and said plainly that it was an estimate until a full billing cycle confirmed it.",
+          "source": "https://hackernoon.com/from-%24823-to-%24200-a-practical-aws-cost-optimization-case-study",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about your experience with AWS.",
+          "text": "On a past system we had a single-Region deployment to keep costs down, and a regional event caused a four-hour outage. I would frame the fix by business impact: moving to a multi-Region active-passive setup raised monthly cost, but it matched what customers and regulators expected. I would document the decision with the cost, the success metric and a date to revisit it, instead of just saying 'it's more reliable now'.",
+          "source": "https://docs.aws.amazon.com/wellarchitected/latest/framework/cost-understanding-tradeoffs.md",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about your experience with AWS.",
+          "text": "For a non-essential background service I used spot instances because the work could be interrupted and the discount was worth it, while the customer-facing parts stayed on on-demand instances. That kept the cost down without risking the part users see.",
+          "source": "https://ca.indeed.com/career-advice/interviewing/aws-interview-questions",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "You have a microservices application that needs to scale dynamically based on traffic. How would you design an architecture for this using AWS services?",
+          "text": "I would use Amazon ECS or Amazon EKS for container orchestration, coupled with AWS Auto Scaling to adjust the number of instances based on CPU or custom metrics. Application Load Balancers can distribute traffic, and Amazon CloudWatch can monitor and trigger scaling events.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your application's database is experiencing performance issues. Describe how you would use AWS tools to troubleshoot and resolve this.",
+          "text": "I would use Amazon RDS Performance Insights to identify bottlenecks, CloudWatch Metrics for monitoring, and AWS X-Ray for tracing requests. I'd also consider optimizing queries and using read replicas if necessary.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "You're migrating a monolithic application to a microservices architecture. How would you ensure smooth deployment and minimize downtime?",
+          "text": "I would adopt a \"strangler\" pattern, gradually migrating components to microservices. This minimizes risk by replacing pieces of the monolith over time, allowing for testing and validation at each step.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your team is frequently encountering configuration drift issues in your infrastructure. How could you prevent and manage this effectively?",
+          "text": "I would implement Infrastructure as Code (IaC) using AWS CloudFormation or Terraform. By versioning and automating infrastructure changes, we can ensure consistent and repeatable deployments.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your company is launching a new product, and you expect a sudden spike in traffic. How would you ensure the application remains responsive and available?",
+          "text": "I would implement a combination of auto-scaling groups, Amazon CloudFront for content delivery, Amazon RDS read replicas, and Amazon DynamoDB provisioned capacity to handle increased load while maintaining performance.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "You're working on a CI/CD pipeline for a containerized application. How could you ensure that every code change is automatically tested and deployed?",
+          "text": "I would set up an AWS CodePipeline that integrates with AWS CodeBuild for building and testing containers. After successful testing, I'd use AWS CodeDeploy to deploy the containers to an ECS cluster or Kubernetes on EKS.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your team wants to ensure secure access to AWS resources for different team members. How could you implement this?",
+          "text": "I would use AWS Identity and Access Management (IAM) to create fine-grained policies for each team member. IAM roles and groups can be assigned permissions based on least privilege principles.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "You're managing a complex microservices architecture with multiple services communicating. How could you monitor and trace requests across services?",
+          "text": "I would integrate AWS X-Ray into the application to trace requests as they traverse services. This would provide insights into latency, errors, and dependencies between services.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your application has a front-end hosted on S3, and you need to enable HTTPS for security. How would you achieve this?",
+          "text": "I would use Amazon CloudFront to distribute content from the S3 bucket, configure a custom domain, and associate an SSL/TLS certificate through AWS Certificate Manager.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        },
+        {
+          "question": "Your organization has multiple AWS accounts for different environments (dev, staging, prod). How would you manage centralized billing and ensure cost optimization?",
+          "text": "I would use AWS Organizations to manage multiple accounts and enable consolidated billing. AWS Cost Explorer and AWS Budgets could be used to monitor and optimize costs across accounts.",
+          "source": "https://github.com/iam-veeramalla/aws-devops-zero-to-hero/blob/main/interview-questions/01-SCENARIO-BASED.md",
+          "license": "Apache-2.0"
+        }
+      ],
+      "template": "I {cloud_role}, running workloads on AWS. The main services I used were {services}, each chosen for a specific job. One decision I weighed was {trade_off}: I balanced cost against reliability and chose based on what an outage would cost the business. On the cost and operations side, {cost_or_incident}. I checked the change in monitoring before and after rather than assuming it worked. The result was {result}, and one thing I would revisit is how often we review that decision as the system grows.",
+      "rules": [
+        "Lead with your role and workload, then services, each with its purpose. (synthesis; Indeed: prepare specific details)",
+        "Frame trade-offs by business impact, not by the cheapest option. (AWS Well-Architected, Understanding trade-offs)",
+        "Use one real number, said as 'about', and say if it is an estimate. (Hackernoon case study; synthesis)",
+        "Say what you verified before and after a change. (Hackernoon case study)",
+        "If you are unsure about a service, say so; do not bluff. (Indeed: 'Be truthful')",
+        "Keep to 110 to 220 words; no blaming past employers. (synthesis)",
+        "Avoid: A feature list of services with no link to a business requirement (search-listing summary of Himalayas guidance; not opened).",
+        "Avoid: Optimizing cost alone without naming the reliability or performance trade-off (AWS Well-Architected).",
+        "Avoid: Bluffing on services you have not used (Indeed: 'Be truthful').",
+        "Avoid: Quoting a savings figure as final before it is confirmed (Hackernoon case study treats its numbers as estimates)."
+      ],
+      "sources": [
+        "https://ca.indeed.com/career-advice/interviewing/aws-interview-questions",
+        "https://docs.aws.amazon.com/wellarchitected/latest/framework/cost-understanding-tradeoffs.md",
+        "https://hackernoon.com/from-%24823-to-%24200-a-practical-aws-cost-optimization-case-study"
+      ]
+    },
+    {
+      "id": "interview-conflict",
+      "title": "Conflict or disagreement with a teammate",
+      "qtypes": [
+        "story"
+      ],
+      "variants": [
+        "Tell me about a time you disagreed with a teammate.",
+        "Tell me about a conflict with a coworker and how you resolved it.",
+        "Describe a technical disagreement and how you handled it.",
+        "Tell me about a time you had to work with a difficult person."
+      ],
+      "scores": "Jacob Kaplan-Moss's interviewer guide looks for both points of view explained, a resolution both sides accept, \"we\" language and admitting your own position had drawbacks (https://jacobian.org/2021/feb/11/interview-questions-disagreement/). Hello Interview lists resolving conflicts as a scored competency and checks the story fits your level (https://hellointerview.com/blog/ace-faang-behavioral-interview). Google re:Work: every answer is graded on one scale against a rubric (https://rework.withgoogle.com/intl/en/guides/a-guide-to-structured-interviewing-for-better-hiring-practices).",
+      "structure": [
+        "headline: One sentence: the disagreement, with whom (role only), and what was at stake. (about 10 s)",
+        "other_view: State the other person's reasoning fairly. (about 12 s)",
+        "your_actions: Talk to them directly first; shared goal; your evidence; listen; propose the joint path. (about 30 s)",
+        "outcome: What shipped and how the working relationship changed; concede a point if true. (about 15 s)",
+        "lesson: One thing you do differently now. (about 8 s)"
+      ],
+      "slots": [
+        {
+          "name": "the_disagreement",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for one real example; never invent."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills your_actions. If missing: Describe generically as 'the approach'."
+        },
+        {
+          "name": "current_role",
+          "from": "profile",
+          "hint": "fills headline. If missing: Say 'on a recent project'."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about a time you disagreed with a teammate.",
+          "text": "On a small bug fix, a teammate and I disagreed about whether to patch the symptom quickly. I asked to talk one-on-one and learned they were blocked on something else. We agreed on a focused plan: a small patch now, and a documented follow-up for the deeper fix.",
+          "source": "https://www.hellointerview.com/community/questions/coworker-conflict-resolution/cm5ehcf6e0599838oop9wivfq",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you disagreed with a teammate.",
+          "text": "In my first months I disagreed with a teammate about how much validation a checkout-form fix needed before shipping. I talked it through with them and learned they were worried about a past production issue. We shipped a small fix covering the one high-risk case and logged the broader cleanup as a follow-up.",
+          "source": "https://www.hellointerview.com/community/questions/teammates-conflict-resolution/cm6jwyl1100p7ui4bkmhhy3rt",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you disagreed with a teammate.",
+          "text": "A teammate and I disagreed on Go versus Python for a new microservice. I started with a coffee conversation, showed benchmark data, and listened to their concern about maintaining an unfamiliar language. We settled on Python with a narrow async section, and I documented the performance tradeoff.",
+          "source": "https://algomaster.io/learn/behavioral/conflict-with-teammate",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you disagreed with a senior leader's decision. How did you handle it?",
+          "text": "Situation: Our VP of Engineering decided to consolidate our three platform teams into one to \"reduce duplication.\" I led one of those teams and believed the consolidation would slow us down—we had different domains, different customers, and merging would create a 40-person team with unclear ownership. Task: I needed to raise my concerns without undermining the VP or appearing resistant to change. Action: I requested a private 1:1. I came prepared with data: our team's cycle time, incident ownership, and stakeholder satisfaction. I framed it as \"I want to understand the rationale and share what I'm seeing.\" I listened first—he was concerned about resource efficiency and cross-team coordination. I proposed an alternative: keep the teams but create a shared platform council for alignment, and consolidate only the DevOps function. I wrote a one-pager comparing both approaches. I made clear that if he decided to proceed with consolidation, I would support it and make it work. Result: He chose a hybrid: we kept two teams and merged the third into the larger one. He thanked me for the pushback and the alternative. I learned that disagreeing respectfully—with data, in private, with alterna",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q02_disagreed_with_senior_leader.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when two team members had a conflict. How did you resolve it?",
+          "text": "Situation: Two senior engineers on my team had a conflict. One felt the other was dismissive in code reviews—\"condescending comments.\" The other felt the first was defensive and didn't accept feedback. They'd stopped collaborating. It was affecting the whole team; people were choosing sides. Task: I needed to mediate, understand both perspectives, and restore a working relationship. Action: I met with each person separately first. I asked them to describe what happened from their perspective and what they needed to move forward. I didn't take sides or assign blame. I then brought them together. I set ground rules: we're here to fix the working relationship, not to rehash the past. I reflected back what I'd heard: \"It sounds like you both care about code quality but experience the feedback differently.\" I asked each to state one thing they could do differently. The \"dismissive\" one agreed to frame feedback as questions. The \"defensive\" one agreed to assume good intent. I set a 30-day check-in. I also addressed the team: \"We've worked through this. Please treat it as resolved.\" Result: Within a month, they were collaborating again. One later told me the conversation was hard but nece",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q01_two_team_members_conflict.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle disagreements with product managers or other stakeholders about priorities?",
+          "text": "Situation: Our PM wanted to ship a feature in 4 weeks. My team's estimate was 8 weeks—we had tech debt and dependencies. The PM was under pressure from sales. We were at an impasse. Task: I needed to find a path forward that respected both engineering reality and product needs. Action: I asked to understand the PM's constraints: why 4 weeks? The key customer had a board demo. I proposed a phased approach: we could ship an MVP in 4 weeks that covered the demo scenario—one user flow, limited scope—and deliver the full feature in 8 weeks. I laid out the trade-offs: MVP would require some shortcuts we'd need to refactor later. I used data: our velocity, the dependency graph, and the risk of overcommitting. The PM pushed back—\"Sales promised the full feature.\" I suggested we align with sales on the phased story: \"We'll show the vision in 4 weeks and deliver the rest in 8.\" I made it a joint problem, not engineering vs. product. We brought in the sales lead and got alignment. Result: We shipped the MVP on time. The demo went well. We delivered the full feature in 9 weeks. I learned that disagreements with product often resolve when you understand their constraints and propose alternative",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q02_disagreements_with_product_managers.md",
+          "license": "MIT"
+        },
+        {
+          "question": "What's your approach when an engineer disagrees with a technical decision?",
+          "text": "Situation: I'd decided we'd use a particular database for a new service—it was what we used elsewhere, and I wanted consistency. A senior engineer pushed back: \"That database doesn't fit this use case. We need something with better read scaling.\" I was initially resistant—I didn't want to add another technology to our stack. Task: I needed to evaluate the disagreement on merit and make a decision the team could support. Action: I asked the engineer to present their case: what were the trade-offs? What would the alternative require? They came with benchmarks and a migration path. I listened. I realized they were right—our chosen DB would require significant workarounds for the read pattern. I changed my mind. I said in the team meeting: \"I was wrong. [Engineer] made a strong case, and we're going with their recommendation.\" I made sure the engineer got credit. I also explained my initial reasoning so the team understood the decision process. For future decisions, I started explicitly asking \"Who disagrees? What am I missing?\" in architecture reviews. Result: We used the recommended database and it performed well. The engineer felt heard and later told me they appreciated that I coul",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q03_engineer_disagrees_technical_decision.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle a situation where a high performer is also a source of team friction?",
+          "text": "Situation: I had a senior engineer who was one of our best individual contributors—they shipped fast, solved hard problems. But they were also abrasive: they interrupted people in meetings, dismissed others' ideas, and had a reputation for being difficult. Two engineers had asked to move off projects with them. I'd received feedback that the team was afraid to disagree with them. Task: I needed to address the behavior without losing a high performer—and be willing to lose them if they didn't change. Action: I had a direct conversation. I said: \"Your technical contribution is exceptional. But your behavior is hurting the team. People don't want to work with you. I need that to change.\" I gave specific examples: the interrupting, the dismissive tone. I set clear expectations: \"I need you to listen in meetings, invite others' input, and assume good intent. I'll check in with you in 30 days.\" I didn't soft-pedal it. I also had 1:1s with the affected team members to acknowledge the impact. When the engineer initially defended themselves (\"I'm just direct\"), I held the line: \"Direct is fine. Dismissive is not.\" After 30 days, there was improvement but not enough. I extended the timeline ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q07_high_performer_team_friction.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Two of your senior engineers want to take completely different technical approaches to a critical project. How do you handle this?",
+          "text": "Situation: We were designing a new event-driven architecture for our order processing system. Two senior engineers had fundamentally different views: one advocated for Kafka with a fully async model; the other for a simpler queue-based approach with synchronous critical path. Both were respected, and the team was splitting along their lines. We had to make a decision in two weeks to stay on our roadmap. Task: I had to facilitate a structured debate, make a clear decision, and ensure both engineers could commit to the outcome. Action: I set up a decision process. I defined criteria: latency requirements, operational complexity, team familiarity, and time-to-delivery. I asked each engineer to write a one-pager with their proposal, trade-offs, and risks. We then held a 90-minute architecture review where each presented and the other could challenge. I invited the tech lead and a principal from another team as a tie-breaker. We also ran a two-day spike: each approach was prototyped for the core flow so we had data, not just opinions. After the spike, the Kafka approach showed better fit for our scale projections, but the queue advocate had valid concerns about operational overhead. I m",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/10_scenario_based/q06_senior_engineers_different_technical_approaches.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle conflicts within your team?",
+          "text": "Situation: At a mid-size SaaS company, I managed an 8-person engineering team. Two senior engineers—one focused on backend, one on frontend—had a long-simmering disagreement over API design that escalated into personal friction. They stopped collaborating, code reviews became tense, and it was affecting the rest of the team. The conflict had been brewing for months before I joined. Task: I needed to address the conflict directly, understand the root cause, and restore productive collaboration without losing either engineer or damaging team morale. Action: I held separate 1:1s with each person first to hear their perspective without the other present. I learned the technical disagreement masked deeper issues: one felt their expertise was being dismissed, the other felt they were being overruled on product-facing decisions. I then facilitated a joint conversation where I set ground rules: we'd focus on the problem, not personalities, and we'd use a structured format. I had them each write down their preferred approach and the trade-offs they saw, then we compared. I also brought in a staff engineer as a neutral technical arbiter. We agreed on a hybrid approach with clear ownership bo",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/01_leadership_and_management/q02_handle_conflicts.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you mediate between engineering and product/business teams when they have conflicting goals?",
+          "text": "Situation: Engineering wanted to invest 6 weeks in refactoring before building a new feature. Product wanted the feature in 4 weeks and saw the refactor as a delay. The relationship was tense—both sides felt the other didn't understand. Task: I needed to mediate and find a solution that served both engineering quality and product delivery. Action: I set up a joint session. I asked each side to state their goal and constraints. Product: \"We need this feature for a customer commitment. 4 weeks is the deadline.\" Engineering: \"The current codebase will make this feature brittle and slow to iterate. We need a foundation.\" I translated: \"So we both want to deliver value—product needs speed, engineering needs sustainability.\" I proposed a trade-off matrix: we could do a minimal refactor (2 weeks) that unblocked the feature, ship the feature, then do the deeper refactor in the next quarter. I made the trade-offs explicit: \"Minimal refactor means we'll have some tech debt to pay later. Is that acceptable?\" Both sides agreed. I documented the decision and the rationale so we had a shared record. Result: We shipped the feature in 5 weeks with the minimal refactor. The deeper refactor happened",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q05_mediate_engineering_product_conflict.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time in which you had a conflict and needed to influence somebody else.",
+          "text": "Situation: I was the team lead of a school project about building a social network mobile web app. Our designer's midterms were approaching and didn't have time to produce the mockups. Our front-end person was rushing him for the mockups so that he could proceed with his work, and that was stressing the designer out. The atmosphere in the team was tense. Task: As the team lead, I had to resolve the tension between the front-end developer and the designer so that the team could work together peacefully and complete the project on time. Action: I spoke to the front-end developer to ask him why he was rushing the designer for the designs. He said that he wanted the designs early because it would be a waste of time rebuilding if the designer designed something different eventually. I explained to him that the midterm dates were out of the designer's control and we had to be more understanding about each other's schedules. I spoke to the designer to get a rough idea of what he had in mind and asked him when he could commit to producing the high-fidelity designs. He replied that he could start on them as soon as his midterms were over. I explained to him why the front-end developer was p",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time in which you had a conflict and needed to influence somebody else",
+          "text": "\"I was the team lead of a school project about building a social network mobile web app. Our designer's midterms were approaching and didn't have time to produce the mockups. Our front-end person was rushing him for the mockups so that he could proceed with his work, and that was stressing the designer out. The atmosphere in the team was tense.\" \"As the team lead, I had to resolve the tension between the front-end developer and the designer so that the team could work together peacefully and complete the project on time.\" \"I spoke to the front-end developer to ask him why he was rushing the designer for the designs. He said that he wanted the designs early because it would be a waste of time rebuilding if the designer designed something different eventually. I explained to him that the midterm dates were out of the designer's control and we had to be more understanding about each other's schedules. I spoke to the designer to get a rough idea of what he had in mind and asked him when he could commit to producing the high-fidelity designs. He replied that he could start on them as soon as his midterms were over. I explained to him why the front-end developer was pushing him for the m",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview/",
+          "license": "MIT"
+        }
+      ],
+      "template": "On a recent project, a teammate and I disagreed about {the_disagreement}. Their concern was real: they were worried about risk and maintainability, and I wanted to move faster. I asked to talk one-on-one before it went into the review thread. We agreed on the shared goal, then I brought data from {tech_stack} while they explained what had gone wrong for them before. I gave up the part of my plan that carried the most risk, and they agreed to ship the smaller version first. It shipped on time, and we kept the larger cleanup as a follow-up. We work together well since, and I now ask for the other person's reason before I argue mine.",
+      "rules": [
+        "Pick a work disagreement where both sides are defensible; no villain (AlgoMaster).",
+        "Explain the other view fairly before yours (Kaplan-Moss).",
+        "Talk to them directly first; escalate only after trying (AlgoMaster, Hello Interview).",
+        "Bring evidence such as benchmarks or incident data, not opinion (AlgoMaster).",
+        "Concede one point and name any leftover cost; a too-clean ending sounds rehearsed (AlgoMaster).",
+        "Say we for the team and I for your actions; never blame an employer or person by name. (Amazon, Hello Interview substack)",
+        "Match scope to level; a peer tooling debate sounds underleveled at senior. (AlgoMaster)",
+        "Avoid: Claiming you have never had a conflict (AlgoMaster).",
+        "Avoid: Using the story to prove you were right (AlgoMaster).",
+        "Avoid: Escalating to a manager as the first move, or 'they would not listen' (Hello Interview, AlgoMaster).",
+        "Avoid: Giving up to keep the peace, or resolving by avoidance or pulling rank (Kaplan-Moss).",
+        "Avoid: Dismissive 'their side' language (Kaplan-Moss)."
+      ],
+      "sources": [
+        "https://www.hellointerview.com/community/questions/coworker-conflict-resolution/cm5ehcf6e0599838oop9wivfq",
+        "https://www.hellointerview.com/community/questions/teammates-conflict-resolution/cm6jwyl1100p7ui4bkmhhy3rt",
+        "https://algomaster.io/learn/behavioral/conflict-with-teammate",
+        "https://jacobian.org/2021/feb/11/interview-questions-disagreement/",
+        "https://hellointerview.com/blog/ace-faang-behavioral-interview",
+        "https://hellointerview.substack.com/p/how-behavioral-interviews-really",
+        "https://www.aced.io/blog/the-complete-google-behavioral-interview-guide",
+        "https://rework.withgoogle.com/intl/en/guides/a-guide-to-structured-interviewing-for-better-hiring-practices",
+        "https://www.techinterviewhandbook.org/behavioral-interview-questions/"
+      ]
+    },
+    {
+      "id": "interview-failure-mistake",
+      "title": "A failure or mistake",
+      "qtypes": [
+        "story"
+      ],
+      "variants": [
+        "Tell me about a time you failed.",
+        "Tell me about a mistake you made and how you handled it.",
+        "Describe a time you shipped a bug to production.",
+        "What is the biggest mistake of your career?",
+        "Tell me about a decision you got wrong."
+      ],
+      "scores": "Hello Interview scores an honest real mistake, clear ownership, diagnosis, corrective action and lasting change (https://www.hellointerview.com/community/questions/handling-work-mistake/cmrkcdr1611am09adp6u79lcd). Amazon says to bring up \"mistakes you've learned from\" and values genuine learning over perfect answers (https://www.aboutamazon.com/news/workplace/amazon-leadership-principles-interview).",
+      "structure": [
+        "headline: State the mistake plainly, in first person, early. No long setup. (about 10 s)",
+        "impact: What broke and who it affected, in one sentence. (about 8 s)",
+        "responsibility_and_cause: Your specific decision or assumption, and why it happened. No blame. (about 15 s)",
+        "containment_and_repair: How you limited damage, told the right people, fixed it. (about 20 s)",
+        "permanent_change: The check, test, review step or habit you added, and that it held since. (about 20 s)"
+      ],
+      "slots": [
+        {
+          "name": "the_mistake",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for one real mistake; never invent."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills responsibility_and_cause. If missing: Leave out the sentence."
+        },
+        {
+          "name": "current_role",
+          "from": "profile",
+          "hint": "fills headline. If missing: Say 'in a recent project'."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about a time you failed.",
+          "text": "I shipped a small API change and assumed existing validation covered every input. It passed my local tests, but a teammate found an edge case that saved bad data and blocked their work. I owned it right away, fixed the bug, added tests for the inputs I had missed, and asked that teammate to review the fix. I realized I had only tested the happy path and filled in requirement gaps myself instead of asking. Now I use a short input-handling checklist and ask clarifying questions earlier.",
+          "source": "https://www.hellointerview.com/community/questions/handling-work-mistake/cmrkcdr1611am09adp6u79lcd",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you failed.",
+          "text": "I approved a Friday deployment that included a database schema change. About 40 minutes after release, checkout requests started failing for some customers. I had approved it without confirming the rollback script was tested, so that gap was mine. Staging used a much smaller dataset than production, which hid the problem. I rolled back and watched error rates until they returned to baseline. Afterward I made a tested rollback a required pipeline check and set up a regular production-sized staging refresh.",
+          "source": "https://www.educative.io/courses/grokking-the-devops-engineer-interview/failure-and-conflict-answers-without-blame",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you failed.",
+          "text": "A database schema change I made broke an older service that depended on column order, and checkout was partly down for a short time. I rolled it back quickly and told the incident channel the change was mine. Afterward I built a pipeline step that tests schema changes against a production-like database.",
+          "source": "https://dev.to/feng_zhang_cedb4581bee881/how-to-answer-tell-me-about-a-time-you-failed-in-a-tech-interview-1n05",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Describe a project that failed. What did you learn from it?",
+          "text": "Situation: I led a migration project at a fintech: moving our core payment processing from a monolithic system to a microservices architecture. We had 18 months and a team of 8. The business case was strong—faster feature delivery, better reliability. We missed the deadline by 6 months and had to run both systems in parallel longer than planned, costing $2M in extra infra and delaying new product work. Task: I was the engineering lead. The failure was mine to own. Action: I ran a blameless post-mortem. The root causes: we underestimated the complexity of stateful payment flows, we didn't have enough integration test coverage, and we kept adding scope (\"while we're at it, let's also...\"). I presented the findings to leadership without deflecting. I owned my part: I should have pushed for a phased approach and said no to scope creep. I implemented changes: we adopted a \"strangler fig\" migration pattern for future work, we added integration test gates, and we created a scope change process—any new scope required a formal impact assessment. I also shared the lessons in an engineering all-hands so other teams could learn. Result: The migration eventually completed. The next major initia",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q05_project_that_failed.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you made a mistake as a leader. How did you recover?",
+          "text": "Situation: I had an engineer who was struggling—missed deadlines, disengaged in meetings. I assumed it was performance and put them on a PIP. Two weeks in, they shared they'd been dealing with a serious health issue and hadn't felt safe to disclose. I had escalated without understanding the full picture. Task: I needed to own my mistake, repair trust, and change how I handled similar situations. Action: I apologized directly: \"I made a mistake. I should have asked more questions before assuming. I'm sorry.\" I paused the PIP and had a real conversation about what support they needed. We agreed on a flexible arrangement—reduced hours, async where possible—and I connected them with our EAP. I also reflected on my process: I had skipped the \"what's going on?\" conversation and gone straight to formal process. I added a step to my manager playbook: before any performance process, I now ask \"Is there anything outside work affecting your capacity?\" I shared the lesson with my manager so she knew I'd made an error and was addressing it. Result: The engineer stayed, recovered, and eventually became a strong contributor. I learned that assuming the worst and escalating quickly can cause real ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q10_mistake_as_leader.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you realized you made the wrong call and had to reverse course. How did you handle it?",
+          "text": "Situation: I'd pushed for a monolithic architecture for a new service. I argued it would be faster to ship and we could split later. Six months in, we were struggling—deployments were slow, teams were stepping on each other, and we'd underestimated the coupling. The \"split later\" was becoming a major project. I had to admit I was wrong. Task: I needed to reverse the decision, communicate clearly, and get the team aligned on a new direction. Action: I first validated with the team that the current approach wasn't working—I didn't want to reverse based on my ego. We ran a retrospective and the data was clear: cycle time had doubled, incident rate was up. I owned it in the team meeting: \"I made the wrong call. I pushed for the monolith when we should have started with a modular design. I'm sorry for the rework.\" I presented a new plan: we'd extract the highest-friction modules first, with a 3-month timeline. I communicated to stakeholders: \"We're changing direction. Here's why and here's the revised timeline.\" I didn't blame anyone else. I added a step to my decision process: for architecture decisions, I now require a \"devil's advocate\" review before we commit. Result: We completed t",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/08_conflict_resolution/q04_wrong_call_reverse_course.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle missed deadlines or delays in the project?",
+          "text": "Situation: At a health-tech company, my team was building an integration with a major EHR vendor. We'd committed to a launch date to align with their release cycle—missing it would push us out 6 months. At the 60% mark, we discovered their API had undocumented rate limits that would require a significant architecture change. We were going to miss the deadline. Task: I needed to communicate early, reset expectations, and replan without damaging the relationship with the vendor or our leadership. Action: As soon as we confirmed the delay, I scheduled a call with the vendor and our leadership—within 24 hours. I presented the situation, root cause, and a revised timeline. I didn't blame the vendor; I framed it as a discovery we should have caught earlier. I proposed a phased approach: we'd deliver a limited scope by the original date (enough to preserve the relationship) and full scope 6 weeks later. I also ran a blameless post-mortem with the team to identify how we could have caught this earlier—we added API validation to our integration checklist. I sent weekly status updates to stakeholders until we shipped. Result: We delivered the limited scope on the original date and full scope",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/03_process_and_project_management/q02_missed_deadlines.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you made a technical compromise to meet a business deadline.",
+          "text": "Situation: At a SaaS company, we had committed to launching a new API for enterprise customers by the end of Q2. The contract had a hard deadline tied to a large deal. With six weeks left, we discovered that our planned authentication approach wouldn't scale to the customer's SSO requirements. A proper implementation would take four to five weeks; we had six for the entire integration. Task: I was the engineering manager for the API team. I had to decide whether to push for a delay—risking the deal—or ship a compromise that we could remediate later. Action: I convened a quick assessment with the tech lead and architect. We identified a shortcut: we could ship OAuth2 with a limited set of identity providers first, then add full SAML/SSO support in a follow-up release. I documented the compromise in an ADR: what we were shipping, what we were deferring, and the remediation plan with a target date. I presented this to the customer success and sales leads, explaining the trade-off and the 30-day follow-up commitment. They agreed. We also added the technical debt to our backlog with a \"must fix\" label and assigned an owner. Result: We shipped on time, the deal closed, and we delivered t",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/09_customer_and_business_focus/q03_technical_compromise_business_deadline.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time something went wrong (teams had integration issues after a change)",
+          "text": "The team documented changes in our wiki, but some teams had integration issues. I realized we were hasty launching without coordination. I led changes to our process, having the tech lead add Change Management to planning docs for the future.",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+          "license": "MIT"
+        }
+      ],
+      "template": "In my work as {current_role}, I made a mistake: {the_mistake}. It affected users for a short time, about a few hours. The cause was my own assumption. I had tested the main path and not the edge cases. As soon as I saw it, I told my lead, fixed it, and checked for similar cases. Then I added a test and a review step so the same kind of issue gets caught before release. Since then that check has caught problems twice, and I now ask clarifying questions earlier instead of filling gaps myself.",
+      "rules": [
+        "Name the mistake in the first sentence, using I (DEV Community, 'transparent confession').",
+        "Spend more time on repair and the permanent change than on the failure; about 20-30% failure, 20-30% response, 40-60% fix and lesson (DEV Community).",
+        "Own your specific part; name contributing conditions only without pointing fingers (Educative).",
+        "Pick a real mistake with some consequence, not a disguised strength (Hello Interview).",
+        "Make the lesson a concrete change, a checklist or test, not a slogan (AlgoMaster).",
+        "No blaming past employers or teammates (Hello Interview substack).",
+        "Say numbers as about. (synthesis)",
+        "Avoid: Fake failure or humblebrag, like caring too much (AlgoMaster, Hello Interview).",
+        "Avoid: Blame shifting to team, process or externals (AlgoMaster).",
+        "Avoid: Vague learning like 'plan better' (AlgoMaster).",
+        "Avoid: A tidy redemption arc with no cost sounds rehearsed (AlgoMaster).",
+        "Avoid: A disaster so large it raises judgment concerns, or claiming you never failed (AlgoMaster)."
+      ],
+      "sources": [
+        "https://www.hellointerview.com/community/questions/handling-work-mistake/cmrkcdr1611am09adp6u79lcd",
+        "https://algomaster.io/learn/behavioral/time-when-you-failed",
+        "https://dev.to/feng_zhang_cedb4581bee881/how-to-answer-tell-me-about-a-time-you-failed-in-a-tech-interview-1n05",
+        "https://www.educative.io/courses/grokking-the-devops-engineer-interview/failure-and-conflict-answers-without-blame",
+        "https://www.aboutamazon.com/news/workplace/amazon-leadership-principles-interview",
+        "https://www.aced.io/blog/the-complete-google-behavioral-interview-guide",
+        "https://hellointerview.substack.com/p/how-behavioral-interviews-really",
+        "https://levelup.gitconnected.com/the-production-incident-question-in-senior-interviews-how-to-answer-it-78c4e82fdf96"
+      ]
+    },
+    {
+      "id": "interview-hard-technical-problem",
+      "title": "Hardest technical problem / project you are proud of",
+      "qtypes": [
+        "technical",
+        "story"
+      ],
+      "variants": [
+        "Tell me about the hardest technical problem you have solved.",
+        "Tell me about your most challenging project.",
+        "What project are you most proud of?",
+        "Tell me about a technical challenge you faced and how you overcame it.",
+        "Describe a time the plan broke and you had to adapt."
+      ],
+      "scores": "Hello Interview (https://www.hellointerview.com/community/questions/challenging-project/cmnbz8oyk01uo0dadn40oq74u) lists clarity under ambiguity, ownership and perseverance, a challenge that is credible for your level, tradeoffs and judgment, and concrete reflection. For debugging-style stories it adds disciplined root-cause work and evidence the fix worked (https://www.hellointerview.com/community/questions/challenge-solution/cmohhxbvh159n07adk60d79g6). Amazon asks for \"I\" over \"we\" and quantified results (https://www.aboutamazon.com/news/workplace/amazon-leadership-principles-interview).",
+      "structure": [
+        "headline: Name the project and why it was hard in one sentence: the stakes, the constraint, what would break if nothing changed. (about 12 s)",
+        "your_role_and_ambiguity: State your own role and the unclear or broken part; how you turned it into concrete next steps. (about 12 s)",
+        "actions_and_tradeoffs: Two or three actions in order, the option you rejected and why, what you protected and what you let go. Use I. (about 30 s)",
+        "result_with_numbers: Before and after, with about-numbers; who used it. (about 12 s)",
+        "lesson: One concrete habit or technique you now use. (about 8 s)"
+      ],
+      "slots": [
+        {
+          "name": "project_name_and_stakes",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for the project; never invent one."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills actions_and_tradeoffs. If missing: Leave out the stack mention."
+        },
+        {
+          "name": "biggest_result",
+          "from": "notes",
+          "hint": "fills result_with_numbers. If missing: Say the outcome in words without a number."
+        },
+        {
+          "name": "domain",
+          "from": "notes",
+          "hint": "fills headline. If missing: Omit the domain."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about the hardest technical problem you have solved.",
+          "text": "I had never owned a feature across backend and UI, and the request was vague. I met with a support teammate and wrote down the exact questions the dashboard needed to answer, then built a small first version to confirm I was solving the right problem. When I found that one service's data lagged and made the page misleading, I traced the cause and added a freshness indicator instead of implying real-time data.",
+          "source": "https://www.hellointerview.com/community/questions/challenging-project/cmnbz8oyk01uo0dadn40oq74u",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about the hardest technical problem you have solved.",
+          "text": "An endpoint I owned failed only for certain customer names, even though normal test data passed. I compared a failing request with a passing one, built a minimal reproduction, and traced it to a formatting step that dropped characters. I fixed the logic, added a regression test with the exact failing case, and had a teammate check my reasoning before merging.",
+          "source": "https://www.hellointerview.com/community/questions/challenge-solution/cmohhxbvh159n07adk60d79g6",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about the hardest technical problem you have solved.",
+          "text": "We had six weeks to migrate a payments service while two senior engineers disagreed on the architecture. I set a decision deadline, ran a short design review with explicit tradeoffs, and asked each engineer to own one milestone. We finished on time with no payment failures in the first month.",
+          "source": "https://www.aced.io/blog/the-complete-google-behavioral-interview-guide",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Can you describe a time when you had to make a difficult technical decision? How did you approach it?",
+          "text": "Situation: At a healthcare SaaS company, we had to choose a database strategy for a new patient-data platform. We had three options: stick with our existing PostgreSQL and scale vertically, migrate to a distributed SQL solution like CockroachDB, or adopt a polyglot approach (Postgres for transactional, Cassandra for time-series). Each had trade-offs—cost, operational complexity, team expertise, and migration risk. There was no clear winner, and the team was split. Task: I had to make a decision with incomplete information, document the rationale, and get the team to commit even though not everyone agreed. Action: I ran a two-week evaluation: we built small prototypes for each option and measured latency, throughput, and operational overhead. I created a decision matrix with criteria (performance, cost, ops burden, team readiness) and weights. I also consulted our platform team and our CTO for input. The data pointed to starting with scaled PostgreSQL and planning a future migration path—we weren't at the scale yet to justify distributed SQL, and the team knew Postgres. I wrote an ADR (Architecture Decision Record) documenting the decision, alternatives considered, and the criteria ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/02_technical_leadership_and_decision_making/q03_difficult_technical_decision.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you handle technical debt while delivering new features?",
+          "text": "Situation: At a fintech startup, my team owned a payments service that had grown organically—lots of copy-paste, inconsistent error handling, and no integration tests. We were shipping features, but each release carried risk. Incidents were increasing, and we'd had two production outages in three months. Product wanted more features; I knew we had to invest in debt or things would get worse. Task: I needed to make technical debt visible, quantify the risk, and negotiate capacity for paydown without blocking delivery. Action: I created a simple debt register: each item had impact (e.g., \"causes 2–3 incidents/quarter\"), effort (story points), and a proposed slot. I presented it to product and leadership with a clear ask: 20% of our capacity for the next two quarters, or we'd continue to have reliability issues. I tied debt to business outcomes—\"reducing payment failures\" rather than \"refactoring code.\" I also identified quick wins we could do alongside feature work: adding integration tests for critical paths, extracting shared utilities. We agreed on a 80/20 split: 80% features, 20% debt. I tracked progress in our sprint reviews. Result: Over two quarters, we reduced incidents by 60",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/02_technical_leadership_and_decision_making/q02_technical_debt.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe a time when you faced a significant challenge as a manager. How did you handle it?",
+          "text": "Situation: I led a team of 14 at a fintech during a major regulatory deadline. We had six months to implement PCI-DSS compliance across our payment stack. Two senior engineers left unexpectedly, and we discovered our legacy system had significant gaps. Leadership was anxious; the board was watching. Task: I was responsible for delivering compliance on time while stabilizing the team and filling knowledge gaps. Action: I broke the work into phases: audit first (understand the gaps), then remediation, then certification. I brought in a compliance consultant to validate our approach and avoid rework. I redistributed work—promoted two mid-level engineers to own critical modules and paired them with the remaining senior. I ran weekly risk reviews with leadership, being transparent about trade-offs. When we hit a blocker with a third-party vendor, I escalated to our VP and negotiated a parallel path. I also protected the team from scope creep—we said no to non-compliance features. I held daily standups and bi-weekly retrospectives to catch issues early. Result: We achieved certification two weeks before the deadline. Zero compliance findings in the audit. I learned that breaking complex ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q01_significant_challenge_as_manager.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Your team's main product has a major outage during a holiday weekend. Walk me through your response.",
+          "text": "Situation: On the Saturday of Memorial Day weekend, our main product—a SaaS platform used by thousands of SMBs—went down. Our database primary failed and the failover didn't trigger correctly. I was the engineering manager on call. Several team members were traveling or offline. Customer support was getting flooded, and our status page was still green. Task: I had to coordinate the response: assess severity, communicate, mobilize resources, and support the team—all while many people were unavailable. Action: Within 15 minutes of the first alert, I confirmed the severity and updated our status page to \"Investigating.\" I reached out to the on-call engineer and our DBA—both were reachable. I created a war room channel and pulled in whoever was available. In the first 30 minutes, we established that the DB failover had failed; we needed to manually promote a replica. I delegated: the DBA would execute the failover, the on-call would monitor application health. I sent a brief update to our VP, customer success, and support leads every 30 minutes. I also asked our support lead to post a customer-facing message with our best ETA. We completed the failover in about 90 minutes. Once we were",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/10_scenario_based/q08_major_outage_holiday_weekend.md",
+          "license": "MIT"
+        },
+        {
+          "question": "What's your experience with scaling systems, and how have you approached it in the past?",
+          "text": "Situation: At a social gaming company, our matchmaking service was struggling under load. We'd grown from 10K to 500K daily active users in six months. P99 latency had gone from 80ms to 800ms, and we'd had two outages during peak hours. The database was the bottleneck—we were hitting connection limits and CPU saturation. Task: I led the effort to scale the system to support 2M DAU without a full rewrite, while maintaining reliability and controlling cost. Action: I started with profiling: we identified that 70% of our DB load was from a few hot queries. We added read replicas and moved read-heavy paths to them—that alone cut primary DB load by 40%. We introduced Redis for session and match-state caching, which reduced DB hits by another 30%. We also implemented connection pooling and query optimization. For the matchmaking logic itself, we sharded by region to distribute load. I set up load testing to validate our changes before each release. We considered a full microservices split but decided it was overkill—targeted optimizations got us there faster and cheaper. Result: We supported 2M DAU with p99 latency back under 100ms. We avoided a costly rewrite. Monthly infra cost increas",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/02_technical_leadership_and_decision_making/q06_scaling_systems.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you evaluate build vs. buy decisions for your team or organization?",
+          "text": "Situation: At a logistics company, we needed a workflow orchestration solution for our fulfillment pipeline—order processing, inventory updates, shipping integrations. We could build it ourselves or evaluate vendors like Temporal, Camunda, or a managed service. The team was split: some wanted to build for full control, others wanted to buy to move faster. Task: I had to run a structured evaluation and make a recommendation that balanced cost, fit, risk, and strategic value. Action: I defined requirements: support for long-running workflows, retries, observability, and our scale (10K workflows/day). I created an evaluation matrix: initial cost, TCO over 3 years, vendor lock-in risk, team ramp time, and fit with our stack. We ran 2-week spikes on building a minimal version vs. integrating Temporal. The build would take 3–4 months and require ongoing maintenance; Temporal fit 90% of our needs and had a strong community. I also considered vendor risk: Temporal was open-source, so we could self-host if needed. I presented the analysis to leadership with a recommendation to buy (Temporal), and we got approval. Result: We integrated Temporal in 6 weeks and had workflows running in product",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/02_technical_leadership_and_decision_making/q08_build_vs_buy.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you drive architectural decisions in a large organization with multiple teams?",
+          "text": "Situation: At a large enterprise, I led an initiative to standardize our event-driven architecture across six engineering teams. Each team had built their own patterns—different message brokers, inconsistent schemas, no shared contracts. We needed alignment to enable cross-team workflows and reduce operational fragmentation, but teams were protective of their autonomy. Task: I had to drive architectural decisions that would work across teams while building consensus and avoiding top-down mandates. Action: I formed a cross-team working group with one representative per team. We ran a series of workshops to identify pain points and requirements. I drafted an RFC (Request for Comments) proposing a standard: Kafka as the message broker, Avro for schemas, and a shared registry. I circulated it for feedback and incorporated concerns—one team needed a different retention policy, so we added configuration for that. I documented decisions in ADRs so future teams could understand the rationale. I also proposed a phased rollout: new services first, existing services as they touched the domain. I presented to engineering leadership and got buy-in before we started. Result: Within a year, five ",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/02_technical_leadership_and_decision_making/q07_architectural_decisions.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Describe how you would debug a memory leak in a Node.js application.",
+          "text": "I would use tools like Chrome DevTools, `heapdump`, or `clinic.js` to analyze heap snapshots and identify retained objects.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        }
+      ],
+      "template": "The hardest problem I have worked on was {project_name_and_stakes}. The difficulty was that the requirements were unclear and the constraint was tight. I owned the work, and first I pinned down exactly what had to be true for it to count as done. Then I did two things: I built a small first version to test the riskiest part using {tech_stack}, and I chose one approach over another because it was easier to roll back, accepting a slower first release. {biggest_result}. What I took from it is to validate the riskiest assumption early, and I still start projects that way.",
+      "rules": [
+        "Open with the stakes and the constraint, not the backstory (Hello Interview, https://hellointerview.substack.com/p/how-behavioral-interviews-really).",
+        "Say I for your own actions, we only for team results (Amazon, aboutamazon.com interview guide).",
+        "Spend most of the time on your actions and the tradeoff you made, not on how hard it was (AlgoMaster, https://algomaster.io/learn/behavioral/delivering-under-challenge).",
+        "Give a before-and-after with about-numbers; if no exact numbers, use relative terms (Hello Interview substack).",
+        "Pick a challenge that fits your level; not a trivial task (Hello Interview community page).",
+        "End with one concrete habit you kept.",
+        "Professional register, 45-90 seconds spoken. (synthesis)",
+        "Avoid: Describing suffering instead of strategy, such as 'I did not sleep for a week' (AlgoMaster).",
+        "Avoid: Hiding tradeoffs by claiming nothing was sacrificed (AlgoMaster).",
+        "Avoid: Mostly following existing patterns and asking a teammate each time; shows no independent problem-solving (Hello Interview, labeled weak).",
+        "Avoid: Guessing until tests pass with no root cause (Hello Interview, labeled weak)."
+      ],
+      "sources": [
+        "https://www.hellointerview.com/community/questions/challenging-project/cmnbz8oyk01uo0dadn40oq74u",
+        "https://www.hellointerview.com/community/questions/challenge-solution/cmohhxbvh159n07adk60d79g6",
+        "https://algomaster.io/learn/behavioral/delivering-under-challenge",
+        "https://hellointerview.substack.com/p/how-behavioral-interviews-really",
+        "https://www.aboutamazon.com/news/workplace/amazon-leadership-principles-interview",
+        "https://www.aced.io/blog/the-complete-google-behavioral-interview-guide",
+        "https://rework.withgoogle.com/intl/en/guides/a-guide-to-structured-interviewing-for-better-hiring-practices",
+        "https://www.techinterviewhandbook.org/behavioral-interview/"
+      ]
+    },
+    {
+      "id": "interview-leadership-no-authority",
+      "title": "Leading without authority, influencing",
+      "qtypes": [
+        "story"
+      ],
+      "variants": [
+        "Tell me about a time you led without authority.",
+        "Tell me about a time you influenced someone who disagreed with you.",
+        "How do you get buy-in for a technical decision?",
+        "Tell me about a time you pushed back on a design."
+      ],
+      "scores": "AceRound (page read) lists five scored parts: real stakes and a deadline, named resistance, a concrete lever (data, pilot, trade), a measurable outcome, and a retrospective note. https://www.aceround.app/blog/influence-without-authority-interview-answer/ Chitamoor: persuasion, data and relationships over title; listen first, advocate second.",
+      "structure": [
+        "headline: One sentence: who I needed to persuade and what for. (about 10 s)",
+        "resistance: Who disagreed and why their view made sense from where they sat. (about 15 s)",
+        "lever: What I did: data, prototype, pilot, or a trade, not just talking. (about 25 s)",
+        "outcome: What changed, measurable. (about 15 s)",
+        "retrospective: One thing I'd do earlier or differently. (about 10 s)"
+      ],
+      "slots": [
+        {
+          "name": "disagreement",
+          "from": "notes",
+          "hint": "fills resistance. If missing: Ask for a real disagreement; don't invent a person."
+        },
+        {
+          "name": "lever",
+          "from": "notes",
+          "hint": "fills lever. If missing: Say 'I tested it and showed the result' only if notes support a test."
+        },
+        {
+          "name": "outcome",
+          "from": "notes",
+          "hint": "fills outcome. If missing: State the decision that changed, no number."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about a time you led without authority.",
+          "text": "A senior engineer on another team proposed a shared caching layer for a feature I owned. I was fairly sure it would introduce a race condition under our traffic pattern. Instead of arguing it in the design review, I built a small load-test prototype over two days that reproduced it under realistic concurrency. I shared the repro and a proposed lock strategy, and he agreed to add the fix before we merged. In hindsight, I should have raised the traffic-pattern concern earlier in the design doc phase.",
+          "source": "https://www.aceround.app/blog/influence-without-authority-interview-answer/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you led without authority.",
+          "text": "I couldn't mandate anything—I had to persuade. I started by understanding each team's motivations. When we had a recommendation, I socialized it informally before the formal review so no one was surprised.",
+          "source": "https://chitamoor.github.io/interview-prep/category/communication-and-influence/q02_influence_without_authority",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you led without authority.",
+          "text": "You found the one engineer who thought the project was a bad idea.",
+          "source": "https://www.techinterview.org/post/3233476405/senior-engineers-behavioral-interview-answers/?format=md",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "How do you influence decisions when you don't have direct authority?",
+          "text": "Situation: At a mid-size company, I led a platform team but had no authority over the product or infrastructure teams. We needed to standardize our deployment pipeline across five teams to reduce release friction and incidents. The infra team had their own preferred tooling, and product wanted to keep their current workflow. I couldn't mandate anything—I had to persuade. Task: I had to influence a cross-team decision without formal authority over the stakeholders. Action: I started by understanding each team's motivations. I had 1:1s with the infra lead (reliability, security), the product eng lead (developer experience), and the DevOps lead (operational simplicity). I found common ground: everyone wanted fewer production incidents. I gathered data—we'd had 12 incidents in the prior quarter, and 8 were deployment-related. I built a proposal that addressed each group's concerns: standardized tooling with team-specific configs, a phased rollout, and shared ownership of the runbooks. I recruited allies: the VP of Engineering cared about velocity; I showed how the proposal would reduce deployment time. I didn't push my preferred tool—I framed it as \"let's pick one standard together\" an",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/11_communication_and_influence/q02_influence_without_authority.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you build buy-in for a major change initiative?",
+          "text": "Situation: We needed to adopt a new incident response framework—moving from ad hoc firefighting to a structured PagerDuty-based on-call rotation with postmortems. Engineers saw it as more process and bureaucracy. We had 30 engineers across three teams, and past \"process improvements\" had been rolled out top-down and largely ignored. Task: I was responsible for driving adoption. The goal was 100% participation in the new on-call model within six months, but I knew I couldn't mandate it—I had to build genuine buy-in. Action: I started by involving skeptics early. I pulled together a working group of six engineers—including two who'd complained about process—and asked them to help design the rotation and postmortem template. They shaped the rules: how often we'd rotate, what constituted a \"major\" incident, and what postmortems would look like. I also created quick wins: we ran a dry run with a non-production system, and the first real incident under the new process was resolved 40% faster because we had clear ownership. I shared that metric widely. I communicated the \"why\" in every channel—all-hands, Slack, and 1:1s—tying it to engineer burnout and customer trust. I addressed concerns",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/12_change_management_and_transformation/q05_build_buy_in_major_change.md",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you ensure cross-team collaboration in larger projects?",
+          "text": "Situation: At an e-commerce company, we launched a project that required coordination across four teams: my platform team, the mobile team, the payments team, and the fulfillment team. We had a 12-week timeline. Each team had different priorities, and there was no clear owner for the integration layer. Early on, we had handoff delays and misaligned APIs. Task: I needed to establish coordination mechanisms so we could deliver as one unit without creating bureaucracy. Action: I proposed a lightweight structure: a weekly sync with tech leads from each team, a shared doc with API contracts and ownership, and a RACI for integration points. I volunteered to own the integration layer since my team was central. I set up a Slack channel for real-time unblocking. When the mobile team fell behind due to an iOS release, I worked with their lead to de-scope their Phase 1 contribution and documented what would slip to Phase 2. I also ran a kickoff where we aligned on success criteria and escalation paths—so when priorities conflicted, we knew who to involve. Result: We shipped in 11 weeks. The shared doc and weekly sync became a template for future cross-team projects. We had one escalation to l",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/03_process_and_project_management/q03_cross_team_collaboration.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you disagreed with a senior leader's decision. How did you handle it?",
+          "text": "Situation: Our VP of Engineering decided to consolidate our three platform teams into one to \"reduce duplication.\" I led one of those teams and believed the consolidation would slow us down—we had different domains, different customers, and merging would create a 40-person team with unclear ownership. Task: I needed to raise my concerns without undermining the VP or appearing resistant to change. Action: I requested a private 1:1. I came prepared with data: our team's cycle time, incident ownership, and stakeholder satisfaction. I framed it as \"I want to understand the rationale and share what I'm seeing.\" I listened first—he was concerned about resource efficiency and cross-team coordination. I proposed an alternative: keep the teams but create a shared platform council for alignment, and consolidate only the DevOps function. I wrote a one-pager comparing both approaches. I made clear that if he decided to proceed with consolidation, I would support it and make it work. Result: He chose a hybrid: we kept two teams and merged the third into the larger one. He thanked me for the pushback and the alternative. I learned that disagreeing respectfully—with data, in private, with alterna",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q02_disagreed_with_senior_leader.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you had to manage up — influencing your own manager or leadership.",
+          "text": "Situation: My manager wanted to consolidate our team's on-call with another team to \"reduce load.\" I believed it would hurt both teams—different domains, different runbooks, and our team already had sustainable coverage. I needed to influence the decision without undermining her. Task: I had to make my case in a way that respected her authority and helped her make a better decision. Action: I studied her priorities: she cared about cost, engineer satisfaction, and reliability. I gathered data: our current on-call load (pages per week, MTTR), the other team's stack complexity, and the cost of cross-training. I requested a 1:1 and framed it as \"I want to share some data that might affect the consolidation plan.\" I presented the trade-offs: consolidation would save one FTE but increase MTTR by an estimated 40% and require 3 months of cross-training. I proposed an alternative: keep teams separate but create a shared escalation path for overlap. I made clear I'd support whatever she decided. Result: She paused the consolidation and asked for a 90-day pilot of the shared escalation model. It worked—we reduced overlap incidents without merging. She later told me she appreciated the data-d",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/06_behavioral_and_situational/q08_manage_up.md",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time in which you had a conflict and needed to influence somebody else.",
+          "text": "Situation: I was the team lead of a school project about building a social network mobile web app. Our designer's midterms were approaching and didn't have time to produce the mockups. Our front-end person was rushing him for the mockups so that he could proceed with his work, and that was stressing the designer out. The atmosphere in the team was tense. Task: As the team lead, I had to resolve the tension between the front-end developer and the designer so that the team could work together peacefully and complete the project on time. Action: I spoke to the front-end developer to ask him why he was rushing the designer for the designs. He said that he wanted the designs early because it would be a waste of time rebuilding if the designer designed something different eventually. I explained to him that the midterm dates were out of the designer's control and we had to be more understanding about each other's schedules. I spoke to the designer to get a rough idea of what he had in mind and asked him when he could commit to producing the high-fidelity designs. He replied that he could start on them as soon as his midterms were over. I explained to him why the front-end developer was p",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you influenced people without authority.",
+          "text": "Situation: \"Our team's mobile app crash rate had crept up over two quarters. Most crashes came from a shared networking library owned by a platform team in another office.\" Obstacle: \"The platform team had a full roadmap and no reason to prioritise our problem. I had no authority over them.\" Action: \"I spent a week grouping our crash reports and found that one retry bug caused about 60% of them. I wrote a two-page doc with the evidence, a proposed fix and an offer: I would write the patch and the tests if they would review and release it. I booked thirty minutes with their tech lead and started with their goals, since they were trying to cut support tickets too, and our crashes were generating some of them.\" Result: \"They accepted the offer. I wrote the patch, they reviewed it in two rounds, and it shipped in their next release. Our crash rate dropped by roughly half within a month, and two other app teams that used the library saw the same improvement. The platform team later asked me to review a related change.\"",
+          "source": "https://github.com/Ralpberry-Labs/tech-interview-handbook-behavioral#more-sample-answers",
+          "license": "CC-BY-4.0"
+        },
+        {
+          "question": "Tell me about a technical decision with broad impact. (cross-team, no reporting line)",
+          "text": "Situation: \"Our organisation had eight product teams each running their own deployment scripts. Incidents caused by deploys were our largest category of outages.\" Task: \"Nobody owned the problem. I proposed to my director that I would spend a quarter on it as my main project.\" Action: \"I interviewed a lead from every team to understand why their scripts differed. Most differences were accidental, but two were real needs: one team needed canary releases, and one had strict audit requirements. I wrote a proposal for a shared pipeline that covered both, with a migration guide and an explicit list of what teams would lose. I ran a review with all eight leads, changed the design twice based on their feedback, and migrated the two most sceptical teams first, pairing with their engineers, so the others could see it work.\" Result: \"Seven of eight teams migrated within two quarters; the last had a valid reason to wait and we documented it. Deploy-related incidents fell by about two thirds over the following year, and the pipeline now has its own team.\"",
+          "source": "https://github.com/Ralpberry-Labs/tech-interview-handbook-behavioral#more-sample-answers",
+          "license": "CC-BY-4.0"
+        }
+      ],
+      "template": "On {disagreement}, I didn't have the authority to decide, and the other person had a reasonable view from where they sat. Rather than argue it, I {lever} and showed them the result. They agreed, and {outcome}. Looking back, I'd raise it earlier in the design stage. In general I try to understand what each person cares about first, then bring evidence they can look at themselves.",
+      "rules": [
+        "Name the person who disagreed and say why they had a fair point (AceRound).",
+        "Use evidence or a small pilot, not persuasion alone (AceRound, Chitamoor).",
+        "Listen to motivations first; frame the proposal around their goals (Chitamoor).",
+        "Align people before the formal meeting (Chitamoor).",
+        "End with a lesson stated as something you now do (techinterview.org).",
+        "Keep to one story, 45-90 seconds (synthesis).",
+        "Avoid: A vague 'I explained my view' with no lever (AceRound).",
+        "Avoid: Taking all the credit (search-listing guidance).",
+        "Avoid: Treating the other person as the problem (synthesis)."
+      ],
+      "sources": [
+        "https://www.aceround.app/blog/influence-without-authority-interview-answer/",
+        "https://chitamoor.github.io/interview-prep/category/communication-and-influence/q02_influence_without_authority",
+        "https://www.techinterview.org/post/3233476405/senior-engineers-behavioral-interview-answers/?format=md",
+        "https://sheldonwangrjt.github.io/interviews/behavioral-leading-without-authority"
+      ]
+    },
+    {
+      "id": "interview-logistics",
+      "title": "Logistics on a recruiter screen (location, authorization, start date, travel, availability)",
+      "qtypes": [
+        "location",
+        "authorization",
+        "start",
+        "travel"
+      ],
+      "variants": [
+        "Where are you located / are you open to relocating?",
+        "Are you authorized to work in the US, and will you need sponsorship?",
+        "When can you start?",
+        "Are you able to travel / what hours can you work?",
+        "Are you currently employed / what's your notice period?"
+      ],
+      "scores": "The recruiter has to record a fact. PracHub (page read): 'This is a check the recruiter has to record. Decide which facts they need, and stop there.' https://prachub.com/interview-questions/recruiter-screen-current-work-what-you-want-next-level-and-work-authorization Formation: be ready with a clear response to availability. https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions",
+      "structure": [
+        "answer: The fact asked, in one plain sentence. Nothing else. (about 5 s)",
+        "one_clarifier: Only if the answer depends on it: one short qualifier (a time window, a notice period). (about 5 s)",
+        "hand_back: Return the turn: a question about the role or a line on the work. Never repeat the fact. (about 5 s)"
+      ],
+      "slots": [
+        {
+          "name": "city_and_hours",
+          "from": "notes",
+          "hint": "fills answer. If missing: Ask for the current location and working hours; don't guess."
+        },
+        {
+          "name": "authorization_status",
+          "from": "notes",
+          "hint": "fills answer. If missing: Ask; do not state a status that is not in notes."
+        },
+        {
+          "name": "start_window",
+          "from": "notes",
+          "hint": "fills answer. If missing: Say 'about two weeks after an offer' only if notes allow; else ask."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Where are you located / are you open to relocating?",
+          "text": "Yes, I am authorized and do not require sponsorship.",
+          "source": "https://codesignal.com/learn/courses/recruiter-screens-in-practice/lessons/understanding-recruiter-screens-and-basic-qualifications",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Where are you located / are you open to relocating?",
+          "text": "I would need to give my current employer two weeks' notice after accepting a written offer. Does that fit the timeline you have in mind?",
+          "source": "https://himalayas.app/advice/when-can-you-start",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Where are you located / are you open to relocating?",
+          "text": "Be ready with a clear response, especially if you're currently employed or have any commitments.",
+          "source": "https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Message to another company's recruiter after receiving an offer (expedite the process)",
+          "text": "Hello [PERSON], I just wanted to update you on my own process. I've just received an offer from [COMPANY] which is quite strong. That said, I'm really excited about [YOUR AMAZING COMPANY] and really want to see if we can make it work. Since my timeline is now compressed, is there anything you can do to expedite the process?",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules/",
+          "license": "MIT"
+        }
+      ],
+      "template": "{fact_sentence} {optional_one_qualifier} What does the day-to-day on this team look like? Fact lines: location, I'm in {city_and_hours}. Authorization, {authorization_status}. Start, about {start_window} after an offer.",
+      "rules": [
+        "Answer the question asked, plainly, once, then stop (kit interview-recruiter-screen rule 1; PracHub 'and stop there').",
+        "No unprompted concession: don't volunteer flexibility, deadlines or gaps (kit interview-recruiter-screen, Qureshi).",
+        "State the fact as a person would say it: 'I'm in {city}, so I work {zone} hours.' Not a clipped fragment (kit rule 3).",
+        "End by returning to the role: one question about the work (kit rule 4; Himalayas hand-back).",
+        "Be direct and honest on authorization; never guess (CodeSignal; Himalayas).",
+        "Have the start-date line ready before the call (Formation).",
+        "Avoid: Volunteering extra flexibility or a floor nobody asked for (kit interview-recruiter-screen).",
+        "Avoid: Offering the fact twice or restating it after the recruiter has noted it (synthesis).",
+        "Avoid: Guessing at authorization or dates (Himalayas).",
+        "Avoid: Telling a recruiter you can start immediately when it isn't true (Cake, from search listing)."
+      ],
+      "sources": [
+        "https://codesignal.com/learn/courses/recruiter-screens-in-practice/lessons/understanding-recruiter-screens-and-basic-qualifications",
+        "https://himalayas.app/advice/when-can-you-start",
+        "https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions",
+        "https://prachub.com/interview-questions/recruiter-screen-current-work-what-you-want-next-level-and-work-authorization",
+        "https://www.themuse.com/advice/when-can-you-start-interview-question",
+        "https://www.glassdoor.com/blog/guide/date-available-for-work/"
+      ]
+    },
+    {
+      "id": "interview-questions-to-ask",
+      "title": "Questions to ask the interviewer or recruiter",
+      "qtypes": [],
+      "variants": [
+        "Do you have any questions for me?",
+        "What would you like to know about the team?",
+        "Anything you want to ask about the role?",
+        "Any questions about the company?"
+      ],
+      "scores": "Interest in the role and judgment. Tech Interview Handbook's author notes that candidates with no questions may come across as less interested in the role (https://techinterviewhandbook.org/questions-to-ask, search listing only, page 403). freeCodeCamp advises asking only questions whose answers affect your decision (https://www.freecodecamp.org/news/how-to-interview-your-interviewers-when-youre-looking-for-a-job-d848bc3a910/).",
+      "structure": [
+        "headline: Ask 2 or 3 questions matched to who is in the room. (about 5 s)",
+        "role_question: One on the work: what the first months or biggest challenge look like. (about 15 s)",
+        "team_question: One on team process: code review, deploys, onboarding. (about 15 s)",
+        "process_question: Confirm next steps and timeline before ending. (about 10 s)"
+      ],
+      "slots": [
+        {
+          "name": "interviewer_role",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask a general role question."
+        },
+        {
+          "name": "stack_detail",
+          "from": "post",
+          "hint": "fills team_question. If missing: Ask about code review and deploys without naming a stack."
+        },
+        {
+          "name": "stage",
+          "from": "notes",
+          "hint": "fills process_question. If missing: Ask about next steps."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Do you have any questions for me?",
+          "text": "What is the hiring process? / Tell me a little about the tech team. / What are the biggest challenges for this role? / Describe the code review process. / What are the plans for onboarding new hires?",
+          "source": "https://www.freecodecamp.org/news/how-to-interview-your-interviewers-when-youre-looking-for-a-job-d848bc3a910/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Do you have any questions for me?",
+          "text": "Why is this job open? / How big is the team and what does it look like? / How are projects planned and prioritized? / Where is your tech debt and are you doing anything to address it? / What excites you the most about the company's future?",
+          "source": "https://arc.dev/talent-blog/questions-to-ask-at-an-interview/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Do you have any questions for me?",
+          "text": "What do day-to-day tasks look like for a software engineer on the team? / How are decisions made within the team? Is it a top-down approach or more collaborative? / Can you describe the deployment process and release cycles?",
+          "source": "https://dev.to/educative/the-best-questions-to-ask-during-software-engineering-interviews-59e2",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Do you have any questions for us? (technical work)",
+          "text": "What are the engineering challenges that the company/team is facing? What has been the worst technical blunder that has happened in the recent past? How did you guys deal with it? What changes were implemented afterwards to make sure it didn't happen again? What is the most costly technical decision made early on that the company is living with now? What is the most fulfilling/exciting/technically complex project that you've worked on here so far? I do/don't have experience in domain X. How important is this for me to be able to succeed?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (about the role)",
+          "text": "What qualities do you look out for when hiring for this role? What would be the most important problem you would want me to solve if I joined your team? What does a typical day look like in this role? What would I work on if I joined this team and who would I work most closely with?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (culture and welfare)",
+          "text": "What is the most frustrating part about working here? What is unique about working at this company that you have not experienced elsewhere? What is something you wish were different about your job? What is your policy on working from home/remotely?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (to an engineering manager)",
+          "text": "How do you train/ramp up engineers who are new to the team? What does success look like for your team/project? What are the strengths and weaknesses of the current team? What is being done to improve upon the weaknesses? Can you tell me about a time you resolved an interpersonal conflict?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (company direction)",
+          "text": "How does the company decide on what to work on next? Which companies are your main competitors and what differentiates your company? What are your highest priorities right now? For example, new features, new products, solidifying existing code, reducing operations overhead?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (engineering practices)",
+          "text": "How do you evaluate new technologies? Who makes the final decisions? How does the engineering team balance resources between feature requests and engineering maintenance? What is your stack? What is the rationale for/story behind this specific stack? How would you describe your engineering culture?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any questions for us? (to a senior manager, management philosophy)",
+          "text": "What is your management philosophy? What role does the manager play in making technical decisions? How do your engineers know what to work on each day? What opportunities for growth will your team provide?",
+          "source": "https://www.techinterviewhandbook.org/final-questions",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any final questions? (culture and welfare)",
+          "text": "What is the most frustrating part about working here? What is unique about working at this company that you have not experienced elsewhere? What is something you wish were different about your job? How is individual performance measured? What do you like about working here? What is your policy on working from home/remotely? What does the company do to nurture and train its employees? Does the company culture encourage entrepreneurship and creativity? Could you give me any specific examples?",
+          "source": "https://www.techinterviewhandbook.org/final-questions/",
+          "license": "MIT"
+        },
+        {
+          "question": "Do you have any final questions? (company direction)",
+          "text": "How does the company decide on what to work on next? What assurance do you have that this company will be successful? Which companies are your main competitors and what differentiates your company? What are your highest priorities right now? For example, new features, new products, solidifying existing code, reducing operations overhead?",
+          "source": "https://www.techinterviewhandbook.org/final-questions/",
+          "license": "MIT"
+        }
+      ],
+      "template": "Thanks, I have a couple. First, what does success look like in the first few months for someone in this role? Second, how does the team handle {stack_detail}, for example code review and releases? And last, what are the next steps and timeline from here?",
+      "rules": [
+        "Ask 2 or 3, not all (freeCodeCamp: only questions whose answers matter).",
+        "Match to the audience; no technical questions to a non-technical screener, no pay questions to peers (freeCodeCamp, Arc).",
+        "Skip compensation and vacation early (Arc).",
+        "Confirm next steps before closing (freeCodeCamp).",
+        "Follow up on the why behind answers (Arc).",
+        "Synthesis: say each question in one spoken sentence, no preamble.",
+        "Avoid: No questions at all (Tech Interview Handbook, from listing).",
+        "Avoid: Asking questions just for the sake of it (Arc).",
+        "Avoid: Compensation or vacation too early (Arc).",
+        "Avoid: Wrong audience for the question (Arc, freeCodeCamp)."
+      ],
+      "sources": [
+        "https://www.freecodecamp.org/news/how-to-interview-your-interviewers-when-youre-looking-for-a-job-d848bc3a910/",
+        "https://arc.dev/talent-blog/questions-to-ask-at-an-interview/",
+        "https://dev.to/educative/the-best-questions-to-ask-during-software-engineering-interviews-59e2",
+        "https://techinterviewhandbook.org/questions-to-ask"
+      ]
+    },
+    {
+      "id": "interview-salary",
+      "title": "Salary question on a recruiter call",
+      "qtypes": [
+        "salary"
+      ],
+      "variants": [
+        "What are your salary expectations?",
+        "What are you making now?",
+        "What range are you looking for?"
+      ],
+      "scores": "The recruiter is qualifying you against a budget, not testing you. Whoever names a number first loses information (interviewing.io, https://interviewing.io/blog/negotiate-salary-recruiter).",
+      "structure": [
+        "deflect_current_pay: Decline to share current pay, warmly, in one sentence. (about 8 s)",
+        "no_number_yet: Say you do not have a specific number and want to learn the role first. (about 8 s)",
+        "ask_range: If pushed, ask for their range and say whether it is in the ballpark. (about 10 s)",
+        "back_to_scope: Return to the work: one question about the role. (about 8 s)"
+      ],
+      "slots": [
+        {
+          "name": "posted_range",
+          "from": "post",
+          "hint": "fills ask_range. If missing: omit; ask for their range"
+        }
+      ],
+      "examples": [
+        {
+          "question": "What are your salary expectations?",
+          "text": "I'd rather not share my current salary, and I don't have a specific number in mind yet. I'd like to learn more about the role first.",
+          "source": "https://fearlesssalarynegotiation.com/the-dreaded-salary-question/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "What are your salary expectations?",
+          "text": "It sounds like you're trying to qualify me for a salary range. If you want to tell me what that range is, I'm happy to tell you if it's in the ballpark.",
+          "source": "https://fearlesssalarynegotiation.com/the-dreaded-salary-question/",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "What are your salary expectations?",
+          "text": "I don't have the data yet to give you a number I'd stand behind. I'd rather understand the role and then talk before anything is decided.",
+          "source": "https://interviewing.io/blog/negotiate-salary-recruiter",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "What are your salary expectations? / What are you currently making? / Do you have other offers? (defer script)",
+          "text": "Yeah, [COMPANY_NAME] sounds great! I really thought this was a good fit, and I'm glad that you guys agree. Right now I'm talking with a few other companies so I can't speak to the specific details of the offer until I'm done with the process and get closer to making a decision. But I'm sure we'll be able to find a package that we're both happy with, because I really would love to be a part of the team.",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules",
+          "license": "MIT"
+        },
+        {
+          "question": "You have an offer. What do you think? (buy time, defer to others)",
+          "text": "I'll look over some of these details and discuss it with my [FAMILY/CLOSE_FRIENDS/SIGNIFICANT_OTHER]. I'll reach out to you if I have any questions. Thanks so much for sharing the good news with me, and I'll be in touch!",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules",
+          "license": "MIT"
+        },
+        {
+          "question": "Email to a company still interviewing you after you received another offer",
+          "text": "Hello [PERSON], I just wanted to update you on my own process. I've just received an offer from [COMPANY] which is quite strong. That said, I'm really excited about [YOUR AMAZING COMPANY] and really want to see if we can make it work. Since my timeline is now compressed, is there anything you can do to expedite the process?",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you compare this offer with others? (signal an alternative)",
+          "text": "I 've received another offer from [OTHER CORP] that's very compelling on salary, but I really love the mission of [YOUR COMPANY] and think that it would overall be a better fit for me.",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules",
+          "license": "MIT"
+        },
+        {
+          "question": "What are you currently making / what are the details of your offer?",
+          "text": "\"Yeah, [COMPANY_NAME] sounds great! I really thought this was a good fit, and I'm glad that you guys agree. Right now I'm talking with a few other companies so I can't speak to the specific details of the offer until I'm done with the process and get closer to making a decision. But I'm sure we'll be able to find a package that we're both happy with, because I really would love to be a part of the team.\"",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules/",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you communicate an alternative to a package (BATNA)?",
+          "text": "I'm also considering going back to grad school and getting a Master's degree in Postmodern Haberdashery. I'm excited about [YOUR COMPANY] though and would love to join the team, but the package has to make sense if I'm going to forego a life of ironic hatmaking.",
+          "source": "https://www.techinterviewhandbook.org/negotiation-rules/",
+          "license": "MIT"
+        }
+      ],
+      "template": "I'd rather not share my current pay, and I don't have a specific number in mind yet. I'd like to understand the scope first. If you can share the range for the role, I'm happy to tell you whether it's in the ballpark. What does the day to day look like?",
+      "rules": [
+        "Never name a number first and never give current pay (Doody; interviewing.io).",
+        "If the posting shows a range, confirming it is in the ballpark is not a concession: say it once, warmly, then move to scope.",
+        "Never say a figure below the posted range; never 'upper end' unprompted (see kit entry interview-salary-deflect).",
+        "Avoid: Naming a number first",
+        "Avoid: Giving current salary",
+        "Avoid: Volunteering a floor or flexibility"
+      ],
+      "sources": [
+        "https://fearlesssalarynegotiation.com/the-dreaded-salary-question/",
+        "https://interviewing.io/blog/negotiate-salary-recruiter"
+      ]
+    },
+    {
+      "id": "interview-system-design-screen",
+      "title": "System design walk-through at screen level (45 to 90 seconds spoken)",
+      "qtypes": [
+        "technical"
+      ],
+      "variants": [
+        "How would you design a rate limiter?",
+        "Walk me through how you would design this system at a high level.",
+        "Design a URL shortener.",
+        "How would you architect this feature end to end?",
+        "What are the main components and one trade-off?"
+      ],
+      "scores": "Interviewers want a workable design, clear requirements and explicit trade-offs, not a perfect solution (Exponent system design intro, https://www.aced.io/courses/software-engineering/system-design-interviews/intro-architecture: 'Interviewers don't expect you to create a 100% perfect solution'; 'Explicitly communicate your tradeoff considerations'). Hello Interview's delivery framework scores clear requirements first, then a high-level design that satisfies the API (https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery).",
+      "structure": [
+        "restate_and_requirements: Restate the system in one line and give two or three requirements, functional and one or two non-functional with a number if you can. (about 15 s)",
+        "core_components: Name the main components in data-flow order: entry point, service, storage, cache or queue. (about 25 s)",
+        "one_trade_off: Pick one decision and say both sides and why you chose one (for example fail open versus fail closed, consistency versus availability). (about 20 s)",
+        "scale_and_check_in: One sentence on how it scales or what breaks first, then ask whether to go deeper. (about 15 s)"
+      ],
+      "slots": [
+        {
+          "name": "system_being_designed",
+          "from": "post",
+          "hint": "fills restate_and_requirements. If missing: Use the interviewer's own prompt; do not guess the system."
+        },
+        {
+          "name": "requirements",
+          "from": "notes",
+          "hint": "fills restate_and_requirements. If missing: Derive from the interviewer's prompt only; ask a clarifying question instead."
+        },
+        {
+          "name": "components_and_stack",
+          "from": "notes",
+          "hint": "fills core_components. If missing: Use generic components (API, service, database, cache); name a specific product only if the notes list it."
+        },
+        {
+          "name": "trade_off",
+          "from": "notes",
+          "hint": "fills one_trade_off. If missing: Use a generic trade-off tied to the prompt; do not claim you made it in a past job."
+        },
+        {
+          "name": "past_scale_reference",
+          "from": "notes",
+          "hint": "fills scale_and_check_in. If missing: Leave the sentence out; never invent traffic numbers."
+        }
+      ],
+      "examples": [
+        {
+          "question": "How would you design a rate limiter?",
+          "text": "I would clarify first: the system should identify clients by user ID, IP or API key, limit requests by configurable rules, and add less than about five milliseconds per check. For the design, the limiter sits at the edge, in the API gateway or load balancer, and holds per-client state against the rules. I would use a token bucket, and the main decision is bucket size and refill rate. The failure trade-off is what happens if the limiter goes down: failing open risks overloading the backend, failing closed can take the API offline, so I would fail open for most traffic and alert. Want me to go deeper on the shared counter store?",
+          "source": "https://hellointerview.substack.com/p/design-a-rate-limiter",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "How would you design a rate limiter?",
+          "text": "Before I draw anything, I'd like to pin down the requirements as a black box: what the service has to do, not how. Then, do you want me to do the math on scale or skip it? I will keep numbers round. For the design I'll start with storage and then the services that connect it to the API. I am thinking out loud, so tell me where to go deeper. One trade-off: with a relational database I get a stricter schema but I scale up before out, and I would accept that at this size.",
+          "source": "https://interviewing.io/guides/system-design-interview/part-three",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "How would you design a rate limiter?",
+          "text": "I'll clarify the problem before designing. At a high level: clients call an API, a service handles the request, and a data store and cache sit behind it. The decision I want to flag is cache versus consistency: serving from cache is faster, but data can be stale, and I would accept that for reads and keep writes consistent. If we scale, the first bottleneck is the database, so I'd add read replicas. Should I expand on any of that?",
+          "source": "https://www.aced.io/courses/software-engineering/system-design-interviews/intro-architecture",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "What are the benefits of using a reverse proxy like NGINX in a backend architecture?",
+          "text": "NGINX can handle load balancing, SSL termination, caching, and serve static content efficiently, offloading work from application servers.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "How would you scale a backend application to handle increased load?",
+          "text": "I would use horizontal scaling with load balancers, implement caching layers, use asynchronous processing, and ensure the database can handle the load via sharding or replication.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "What is the difference between vertical and horizontal scaling?",
+          "text": "Vertical scaling adds more resources (CPU, RAM) to an existing server, while horizontal scaling adds more servers to distribute the load.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "Explain the role of a message queue in backend systems.",
+          "text": "Message queues like RabbitMQ or Kafka decouple services by enabling asynchronous communication and smoothing out load spikes.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "What is eventual consistency, and where is it commonly used?",
+          "text": "It's a consistency model where updates will propagate over time. Common in distributed databases like DynamoDB or Cassandra.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "How do you implement rate limiting in a backend API?",
+          "text": "I use tools like Redis to store request counters and apply limits per IP or API key using a sliding window or token bucket algorithm.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "What are the key differences between monolithic and microservices architectures?",
+          "text": "Monoliths are single codebases with tight coupling; microservices split features into independent services for better scalability but add complexity in communication and deployment.",
+          "source": "https://huggingface.co/datasets/AprilBoy/interview-assesment-questions",
+          "license": "apache-2.0"
+        },
+        {
+          "question": "Design Pastebin.com (or Bit.ly)",
+          "text": "### Use case: User enters a block of text and gets a randomly generated link We could use a [relational database](https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms) as a large hash table, mapping the generated url to a file server and path containing the paste file. Instead of managing a file server, we could use a managed **Object Store** such as Amazon S3 or a [NoSQL document store](https://github.com/donnemartin/system-design-primer#document-store). An alternative to a relational database acting as a large hash table, we could use a [NoSQL key-value store](https://github.com/donnemartin/system-design-primer#key-value-store). We should discuss the [tradeoffs between choosing SQL or NoSQL](https://github.com/donnemartin/system-design-primer#sql-or-nosql). The following discussion uses the relational database approach. * The **Client** sends a create paste request to the **Web Server**, running as a [reverse proxy](https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server) * The **Web Server** forwards the request to the **Write API** server * The **Write API** server does the following: * Generates a unique url * Che",
+          "source": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/pastebin/README.md",
+          "license": "CC-BY-4.0"
+        },
+        {
+          "question": "Design the Twitter timeline and search",
+          "text": "### Use case: User posts a tweet We could store the user's own tweets to populate the user timeline (activity from the user) in a [relational database](https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms). We should discuss the [use cases and tradeoffs between choosing SQL or NoSQL](https://github.com/donnemartin/system-design-primer#sql-or-nosql). Delivering tweets and building the home timeline (activity from people the user is following) is trickier. Fanning out tweets to all followers (60 thousand tweets delivered on fanout per second) will overload a traditional [relational database](https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms). We'll probably want to choose a data store with fast writes such as a **NoSQL database** or **Memory Cache**. Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer.<sup><a href=https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know>1</a></sup> We could store media such as photos or videos on an **Object Store**.",
+          "source": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/twitter/README.md",
+          "license": "CC-BY-4.0"
+        },
+        {
+          "question": "Design a web crawler",
+          "text": "### Use case: Service crawls a list of urls We'll assume we have an initial list of `links_to_crawl` ranked initially based on overall site popularity. If this is not a reasonable assumption, we can seed the crawler with popular sites that link to outside content such as [Yahoo](https://www.yahoo.com/), [DMOZ](http://www.dmoz.org/), etc. We'll use a table `crawled_links` to store processed links and their page signatures. We could store `links_to_crawl` and `crawled_links` in a key-value **NoSQL Database**. For the ranked links in `links_to_crawl`, we could use [Redis](https://redis.io/) with sorted sets to maintain a ranking of page links. We should discuss the [use cases and tradeoffs between choosing SQL or NoSQL](https://github.com/donnemartin/system-design-primer#sql-or-nosql). * The **Crawler Service** processes each page link by doing the following in a loop: * Takes the top ranked page link to crawl * Checks `crawled_links` in the **NoSQL Database** for an entry with a similar page signature * If we have a similar page, reduces the priority of the page link * This prevents us from getting into a cycle * Continue * Else, crawls the link * Adds a job to the **Reverse Index Se",
+          "source": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/web_crawler/README.md",
+          "license": "CC-BY-4.0"
+        }
+      ],
+      "template": "Let me restate it: we are designing {system_being_designed}. The key requirements are {requirements}, and the one that shapes the design is the non-functional one. The main components, in order of the data flow, are {components_and_stack}. The decision I would flag is {trade_off}: one side is faster or simpler, the other is safer or more consistent, and I would choose based on what matters most here. As it scales, the first thing I would watch is the data store. Would you like me to go deeper on any part?",
+      "rules": [
+        "Clarify requirements before designing; keep the list short. (Hello Interview: a long list 'will hurt you more than it will help you')",
+        "Make non-functional requirements specific with a number. (Hello Interview delivery page; rate limiter article)",
+        "Name components in data-flow order and keep complexity out until asked. (Hello Interview: 'Stay focused! It's incredibly common for candidates to start layering on complexity too early')",
+        "Say your trade-off out loud, with both sides. (Exponent: 'Explicitly communicate your tradeoff considerations'; interviewing.io: 'no such thing as a free lunch')",
+        "Check in with the interviewer instead of talking over them. (Hello Interview deep dives; Exponent check-in advice)",
+        "At screen level, stay at 110 to 220 words and only claim systems and scale numbers in the candidate's notes. (synthesis)",
+        "Avoid: Jumping straight into the design before clarifying requirements (Exponent: clarify first).",
+        "Avoid: A long requirements list (Hello Interview).",
+        "Avoid: Layering on complexity too early (Hello Interview).",
+        "Avoid: Talking over the interviewer during deep dives (Hello Interview).",
+        "Avoid: Presenting a choice without its cost (interviewing.io: 'no such thing as a free lunch')."
+      ],
+      "sources": [
+        "https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery",
+        "https://hellointerview.substack.com/p/design-a-rate-limiter",
+        "https://interviewing.io/guides/system-design-interview/part-three",
+        "https://www.aced.io/courses/software-engineering/system-design-interviews/intro-architecture"
+      ]
+    },
+    {
+      "id": "interview-tell-me-about-yourself",
+      "title": "Tell me about yourself (present, past, future)",
+      "qtypes": [
+        "intro"
+      ],
+      "variants": [
+        "Tell me about yourself.",
+        "Walk me through your background.",
+        "Give me a quick intro.",
+        "Tell me about your experience.",
+        "What brings you to this conversation?"
+      ],
+      "scores": "An opener where fit may already be judged (LHH, from search listing: https://www.lhh.com/en-us/insights/how-to-answer-tell-me-about-yourself-interview-question-tech). Codecademy frames it as a test of how you handle an open-ended question and how well you communicate, not a request for your life story (https://www.codecademy.com/resources/blog/tell-me-about-yourself-interview-question). Tech Interview Handbook self-introduction page was 403, so no claim is drawn from it.",
+      "structure": [
+        "headline: Current title, scope and main tools in one sentence (present). (about 15 s)",
+        "proof: One or two past projects with the challenge, your decision and a quantified result. (about 30 s)",
+        "previous_context: One line on the earlier background that explains how you got here, only if relevant. (about 10 s)",
+        "future: Next one to two years and why this role and company fit. (about 20 s)"
+      ],
+      "slots": [
+        {
+          "name": "current_role",
+          "from": "profile",
+          "hint": "fills headline. If missing: Ask for title and scope; never invent a title."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills headline. If missing: Leave out the stack clause."
+        },
+        {
+          "name": "biggest_result",
+          "from": "notes",
+          "hint": "fills proof. If missing: Describe the project without a number; never invent a figure."
+        },
+        {
+          "name": "years",
+          "from": "profile",
+          "hint": "fills headline. If missing: Omit the years clause."
+        },
+        {
+          "name": "why_this_role",
+          "from": "post",
+          "hint": "fills future. If missing: Say the role matches the work done, no invented company facts."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about yourself.",
+          "text": "I am a Senior Backend Engineer currently maintaining high-traffic microservices using Go and PostgreSQL. ... reduced latency by 45%",
+          "source": "https://climbtheladder.com/how-to-answer-tell-me-about-yourself",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about yourself.",
+          "text": "I'm currently a Senior Software Engineer at ShopGrid, a retail tech company. A project I'm particularly proud of is one I recently led to re-architect our payment processing API ... Before that, I worked at XYZ Tech, where I optimized our order management system to reduce processing time by 30% ... I'm excited about this role at [Company] because it combines my experience in building reliable backend systems",
+          "source": "https://algomaster.io/learn/behavioral/tell-me-about-yourself",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about yourself.",
+          "text": "I'm a full-stack software engineer with 6 years of experience building web applications ... I work at Acme Inc., where I lead a small team developing our customer dashboard ... built a real-time analytics platform that processed 5 million events daily and improved data query performance by 40% ... I believe my experience with both frontend and backend systems will help drive your upcoming product launch.",
+          "source": "https://algomaster.io/learn/behavioral/tell-me-about-yourself",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about yourself.",
+          "text": "Since graduating from college, I've had seven years of experience as a data scientist. ... I hope to progress my career in the next few years by obtaining a PhD in data science",
+          "source": "https://wellfound.com/blog/tell-me-about-yourself-interview-question",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about yourself",
+          "text": "\"Hi I'm XXX and I graduated from National University of Singapore in 2015 with a degree in Computer Science. My interests are in Front End Engineering and I love to create beautiful and performant products with delightful user experiences. Back in school, I designed and built a web application, NUSMods which solves a huge problem of class and timetable planning every semester. It receives over a million pageviews a month and is used by over 40,000 NUS students and even some professors. It is built using a modern web technology stack - React, Redux, Jest, Babel, Flow, webpack and is mobile-responsive.\" I'm interested in the Front End Engineer role at Meta because I have been using Meta Open Source Front End technologies for a while now and am inspired by Meta's mission and Open Source culture.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about yourself",
+          "text": "\"Hi I'm XXX and I graduated from National University of Singapore in 2015 with a degree in Computer Science. My interests are in Front End Engineering and I love to create beautiful performant products with delightful user experiences. I previously worked at Grab where I led the Grab for Work project. Grab for Work was a service for companies to make corporate transportation expenses convenient. Companies can create employee groups, set ride policies and share corporate payment methods with their employees. I built the project with another engineer over the period of 3 months on a React/Redux and Golang stack.\" I'm interested in the Front End Engineer role at Lyft because I like working in this ridesharing space and creating products to improve the lives of users.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about yourself. (Front End Engineer, Meta)",
+          "text": "Hi I'm XXX and I graduated from National University of Singapore in 2015 with a degree in Computer Science. My interests are in Front End Engineering and I love to create beautiful and performant products with delightful user experiences. Back in school, I designed and built a web application, NUSMods which solves a huge problem of class and timetable planning every semester. It receives over a million pageviews a month and is used by over 40,000 NUS students and even some professors. It is built using a modern web technology stack - React, Redux, Jest, Babel, Flow, webpack and is mobile-responsive. I'm interested in the Front End Engineer role at Meta because I have been using Meta Open Source Front End technologies for a while now and am inspired by Meta's mission and Open Source culture.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about yourself. (Front End Engineer, Lyft)",
+          "text": "Hi I'm XXX and I graduated from National University of Singapore in 2015 with a degree in Computer Science. My interests are in Front End Engineering and I love to create beautiful performant products with delightful user experiences. I previously worked at Grab where I led the Grab for Work project. Grab for Work was a service for companies to make corporate transportation expenses convenient. Companies can create employee groups, set ride policies and share corporate payment methods with their employees. I built the project with another engineer over the period of 3 months on a React/Redux and Golang stack. I'm interested in the Front End Engineer role at Lyft because I like working in this ridesharing space and creating products to improve the lives of users.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction",
+          "license": "MIT"
+        }
+      ],
+      "template": "I'm {current_role}, {years} working with {tech_stack}. Right now I {current_scope}. One thing I'm proud of: {biggest_result}. Before that I {previous_context}, which is how I got into {domain}. Next, I want to {next_goal}, and that's why {why_this_role} caught my attention. I'd be glad to go deeper on any of that.",
+      "rules": [
+        "Open with the current role, then past, then future (Indeed-style present-past-future; Wellfound, AlgoMaster, ClimbTheLadder all use it).",
+        "Keep it 60 to 90 seconds (ClimbTheLadder, AlgoMaster).",
+        "Pick one or two relevant projects; do not recite the resume (Codecademy, Wellfound).",
+        "Quantify one result, said as about N (AlgoMaster, ClimbTheLadder).",
+        "Do not list every technology used (ClimbTheLadder).",
+        "End on why this role, tied to the company's work (AlgoMaster, Wellfound).",
+        "Do not complain about the current job (Wellfound).",
+        "Synthesis: tune depth to audience; recruiter short and keyword-focused, technical peer more architecture (ClimbTheLadder).",
+        "Avoid: Walking through the resume in order (Codecademy, Wellfound, Built In).",
+        "Avoid: Going past 90 seconds (ClimbTheLadder).",
+        "Avoid: Listing every technology (ClimbTheLadder).",
+        "Avoid: A generic answer not tailored to the job (ClimbTheLadder, AlgoMaster).",
+        "Avoid: Complaining about the current job or raising compensation (Wellfound)."
+      ],
+      "sources": [
+        "https://climbtheladder.com/how-to-answer-tell-me-about-yourself",
+        "https://algomaster.io/learn/behavioral/tell-me-about-yourself",
+        "https://wellfound.com/blog/tell-me-about-yourself-interview-question",
+        "https://www.codecademy.com/resources/blog/tell-me-about-yourself-interview-question",
+        "https://builtin.com/job-interview/tell-me-about-yourself",
+        "https://www.lhh.com/en-us/insights/how-to-answer-tell-me-about-yourself-interview-question-tech"
+      ]
+    },
+    {
+      "id": "interview-why-leaving",
+      "title": "Why are you leaving / what are you looking for",
+      "qtypes": [
+        "leave"
+      ],
+      "variants": [
+        "Why are you leaving your current job?",
+        "Why are you looking?",
+        "Why did you leave your last role?",
+        "What are you looking for in your next role?",
+        "What would make you leave?"
+      ],
+      "scores": "Whether your reasons are pull factors toward this role, not complaints. Codecademy: \"It's wise to focus on pull factors, especially where there are elements of the new job description\" (https://www.codecademy.com/resources/blog/?p=15294). Dev.to notes interviewers may read negativity as a sign you'll speak poorly of them later (https://dev.to/shrinithi/why-are-you-leaving-the-job-interview-question-that-breaks-developers-9mj).",
+      "structure": [
+        "headline: Current role first, one neutral sentence on what it has given you. (about 15 s)",
+        "pull: What you want to build or learn next, naming specific technologies or scope. (about 25 s)",
+        "link: How this role offers that, from the posting. (about 15 s)",
+        "close: Brief positive note and what you'd bring. (about 5 s)"
+      ],
+      "slots": [
+        {
+          "name": "current_role",
+          "from": "profile",
+          "hint": "fills headline. If missing: Say 'my current work' and skip the title."
+        },
+        {
+          "name": "next_growth",
+          "from": "notes",
+          "hint": "fills pull. If missing: Ask what he wants to learn; do not invent."
+        },
+        {
+          "name": "role_detail",
+          "from": "post",
+          "hint": "fills link. If missing: Leave out the link sentence."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Why are you leaving your current job?",
+          "text": "I've been working as a Back-End Engineer in a small startup, which has pushed me to be self-sufficient and learn a lot on my own. I'm excited about working in a more established engineering organization, where I'll have more resources, opportunities to learn from Senior Engineers, and exposure to other architecture models.",
+          "source": "https://www.codecademy.com/resources/blog/?p=15294",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Why are you leaving your current job?",
+          "text": "I'm excited about cloud-native technologies and want to work with teams building microservices at scale.",
+          "source": "https://dev.to/shrinithi/why-are-you-leaving-the-job-interview-question-that-breaks-developers-9mj",
+          "license": "kit paraphrase"
+        }
+      ],
+      "template": "I've enjoyed my time as {current_role}; it taught me {what_learned}. What I'm looking for now is {next_growth}. This role looks like that, especially {role_detail}. So it's less about leaving and more about moving toward that work.",
+      "rules": [
+        "Say what you are moving toward, not what is wrong (Codecademy, Dev.to, Hays from listing).",
+        "Do not call the manager difficult, the pay poor or the work dull (Dev.to).",
+        "Name specific technologies or scope you want (Dev.to).",
+        "Stay truthful; reasons can be checked (Coursera).",
+        "Keep it brief (Coursera).",
+        "Tie it to the role's posting (Codecademy).",
+        "Avoid: Blaming the manager, pay or boredom (Dev.to, Career Karma from listing).",
+        "Avoid: Saying you want an easier job (Career Karma, search listing only).",
+        "Avoid: A long account of problems at the last job (Career Karma listing, Coursera).",
+        "Avoid: Exaggerating or bending the truth (Coursera)."
+      ],
+      "sources": [
+        "https://www.codecademy.com/resources/blog/?p=15294",
+        "https://dev.to/shrinithi/why-are-you-leaving-the-job-interview-question-that-breaks-developers-9mj",
+        "https://www.coursera.org/articles/reasons-for-leaving-a-job",
+        "https://www.hays.com.au/career-advice/interview-tips/leaving-current-job-explanation",
+        "https://careerkarma.com/blog/?p=17818"
+      ]
+    },
+    {
+      "id": "interview-why-this-role-company",
+      "title": "Why this role and why this company",
+      "qtypes": [
+        "why_role"
+      ],
+      "variants": [
+        "Why do you want to work here?",
+        "Why this role?",
+        "Why are you interested in this company?",
+        "What do you know about us?",
+        "Why us?"
+      ],
+      "scores": "Whether you want this job specifically, not any job. Codecademy's talent director: \"We don't want to hire people that want any job — we want people that want this job\" (https://www.codecademy.com/resources/blog/company-mission-interview-question). Built In adds that they look for real knowledge of the product and its problems (https://builtin.com/job-interview/why-do-you-want-work-here).",
+      "structure": [
+        "headline: One specific thing about the product, mission or problem that draws you. (about 15 s)",
+        "proof: One accomplishment of yours that connects to that problem. (about 25 s)",
+        "role_fit: What about this role (from the posting) fits your next step. (about 15 s)",
+        "close: What you would contribute, phrased as teamwork. (about 10 s)"
+      ],
+      "slots": [
+        {
+          "name": "company_fact",
+          "from": "notes",
+          "hint": "fills headline. If missing: Use a fact from the posting; if none, skip the company sentence and speak to the role only."
+        },
+        {
+          "name": "related_win",
+          "from": "notes",
+          "hint": "fills proof. If missing: Leave out the proof sentence."
+        },
+        {
+          "name": "role_detail",
+          "from": "post",
+          "hint": "fills role_fit. If missing: Ask for the posting; do not invent duties."
+        },
+        {
+          "name": "tech_stack",
+          "from": "notes",
+          "hint": "fills role_fit. If missing: Omit."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Why do you want to work here?",
+          "text": "I am excited about the opportunity to join XYZ Company as a Software Developer ... In my previous role as a Software Engineer at ABC Tech in Toronto, I led a team in developing a new feature ... I am confident that my ability to write clean, efficient code, solve complex problems",
+          "source": "https://www.roberthalf.com/ca/en/insights/landing-job/how-to-answer-why-do-you-want-to-work-here",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Why do you want to work here?",
+          "text": "I'm a user of [the product] and I really believe in the fact that it's going to change the game ... I understand the issues you're trying to solve, and I believe I can help because I have intimate knowledge of the product.",
+          "source": "https://builtin.com/job-interview/why-do-you-want-work-here",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Why do you want to work here / why this role? (Front End Engineer, Meta)",
+          "text": "I'm interested in the Front End Engineer role at Meta because I have been using Meta Open Source Front End technologies for a while now and am inspired by Meta's mission and Open Source culture.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction",
+          "license": "MIT"
+        },
+        {
+          "question": "Why do you want to work here / why this role? (Front End Engineer, Lyft)",
+          "text": "I'm interested in the Front End Engineer role at Lyft because I like working in this ridesharing space and creating products to improve the lives of users.",
+          "source": "https://www.techinterviewhandbook.org/self-introduction",
+          "license": "MIT"
+        }
+      ],
+      "template": "What draws me is {company_fact}. I've worked on something close to that: {related_win}. And the role itself, {role_detail}, is the kind of work I want more of, especially with {tech_stack}. I'd see myself helping the team with that, and I'd learn a lot from the people already doing it.",
+      "rules": [
+        "Name a specific product, mission or problem; no generic praise like 'I appreciate your values' (Robert Half, Built In).",
+        "Back it with one accomplishment of yours (Built In).",
+        "Frame it as what you'd add to the team, not what you'd fix alone (Built In).",
+        "Do not lead with pay, perks or needing a job (Built In, Zippia from listing).",
+        "Do not imply the role is a stepping stone (Built In).",
+        "Synthesis: one company fact must come from the posting or a page actually read; if none, say less.",
+        "Avoid: Generic praise that fits any company (Robert Half, Built In).",
+        "Avoid: Mentioning only salary or commute (Robert Half, Built In).",
+        "Avoid: Negativity about past employers (Robert Half).",
+        "Avoid: Sounding like a savior with heavy I statements (Built In).",
+        "Avoid: Stepping stone framing (Built In)."
+      ],
+      "sources": [
+        "https://builtin.com/job-interview/why-do-you-want-work-here",
+        "https://www.roberthalf.com/ca/en/insights/landing-job/how-to-answer-why-do-you-want-to-work-here",
+        "https://www.codecademy.com/resources/blog/company-mission-interview-question"
+      ]
+    },
+    {
+      "id": "interview-working-independently",
+      "title": "Working independently, remote and async, ownership",
+      "qtypes": [
+        "story",
+        "clients"
+      ],
+      "variants": [
+        "Tell me about a time you worked independently.",
+        "How do you stay productive and self-directed working remotely?",
+        "Tell me about a time you took ownership of something without being asked.",
+        "How do you manage your time and priorities without close supervision?",
+        "How do you keep people informed when you work async?"
+      ],
+      "scores": "Upwork and We Work Remotely guidance (search listing only) says interviewers check you can work autonomously, prioritize and meet goals without office structure. Huntr (page read): independence should still show accountability, i.e. how you kept stakeholders informed. https://huntr.co/interview-questions/autonomy",
+      "structure": [
+        "headline: One sentence: what I owned end to end, by myself. (about 10 s)",
+        "situation: Brief context: why nobody was directing it. (about 10 s)",
+        "steps_alone: The decisions and steps I took without waiting for direction, and how I prioritized. (about 25 s)",
+        "staying_visible: How I kept the other side informed (written updates, demos, a plan up front). (about 15 s)",
+        "result: Concrete outcome, and what I'd do the same next time. (about 15 s)"
+      ],
+      "slots": [
+        {
+          "name": "owned_work",
+          "from": "notes",
+          "hint": "fills headline. If missing: Ask for one project owned end to end; leave out otherwise."
+        },
+        {
+          "name": "tools_and_cadence",
+          "from": "notes",
+          "hint": "fills staying_visible. If missing: Say 'written updates' generically; do not name tools not in notes."
+        },
+        {
+          "name": "result",
+          "from": "notes",
+          "hint": "fills result. If missing: State what shipped, no number."
+        }
+      ],
+      "examples": [
+        {
+          "question": "Tell me about a time you worked independently.",
+          "text": "Given complete autonomy, I conducted research, designed the process, and created all necessary materials",
+          "source": "https://huntr.co/interview-questions/autonomy",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you worked independently.",
+          "text": "New hires were losing time to outdated setup docs. I asked my tech lead if I could spend part of a sprint on it, watched new hires to find where the guide failed, updated and tested it, and added a verification checklist. The next new hire finished setup on day one, and the team kept maintaining the guide.",
+          "source": "https://www.hellointerview.com/community/questions/cross-team-initiative/cm5ya8daj004irfqr4mygiseu",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a time you worked independently.",
+          "text": "Pick a project you owned in full and say so; describe the steps you took alone, then the measurable result; mention how you kept stakeholders informed.",
+          "source": "https://huntr.co/interview-questions/autonomy",
+          "license": "kit paraphrase"
+        },
+        {
+          "question": "Tell me about a task you took on (ownership framing)",
+          "text": "I came out of the sprint meeting with this high-impact task...",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a task you took on (ownership framing)",
+          "text": "I came to the sprint meeting and the manager assigned me this ticket...",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you noticed a problem (proactivity framing)",
+          "text": "The codebase lacked test coverage so it took me a while...",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+          "license": "MIT"
+        },
+        {
+          "question": "Tell me about a time you noticed a problem (proactivity framing)",
+          "text": "The executive didn't have visibility so it was under-resourced...",
+          "source": "https://www.techinterviewhandbook.org/behavioral-interview-senior-candidates/",
+          "license": "MIT"
+        },
+        {
+          "question": "How do you lead your team through ambiguity or uncertainty?",
+          "text": "Situation: At a travel-tech company, the pandemic hit and our core business collapsed overnight. Revenue dropped 70%, and leadership was exploring pivots—we didn't know if we'd focus on domestic travel, B2B, or something else. My team of 12 was anxious: Would we have jobs? What should we work on? Everything felt up in the air. Task: I needed to provide direction and stability when I didn't have clear answers myself. I had to keep the team focused, engaged, and psychologically safe while we waited for strategic clarity. Action: I was transparent about what I knew and didn't know. I told the team that leadership was evaluating options and we'd have more clarity in 4–6 weeks—and that until then, our job was to stay ready and deliver on what we could control. I identified short-term work that had value regardless of the pivot: tech debt paydown, improving our API for potential partners, and documentation. I increased communication—weekly all-hands with Q&A, and I made myself available for 1:1s whenever anyone needed to talk. I also advocated for the team with leadership, pushing for clarity and sharing what I was hearing from the team so they weren't forgotten. Result: We retained ever",
+          "source": "https://github.com/chitamoor/interview-prep/blob/main/01_leadership_and_management/q11_lead_through_ambiguity.md",
+          "license": "MIT"
+        }
+      ],
+      "template": "A good example is {owned_work}, which I owned end to end. Nobody was directing the day-to-day, so I broke it into steps, decided the order, and made the calls as I went. To keep the client in the loop I sent {tools_and_cadence} so they always knew where it stood and could redirect me early. {result}. I'm comfortable running my own work remotely, and I make sure people never have to ask me for status.",
+      "rules": [
+        "Name what you owned in the first sentence (Huntr).",
+        "Describe your own steps and decisions, not the team's (Huntr).",
+        "Say how you kept stakeholders informed; independence includes accountability (Huntr).",
+        "Show judgment about boundaries: coordinate, do not bypass owners (Hello Interview).",
+        "One story only, short (Huntr).",
+        "Don't claim you work well alone if you don't; use a real story (FlexJobs via search listing; synthesis).",
+        "Avoid: Implying you had no team or never needed input (search-listing guidance).",
+        "Avoid: No concrete result (Huntr).",
+        "Avoid: Rescuing incompetent people or bypassing ownership boundaries (Hello Interview)."
+      ],
+      "sources": [
+        "https://huntr.co/interview-questions/autonomy",
+        "https://huntr.co/interview-questions/working-independently",
+        "https://www.hellointerview.com/community/questions/cross-team-initiative/cm5ya8daj004irfqr4mygiseu",
+        "https://www.aced.io/questions/6383/describe-working-independently-experience",
+        "https://www.themuse.com/advice/interview-questions-remote-work"
+      ]
+    },
+    {
       "sources": [
         "https://formation.dev/blog/software-engineers-guide-to-common-recruiter-questions",
         "https://www.techinterviewhandbook.org/negotiation-rules/",
@@ -86,42 +1894,6 @@
           "name": "result",
           "from": "notes",
           "hint": "a number that appears in the note"
-        }
-      ],
-      "examples": []
-    },
-    {
-      "sources": [
-        "https://biginterview.com/blog/tell-me-about-yourself/"
-      ],
-      "caveat": "Big Interview page read 2026-12-10; The Muse and Indeed guides returned 403/404 to our fetcher and are not cited.",
-      "rules": [
-        "Use present, past, future in that order, in roughly that weight: where the speaker is now, how earlier roles shaped them, what they want next and why this role fits.",
-        "Present: name the CURRENT role and employer first, in the present tense, with the scope of the work and one recent accomplishment.",
-        "Past: earlier roles are in the past tense and only as far as they explain the present.",
-        "Future: close on how this role fits the speaker's direction. Keep it professional, about the work, no personal story."
-      ],
-      "id": "interview-tell-me-about-yourself",
-      "structure": [
-        "Present: current role and employer, scope, one recent accomplishment",
-        "Past: earlier roles that explain the present",
-        "Future: why this role and company fit the next step"
-      ],
-      "slots": [
-        {
-          "name": "present",
-          "from": "notes",
-          "hint": "CURRENT ROLE only, present tense"
-        },
-        {
-          "name": "past",
-          "from": "notes",
-          "hint": "PAST ROLES, past tense"
-        },
-        {
-          "name": "future",
-          "from": "post",
-          "hint": "what the role does"
         }
       ],
       "examples": []

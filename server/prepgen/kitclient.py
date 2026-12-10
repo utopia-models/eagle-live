@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 SNAP = json.loads(Path(__file__).with_name("kit.json").read_text())
@@ -30,7 +31,7 @@ def _from_map(path: str) -> list[dict]:
     return out
 
 
-def entries() -> list[dict]:
+def _live() -> list[dict]:
     live: list[dict] = []
     try:
         if os.environ.get("VIZIER_KIT_JSON"):
@@ -40,18 +41,37 @@ def entries() -> list[dict]:
             live = _from_map(os.environ["VIZIER_KIT_MAP"])
     except (OSError, ValueError, ImportError):
         live = []   # an unreadable live kit falls back to the snapshot, never to nothing
+    return live
+
+
+def entries() -> list[dict]:
+    live = _live()
     by_id = {e["id"]: e for e in SNAP["entries"]}
     for e in live:
         by_id[e["id"]] = {**by_id.get(e["id"], {}), **{k: v for k, v in e.items() if v}}
     return list(by_id.values())
 
 
-def entry_for(kind: str) -> dict:
-    """The kit entry that governs a question kind: one that lists the kind in qtypes, else the snapshot's default for the kind."""
+def _bag(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", (t or "").lower()) if len(w) > 2 and w not in _STOP}
+
+
+_STOP = {"the", "you", "your", "are", "was", "and", "for", "about", "tell", "with", "what", "how", "have", "that", "this", "can", "did", "does"}
+
+
+def entry_for(kind: str, question: str = "") -> dict:
+    """The kit entry for a question: among the entries that list this kind in qtypes, the one whose question_variants overlap the question most
+    (Jaccard over content words; ties go to the first). No entry lists the kind -> the snapshot's legacy default for the kind."""
     es = entries()
-    for e in es:
-        if kind in (e.get("qtypes") or []):
-            return e
+    live_ids = {e["id"] for e in _live()}
+    cands = [e for e in es if kind in (e.get("qtypes") or []) and (e["id"] in live_ids or not any(kind in (x.get("qtypes") or []) for x in es if x["id"] in live_ids))]
+    if len(cands) > 1 and question:
+        qb = _bag(question)
+        def score(e):
+            return max((len(qb & _bag(v)) / (len(qb | _bag(v)) or 1) for v in (e.get("variants") or [""])), default=0)
+        return max(cands, key=score)
+    if cands:
+        return cands[0]
     want = SNAP["kinds"][kind]["entry"]
     return next(e for e in es if e["id"] == want)
 
