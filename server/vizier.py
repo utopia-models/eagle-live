@@ -56,7 +56,6 @@ import practice
 import callrec
 import livecoach
 import practice_live
-import talk_eagle
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -2893,9 +2892,6 @@ def make_app() -> web.Application:
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
     practice_live.register(r, set_mode=_practice_set_mode, app=app)
-    talk_eagle.register(r, body=body, get_mode=lambda: CALLS.get("mode", "copilot"), set_mode=_practice_set_mode,
-                        set_brief=lambda md: (CALLS.__setitem__("brief", md), _calls_save()), capture_block=practice_live.capture_block,
-                        load_pack=practice_live.load_pack, app=app)
     r.add_get("/practice", practice_page)
     r.add_get("/api/vizier/practice", practice_page)
     r.add_get("/calls/state", calls_state)
