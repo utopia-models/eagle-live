@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
-import { call } from "../api";
+import { call, TAILNET } from "../api";
 
 type Pack = { venue: string; title: string; questions: number };
 type Q = { q: string; a: string; source?: string };
@@ -26,6 +26,11 @@ export default function Prep() {
           </Pressable>
         ))}
       </ScrollView>
+      {!!venue && (
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(`${TAILNET}/api/vizier/practice?venue=${venue}`)} className="mx-4 mb-2 self-start rounded-full bg-primary px-4 py-2">
+          <Text className="text-sm font-semibold text-primary-foreground">Practice this interview</Text>
+        </Pressable>
+      )}
       {!!err && <Text className="mx-4 text-xs text-destructive">{err}</Text>}
       {packs && !packs.length && !err && <Text className="mx-4 text-muted-foreground">No packs on this Vizier yet.</Text>}
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 10 }}>

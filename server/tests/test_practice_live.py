@@ -141,3 +141,34 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
     assert asyncio.run(pl.capture_block()) is None
     pl._CAL.update(t=0, ok_t=0.0)                             # no good read in 15 min: refuse
     assert "calendar unreadable" in asyncio.run(pl.capture_block())
+
+
+def test_chunks_are_transcribed_as_they_land_and_the_card_follows_the_last_one(vz):
+    v, tmp, mp = vz
+    import practice_live as pr
+    seen = []
+    async def fake_stt(f):
+        seen.append(f.name)
+        n = int(f.name.split(".")[1])
+        return {"text": ["I rebuilt the exporter,", "so now a scrape takes 40 milliseconds."][n], "duration": 5.0 + n}
+    mp.setattr(pr, "stt", fake_stt)
+    async def f(c):
+        s = await (await c.post("/practice/start", json={"venue": "alignerr", "n": 1})).json()
+        a = await c.post(f"/practice/{s['id']}/chunk?q=q1&n=1&last=1", data=b"\0\0" * 100)   # the last one may land first
+        b = await c.post(f"/practice/{s['id']}/chunk?q=q1&n=0&last=0", data=b"\0\0" * 100)
+        for _ in range(50):
+            got = await (await c.get(f"/calls/practice/{s['id']}")).json()
+            if got["answers"]:
+                break
+            await asyncio.sleep(0.1)
+        return a.status, b.status, got
+    sa, sb, got = run(v, f)
+    assert sa == sb == 202 and got["answers"][0]["length_s"] == 11.0
+    assert got["answers"][0]["transcript"].startswith("I rebuilt the exporter, so now") and got["status"] == "done"
+
+
+def test_tts_serves_only_pregenerated_audio(vz):
+    v, tmp, mp = vz
+    async def f(c):
+        return (await c.get("/practice/tts?text=never+generated")).status
+    assert run(v, f) == 404
