@@ -26,6 +26,7 @@ speech-to-text and model, and lets any agent drive it.
 | [`server/`](server/) | the server: one Python (aiohttp) process with the display API, the feed WebSocket and a browser view |
 | [`app/`](app/) | the desktop app: one always-on-top Tauri window (Windows, macOS), hidden from screen capture |
 | [`connectors/mcp/`](connectors/mcp/) | an MCP server, so any MCP-capable agent drives the overlay with tools |
+| [`capture/`](capture/) | the capture agent: publishes a call's audio (`them` = what the computer plays, `me` = the mic) into that call's own room |
 | [`examples/`](examples/) | curl and Python examples |
 | [`docs/`](docs/) | the [OpenAPI spec](docs/openapi.yaml) of the API, and how the pieces fit |
 
@@ -168,6 +169,32 @@ part title and `"name:"` before a line.
 `<media>/<camPath>/whip` and plays the call's audio over WHEP from `<media>/<callPath>/whep`. With
 `VIZIER_CAM_WANTED_CMD` set on the server the app joins and leaves on its own; nobody clicks.
 
+## Call rooms: one LiveKit room per call
+
+Calls do not share a media room. `POST /calls` (write secret) opens call `c_<uuid>` and, with a media server configured,
+creates LiveKit room `call-<uuid>` and returns short-lived tokens for that room only. `POST /calls/<id>/token
+{"role"}` mints another (`capture` publishes `me`/`them` and subscribes to nothing; `stt` subscribes and publishes data;
+`viewer` is data only), `POST /calls/<id>/end` (also `/call/end`, `/calls/reset`, or the next `POST /calls`) ends the
+call and deletes its room, and `GET /calls/media` shows the media plane in force (never a key). Tokens are minted only
+for the open call's room and only for a room named `call-<uuid>`: no shared room is ever handed out.
+
+| variable | meaning | default |
+|---|---|---|
+| `VIZIER_MEDIA` | `local`: single user, no media server, capture posts lines to `/calls/transcript`; `livekit`: one room per call on your LiveKit; `off`: no calls API | `local` |
+| `VIZIER_LIVEKIT_URL` | the `ws(s)://` URL clients connect to (self-hosted LiveKit, Apache-2.0, or LiveKit Cloud: same code) | — |
+| `VIZIER_LIVEKIT_API_URL` | the `http(s)://` URL this server reaches RoomService on | from `VIZIER_LIVEKIT_URL` |
+| `VIZIER_LIVEKIT_API_KEY` / `VIZIER_LIVEKIT_API_SECRET` (or `_SECRET_FILE`) | your own LiveKit key pair (BYOK) | — |
+| `VIZIER_LIVEKIT_TOKEN_TTL` | token lifetime, seconds | `21600` |
+
+The capture agent, [`capture/vizier_capture.py`](capture/vizier_capture.py) (`pip install -r capture/requirements.txt`),
+asks the server for the room: `VIZIER_URL` (default `http://127.0.0.1:8786`) and `VIZIER_WRITE` (the write secret), then
+`python capture/vizier_capture.py --title "Call with Ann"` opens a call and publishes what the computer plays (WASAPI
+loopback on Windows, the monitor source on Linux) as track `them`; `--mic` adds `me`; `--join c_<uuid>` joins an open
+call; `--wav file --end` is the headless test. It refuses a fixed `LIVEKIT_TOKEN` and any token whose room is not
+`call-<uuid>`, and it exits when the call ends. `VIZIER_LIVEKIT_CLIENT_URL` overrides the LiveKit URL when the capture
+machine reaches it another way (a tunnel). A team or company running its own LiveKit is a tenant like any other: its
+`vizier.env` sets `VIZIER_MEDIA=livekit` and its key pair, kept in its private config repo.
+
 ## Tenants: one server per person
 
 Vizier has no accounts. A tenant is one person's server and desktop app, kept apart by where each points:
@@ -176,8 +203,31 @@ Vizier has no accounts. A tenant is one person's server and desktop app, kept ap
    person's email as the only allowed identity.
 2. Give that person's desktop app a `vizier.json` beside `vizier.exe` (the shape is under Configuration above) whose
    `server` is their server URL. Their scripts, takes and queue live in their `VIZIER_DATA`, so nothing is shared.
-3. Keep each person's `vizier.json`, token and script in a private config repo, never in a fork of this one. The
-   per-tenant script queue on one shared server is not built yet; use one server each.
+3. Keep each person's `vizier.json`, token and script in a private config repo, never in a fork of this one.
+
+### Many people on one host: the gateway
+
+[`server/gateway.py`](server/gateway.py) hosts any number of tenants behind one port, copied from JupyterHub: each
+tenant gets its own `vizier.py` process (started on its first request), its own data directory and a port on
+127.0.0.1, so scripts, queue, calls, transcripts and takes are never in the same process or directory. Only a hash of
+each token is stored; the tenant process never sees the token (the gateway forwards with that process's own internal
+one), and none of the operator's `VIZIER_*` settings reach a tenant unless listed in `VIZIER_GATEWAY_PASS_ENV`.
+
+```bash
+export VIZIER_GATEWAY_ADMIN_TOKEN=...            # or VIZIER_GATEWAY_ADMIN_TOKEN_FILE
+python3 server/gateway.py serve                   # http://127.0.0.1:8780
+curl -s 127.0.0.1:8780/hub/api/tenants -H "Authorization: Bearer $VIZIER_GATEWAY_ADMIN_TOKEN" -d '{"id":"ann"}'
+# {"id":"ann","token":"vzt_...","write_secret":"vzw_...","url":".../t/ann","server_url":".../k/vzt_...","browser_url":"..."}
+curl -s 127.0.0.1:8780/t/ann/health -H "Authorization: Bearer vzt_..."
+```
+
+Every Vizier path (HTTP, SSE, the `/feed` WebSocket) works under `/t/<id>` with `Authorization: Bearer <token>` (agents,
+curl, the MCP connector's `VIZIER_URL`), under `/t/<id>/?token=<token>` once in a browser (an HttpOnly cookie for that
+prefix), or under the capability URL `/k/<token>` for a client that cannot send a header (the desktop app's `server`).
+Admin: `GET|POST /hub/api/tenants`, `POST /hub/api/tenants/<id>/rotate|stop`, `DELETE /hub/api/tenants/<id>[?purge=1]`,
+open `GET /hub/health`; the same from the shell: `gateway.py add|list|rotate|remove`. `VIZIER_GATEWAY_IDLE` stops an
+idle tenant's process (its data stays), `VIZIER_GATEWAY_MAX_RUNNING` caps how many run at once, and a tenant's own
+settings go in `<root>/tenants/<id>/vizier.env`. Put TLS and your login (Cloudflare Access, an OAuth proxy) in front.
 
 Releases are Authenticode-signed (see [`signing/`](signing/)); verify before you run one.
 
@@ -283,7 +333,13 @@ Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no
 
 ## Android APK
 
-On nova: `sudo -n /usr/local/sbin/vizier-apk [REF] [DEVICE]` (eagle, chief) builds the APK from a vizier ref (default main), signs it with the vaulted key, and `adb install -r`s it on the device (default 571) without launching it. Source: `mobile/scripts/vizier-apk`; the last output line is JSON with the build id and versionCode.
+`mobile/scripts/vizier-apk [REF] [DEVICE | --no-install]` builds the APK from a vizier ref (default main) and keeps it in
+`~/.local/share/vizier/apk/out`. With no config it signs with a local key it makes once (keep it: Android only upgrades an app
+signed by the same key) and installs nothing. DEVICE is an adb serial or `usb`; the install is `adb install -r` only, never a
+launch. Needs git, JDK 17, Node and the Android SDK (`$ANDROID_HOME`). Your own upload key, a default device, a shared build user
+and a team's vault and device registry are settings (`vizier.env.example`, "Android APK build"); the vault and registry plug in as
+a connector pack (`VIZIER_APK_PACK`, template `examples/connector-pack/apk_vault.sh`). The last output line is JSON with the build
+id, versionCode, the APK path and whether it was installed.
 
 ## Live call analysis
 

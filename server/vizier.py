@@ -55,6 +55,7 @@ import obsws
 import player
 import practice
 import callrec
+import callrooms
 import livecoach
 import practice_live
 from prepgen import profile as prof, generate as pgen
@@ -280,6 +281,7 @@ def postcall_build(c, b: dict) -> dict:
 async def call_end(req):
     b = await body(req)
     c = await end_call(req.app)
+    await _media_release()    # the call's own room goes with it
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
@@ -1322,13 +1324,22 @@ def track_changes(key, items):
     return [cur[i] for i in items]
 
 
+# A section heading's read-time ("## [Tyler] Intro (17 s)") is the producer's note, not something he reads: Tyler 2026-11-26
+# (ask 4352, UTO-12901) "there's no need for (VSL # Intro (17 s))". The heading shows without it.
+_TIMING = re.compile(r"\s*\(\s*~?\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\s*\)\s*$", re.I)
+
+
+def section_title(line: str) -> str:
+    return _TIMING.sub("", re.sub(r"^#+\s*", "", line)).strip()
+
+
 def spoken_sections(text):
     """speaker-script.md -> [{title, lines}]: the numbered sections' spoken lines only (no headings of other kinds, no
     [horus] cue lines, no Do-not-say, no notes)."""
     out, cur = [], None
     for line in strip_comments(text).splitlines():
         if line.startswith("#"):
-            cur = {"title": re.sub(r"^#+\s*", "", line), "lines": []} if re.match(r"##\s*(\d|\[|HANDOFF)", line) else None
+            cur = {"title": section_title(line), "lines": []} if re.match(r"##\s*(\d|\[|HANDOFF)", line) else None
             if cur: out.append(cur)
             continue
         l = line.strip()
@@ -1390,7 +1401,8 @@ def speaker_view() -> dict:
     flat = [l for s in secs for l in s["lines"]]
     for s in secs:   # "changed" is always null: the user does not want 'changed HH:MM' marks (track_changes is kept, unused)
         s["lines"] = [{"text": l, "changed": None} for l in s["lines"]]
-    m = re.match(r"#\s*(.*)", text)
+    m = re.match(r"#(?!#)\s*(.*)", text)   # the script's own title is its H1 only; a file that opens on a section ("## Intro (17 s)")
+    # has none, so the header never shows a section heading (UTO-12901)
     # the MVP the VSL shows (the reader 2026-11-22 "Where is the IVP?"; IVP is speech-to-text of MVP): the lines of the section titled mvp
     mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
     h = queue_head()
@@ -1635,7 +1647,7 @@ def item_view(it: dict, pos: int, count: int) -> dict | None:
         return None
     for sec in secs:
         sec["lines"] = [{"text": l, "changed": None} for l in sec["lines"]]
-    m = re.match(r"#\s*(.*)", text)
+    m = re.match(r"#(?!#)\s*(.*)", text)   # H1 only, never a section heading (UTO-12901)
     mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
     return {"configured": True, "source": "speaker-script.md", "title": m.group(1)[:160] if m else "", "sha": sha_of(text), "job": it.get("title", ""), "mvp": mvp,
             "sections": secs, "queue": {"id": it["id"]}, "now": 0,   # no pos/count/now: a view changes only when the script does, so a delta carries only changed scripts
@@ -2450,7 +2462,8 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": ""}
+            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": "",
+            "media": None}   # media: {call_id, room, media} of the call's own LiveKit room (callrooms.py), None without one
 
 
 def _calls_load() -> dict:
@@ -2688,16 +2701,136 @@ async def calls_start(req):
     b = await body(req)
     if policy_off(b.get("title")) or policy_off((CALLS.get("armed") or {}).get("title")) and not b.get("title"):
         return capture_refused("start", b.get("title") or (CALLS.get("armed") or {}).get("title"))
+    await _media_release()
+    _open_call(b.get("title"))
+    return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
+
+
+def _open_call(title, media: dict | None = None) -> None:
+    """The flip shared by POST /calls/start and POST /calls: a fresh transcript and cards, mode and brief kept."""
     keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
     _CALLS_PARTIAL.clear()
-    CALLS["title"] = _calls_text(b.get("title"), 200)
+    CALLS["title"] = _calls_text(title, 200)
     CALLS["active"] = True
     CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    CALLS["media"] = media
     _rec_meta(started_at=time.time())
     _calls_save()
-    return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
+
+
+# ---------- the call's own media room (callrooms.py): POST /calls, POST /calls/<id>/token, POST /calls/<id>/end, GET /calls/media
+# One LiveKit room per call (`call-<uuid>`), per-room tokens per role, the room deleted at call end. Tokens are minted only for
+# the open call's room, and only for a room named call-<uuid>: no shared or agent room is ever handed out.
+
+def _media_err(e: "callrooms.MediaError"):
+    return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+
+
+async def _media_release() -> dict | None:
+    """Delete the open call's room (if it has one) and forget it. A RoomService failure is logged, never fatal: the room's
+    own empty/departure timeouts remove it anyway."""
+    m = CALLS.get("media")
+    CALLS["media"] = None
+    if m and m.get("room") and m.get("media") == "livekit":
+        try:
+            await callrooms.delete_room(m["room"])
+        except callrooms.MediaError as e:
+            log_event({"t": time.time(), "ev": "media_delete_failed", "room": m["room"], "error": str(e)[:200]})
+            return {**m, "deleted": False}
+        log_event({"t": time.time(), "ev": "media_room_deleted", "room": m["room"]})
+        return {**m, "deleted": True}
+    return m
+
+
+async def calls_create(req):
+    """POST /calls {"title"?, "roles"?: ["capture", "stt", "viewer"]} (write secret): open a call with its own media room.
+    -> {ok, call_id: c_<uuid>, room: call-<uuid> | null, media, url?, tokens: {role: {token, identity, expires_at}}}.
+    VIZIER_MEDIA=local opens the call with no room (capture posts lines to /calls/transcript); off refuses."""
+    if not write_allowed(req):
+        return bad("writes need the X-Vizier-Write secret", 403)
+    why = await practice_live.capture_block("capture")
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
+    b = await body(req)
+    title = b.get("title") or (CALLS.get("armed") or {}).get("title")
+    if policy_off(title):
+        return capture_refused("start", title)
+    roles = b.get("roles", ["capture"])
+    if not isinstance(roles, list) or any(r not in callrooms.ROLES for r in roles):
+        return bad(f"roles: a list of {', '.join(callrooms.ROLES)}", 400)
+    try:
+        m = callrooms.mode()
+        if m == "off":
+            return bad("VIZIER_MEDIA=off: this server has no media plane", 409)
+        call_id, room = callrooms.new_call()
+        tokens = {}
+        if m == "livekit":
+            cfg = callrooms.livekit_config()
+            await callrooms.create_room(room, cfg)
+            tokens = {r: callrooms.mint(r, room, cfg=cfg) for r in dict.fromkeys(roles)}
+        else:
+            room = None
+    except callrooms.MediaError as e:
+        return _media_err(e)
+    await _media_release()   # a call already open gives up its room: one room per call
+    _open_call(title, {"call_id": call_id, "room": room, "media": m, "created_at": time.time()})
+    log_event({"t": time.time(), "ev": "media_call", "call": call_id, "room": room, "media": m})
+    out = {"ok": True, "call_id": call_id, "room": room, "media": m, "title": CALLS["title"], "recording": CALLS["rec_id"],
+           "tokens": {r: {k: t[k] for k in ("token", "identity", "expires_at")} for r, t in tokens.items()}}
+    if tokens:
+        out["url"] = next(iter(tokens.values()))["url"]
+    return web.json_response(out)
+
+
+def _media_open(call_id: str) -> dict | None:
+    m = CALLS.get("media") or {}
+    return m if CALLS.get("active") and m.get("call_id") == call_id else None
+
+
+async def calls_token(req):
+    """POST /calls/<c_uuid>/token {"role": capture|stt|viewer, "identity"?}: a token for the open call's room only.
+    capture and stt need the write secret; viewer also takes a paired device's X-Vizier-Listen."""
+    call_id = req.match_info["id"]
+    b = await body(req)
+    role = str(b.get("role") or "")
+    got, ok = req.headers.get("X-Vizier-Listen", "").strip(), write_allowed(req)
+    if not ok and role == "viewer" and got:
+        ok = hmac.compare_digest(got, listen_token())
+    if not ok:
+        return bad("a token needs the X-Vizier-Write secret (viewer: a paired device)", 403)
+    m = _media_open(call_id)
+    if not m:
+        return bad(f"call {call_id} is not open", 404)
+    if not m.get("room"):
+        return bad("this call has no media room (VIZIER_MEDIA=local)", 409)
+    try:
+        t = callrooms.mint(role, m["room"], str(b.get("identity") or ""))
+    except callrooms.MediaError as e:
+        return _media_err(e)
+    return web.json_response({"ok": True, "call_id": call_id, **t})
+
+
+async def calls_end_media(req):
+    """POST /calls/<c_uuid>/end (write secret): the call ends and its room is deleted."""
+    if not write_allowed(req):
+        return bad("writes need the X-Vizier-Write secret", 403)
+    call_id = req.match_info["id"]
+    if not _media_open(call_id):
+        return bad(f"call {call_id} is not open", 404)
+    m = await _media_release()
+    CALLS["active"] = False
+    _calls_save()
+    return web.json_response({"ok": True, "call_id": call_id, "room": (m or {}).get("room"),
+                              "room_deleted": bool((m or {}).get("deleted"))})
+
+
+async def calls_media(req):
+    """GET /calls/media: the media plane in force (no key, no secret) and the open call's room."""
+    m = CALLS.get("media") if CALLS.get("active") else None
+    return web.json_response({"ok": True, **callrooms.settings(),
+                              "call": {k: m.get(k) for k in ("call_id", "room", "media")} if m else None})
 
 
 def listen_token() -> str:
@@ -2751,6 +2884,7 @@ async def calls_listen(req):
 async def calls_reset(req):
     if not write_allowed(req):
         return bad("writes need a Vizier write token (or the shared write secret)", 403)
+    await _media_release()
     CALLS.update(_calls_blank())
     _CALLS_PARTIAL.clear()
     _calls_save()
@@ -2803,6 +2937,15 @@ async def calls_policy(req):
     return web.json_response({"ok": True, **d})
 
 
+async def calls_policy_settings(req):
+    """GET /calls/policy: the call-policy tenant settings this server runs with (build domain, cap, build lane; no names)."""
+    import callpolicy
+    try:
+        return web.json_response({"ok": True, **callpolicy.settings()})
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 async def calls_ask(req):
     """POST /calls/ask {"text","contact"?,"call_id"?}: the ask detector. An ask becomes a scoped build job (acceptance, sandbox
     subdomain, $25 cap) read back on the Calls panel as the card's `say`; nothing is dispatched or sent from here."""
@@ -2812,7 +2955,10 @@ async def calls_ask(req):
         return web.json_response({"ok": True, "ask": False, "suppressed": True})
     if not callpolicy.detect_ask(b.get("text")):
         return web.json_response({"ok": True, "ask": False})
-    job = callpolicy.build_job(b.get("text"), b.get("contact", ""), b.get("call_id", ""))
+    try:
+        job = callpolicy.build_job(b.get("text"), b.get("contact", ""), b.get("call_id", ""))
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
     CALLS.setdefault("builds", []).append(job)
     _calls_save()
     return web.json_response({"ok": True, "ask": True, "job": job})
@@ -3066,6 +3212,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/mode", calls_mode_set)
     r.add_post("/calls/arm", calls_arm)
     r.add_post("/calls/policy", calls_policy)
+    r.add_get("/calls/policy", calls_policy_settings)
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/used", calls_used)
@@ -3107,6 +3254,10 @@ def make_app() -> web.Application:
     r.add_get("/api/vizier/profile", profile_get)
     r.add_put("/api/vizier/profile", profile_put)
     r.add_post("/api/vizier/state/front", state_front)
+    r.add_post("/calls", calls_create)
+    r.add_get("/calls/media", calls_media)
+    r.add_post("/calls/{id:c_[0-9a-f]{32}}/token", calls_token)
+    r.add_post("/calls/{id:c_[0-9a-f]{32}}/end", calls_end_media)
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)
     r.add_get("/agents", agents)
