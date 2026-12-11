@@ -1320,13 +1320,22 @@ def track_changes(key, items):
     return [cur[i] for i in items]
 
 
+# A section heading's read-time ("## [Tyler] Intro (17 s)") is the producer's note, not something he reads: Tyler 2026-11-26
+# (ask 4352, UTO-12901) "there's no need for (VSL # Intro (17 s))". The heading shows without it.
+_TIMING = re.compile(r"\s*\(\s*~?\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\s*\)\s*$", re.I)
+
+
+def section_title(line: str) -> str:
+    return _TIMING.sub("", re.sub(r"^#+\s*", "", line)).strip()
+
+
 def spoken_sections(text):
     """speaker-script.md -> [{title, lines}]: the numbered sections' spoken lines only (no headings of other kinds, no
     [horus] cue lines, no Do-not-say, no notes)."""
     out, cur = [], None
     for line in strip_comments(text).splitlines():
         if line.startswith("#"):
-            cur = {"title": re.sub(r"^#+\s*", "", line), "lines": []} if re.match(r"##\s*(\d|\[|HANDOFF)", line) else None
+            cur = {"title": section_title(line), "lines": []} if re.match(r"##\s*(\d|\[|HANDOFF)", line) else None
             if cur: out.append(cur)
             continue
         l = line.strip()
@@ -1388,7 +1397,8 @@ def speaker_view() -> dict:
     flat = [l for s in secs for l in s["lines"]]
     for s in secs:   # "changed" is always null: the user does not want 'changed HH:MM' marks (track_changes is kept, unused)
         s["lines"] = [{"text": l, "changed": None} for l in s["lines"]]
-    m = re.match(r"#\s*(.*)", text)
+    m = re.match(r"#(?!#)\s*(.*)", text)   # the script's own title is its H1 only; a file that opens on a section ("## Intro (17 s)")
+    # has none, so the header never shows a section heading (UTO-12901)
     # the MVP the VSL shows (the reader 2026-11-22 "Where is the IVP?"; IVP is speech-to-text of MVP): the lines of the section titled mvp
     mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
     h = queue_head()
@@ -1626,7 +1636,7 @@ def item_view(it: dict, pos: int, count: int) -> dict | None:
         return None
     for sec in secs:
         sec["lines"] = [{"text": l, "changed": None} for l in sec["lines"]]
-    m = re.match(r"#\s*(.*)", text)
+    m = re.match(r"#(?!#)\s*(.*)", text)   # H1 only, never a section heading (UTO-12901)
     mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
     return {"configured": True, "source": "speaker-script.md", "title": m.group(1)[:160] if m else "", "sha": sha_of(text), "job": it.get("title", ""), "mvp": mvp,
             "sections": secs, "queue": {"id": it["id"]}, "now": 0,   # no pos/count/now: a view changes only when the script does, so a delta carries only changed scripts
