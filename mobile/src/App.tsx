@@ -1,6 +1,6 @@
 // One Vizier: tabs (Calls, Calendar, Prep, Prompter, Session) and Settings, one codebase for the phone (com.utopia.vizier) and the web build the laptop's Tauri window loads.
 import { useEffect, useState } from "react";
-import { Image, Platform, Pressable, View } from "react-native";
+import { Image, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "./components/ui/text";
 import { cn } from "./lib/utils";
@@ -16,6 +16,7 @@ import { usePairing } from "./pair";
 import theme from "./theme.json";
 import { glass, clearGlass, greyFill } from "./lib/glass";
 import { WIN_BUTTONS, hoverFill } from "./winbuttons";
+import { installStep, keyDelta, scrollPanel } from "./panelScroll";
 import { isDesktop, useClearWindow, useHitRects, useInteract, winCtl, startDrag, startResize, type Edge } from "./desktop";
 
 export const TABS = [["calls", "Calls", Calls], ["calendar", "Calendar", Calendar], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
@@ -47,6 +48,21 @@ function Shell() {
   usePairing();
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
+  // Up / Down / PageUp / PageDown scroll the front tab, every tab (panelScroll.ts, UTO-14084): the desktop's global arrow hotkeys call
+  // window.vizierStep, the shell's fallback unless a screen (the laptop Prompter) set its own; in a browser the same rule runs on keydown.
+  const wide = useWindowDimensions().width >= 720;
+  useEffect(() => { if (Platform.OS !== "web" || typeof window === "undefined") return; return installStep(window as any); }, [tab, wide]);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;   // a screen took it (the Prompter steps lines)
+      const tag = (e.target as HTMLElement)?.tagName;
+      const dy = keyDelta(e.key, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey }, tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT");
+      if (dy && scrollPanel(dy)) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   // Pushed updates: the server sends {type:"ui", web:<bundle>} on /feed when it connects and whenever main moves; a window running another bundle reloads itself.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || !/^https?:$/.test(location.protocol)) return;
@@ -93,7 +109,7 @@ function Shell() {
           ))}
         </View>
       )}
-      <View className="flex-1 overflow-hidden rounded-[22px]" style={[{ minHeight: 0 }, desk ? clearGlass : { ...glass, backgroundColor: theme.panel }]}><Screen /></View>
+      <View nativeID="panel" className="flex-1 overflow-hidden rounded-[22px]" style={[{ minHeight: 0 }, desk ? clearGlass : { ...glass, backgroundColor: theme.panel }]}><Screen /></View>
       {desk && EDGES.map(e => <View key={e[0]} {...ds({ hit: "1" })} onPointerDown={(ev: any) => { if (ev.button === 0) { ev.preventDefault?.(); startResize(e[0]); } }} style={{ position: "absolute", ...e[1], cursor: e[2] } as any} />)}
     </View>
   );
