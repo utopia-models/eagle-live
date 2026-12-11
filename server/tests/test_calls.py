@@ -178,3 +178,28 @@ def test_legacy_call_start_opens_the_one_call_model(tmp_path):
         assert req("/call/end", {})[0] == 200 and not req("/calls/state")[1]["active"]
     finally:
         srv.kill()
+
+
+def test_each_armed_call_has_its_own_brief(vz):
+    """UTO-13978: two calendar calls armed in turn; /calls/state returns each open call's own brief, never the other's."""
+    v, *_ = vz
+    async def f(c):
+        out = []
+        for eid, title, md in (("ev1", "Intro Acme", "# Acme\n## Goal\nsell A"), ("ev2", "Review Beta", "# Beta\n## Goal\nsell B")):
+            await c.post("/calls/arm", json={"event_id": eid, "title": title, "markdown": md}, headers=H)
+            armed = await (await c.get("/calls/state")).json()
+            await c.post("/calls/start", json={"title": title}, headers=H)
+            st = await (await c.get("/calls/state")).json()
+            await c.post("/calls/reset", headers=H)
+            out.append((armed["brief"], st["brief"], st["event_id"]))
+        await c.post("/calls/briefs", json={"briefs": [{"id": "ev3", "title": "C", "goal": "sell C"}]}, headers=H)
+        await c.post("/calls/arm", json={"event_id": "ev4", "title": "No brief"}, headers=H)
+        await c.post("/calls/start", json={"title": "No brief"}, headers=H)
+        none = (await (await c.get("/calls/state")).json())["brief"]
+        await c.post("/calls/reset", headers=H)
+        await c.post("/calls/arm", json={"event_id": "ev3", "title": "C"}, headers=H)
+        three = (await (await c.get("/calls/state")).json())["brief"]
+        return out, none, three
+    out, none, three = run(v, f)
+    assert out[0] == ("# Acme\n## Goal\nsell A",) * 2 + ("ev1",) and out[1][1].endswith("sell B") and out[1][2] == "ev2"
+    assert none == "" and "sell C" in three

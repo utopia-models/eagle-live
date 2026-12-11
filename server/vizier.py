@@ -2479,7 +2479,7 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": "",
+            "mode": "copilot", "brief": "", "briefs": {}, "event_id": "", "postcall": None, "armed": None, "rec_id": "",
             "media": None}   # media: {call_id, room, media} of the call's own LiveKit room (callrooms.py), None without one
 
 
@@ -2640,7 +2640,7 @@ async def calls_analysis(req):
 
 async def calls_state(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
-                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
+                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
                               "analysis": calls_analysis_view()})
 
@@ -2723,11 +2723,29 @@ async def calls_start(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
 
 
+def _armed_event_id(title=None) -> str:
+    """The calendar event id of the armed call, when the call being opened is that one (same title, or no title given)."""
+    a = CALLS.get("armed") or {}
+    t = _calls_text(title, 200) if title else ""
+    return a.get("event_id", "") if a.get("event_id") and (not t or t == a.get("title")) else ""
+
+
+def call_brief() -> str:
+    """The brief of THIS call: briefs[event_id] of the open (or armed, before it opens) call. A call with no event id keeps the one
+    hand-set brief (MCP set_brief); a calendar call with no brief gets "" (the copilot then says there is none), never another call's."""
+    eid = CALLS.get("event_id") if CALLS.get("active") else (CALLS.get("armed") or {}).get("event_id", "")
+    if eid:
+        return (CALLS.get("briefs") or {}).get(eid, "")
+    return CALLS.get("brief", "")
+
+
 def _open_call(title, media: dict | None = None) -> None:
     """The flip shared by POST /calls/start and POST /calls: a fresh transcript and cards, mode and brief kept."""
-    keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
+    keep = {k: CALLS.get(k) for k in ("mode", "brief", "briefs")}   # set before the call, kept through it
+    eid = _armed_event_id(title)
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
+    CALLS["event_id"] = eid   # the open call records which calendar event it is (its brief is briefs[eid])
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(title, 200)
     CALLS["active"] = True
@@ -2906,10 +2924,12 @@ async def calls_listen(req):
     b = await body(req)
     if CALLS.get("active"):
         return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "already": True})
-    keep = {k: CALLS.get(k) for k in ("mode", "brief")}
+    keep = {k: CALLS.get(k) for k in ("mode", "brief", "briefs")}
     title = _calls_text(b.get("title"), 200) or (CALLS.get("armed") or {}).get("title") or CALLS.get("title") or ""
+    eid = _armed_event_id(title)
     CALLS.update(_calls_blank())
     CALLS.update(keep)
+    CALLS["event_id"] = eid
     _CALLS_PARTIAL.clear()
     CALLS["title"] = title
     CALLS["active"] = True
@@ -2922,7 +2942,9 @@ async def calls_reset(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     await _media_release()
+    keep = CALLS.get("briefs") or {}   # the calendar's briefs outlive a reset, like brief.json did
     CALLS.update(_calls_blank())
+    CALLS["briefs"] = keep
     _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": False})
@@ -3011,13 +3033,53 @@ async def calls_arm(req):
         if m is None:
             return bad('"mode" must be one of: ' + ", ".join(CALLS_MODES))
         CALLS["mode"] = m
+    eid = _calls_text(b.get("event_id"), 200)
     if b.get("markdown"):
-        CALLS["brief"] = str(b["markdown"]).strip()[:20000]
-    CALLS["armed"] = {"title": _calls_text(b.get("title"), 200), "t": time.time()}
+        md = str(b["markdown"]).strip()[:20000]
+        if eid:
+            CALLS.setdefault("briefs", {})[eid] = md   # keyed by calendar event id: arming the next call never overwrites this one's
+        else:
+            CALLS["brief"] = md
+    CALLS["armed"] = {"title": _calls_text(b.get("title"), 200), "t": time.time(), "event_id": eid}
     if not CALLS["active"]:
         CALLS["title"] = CALLS["armed"]["title"] or CALLS["title"]
     _calls_save()
     return web.json_response({"ok": True, "armed": CALLS["armed"], "active": bool(CALLS["active"])})
+
+
+async def calls_briefs_set(req):
+    """POST /calls/briefs {"briefs": [{"id"|"event_id", "title"?, "markdown"?, ...}]} (display API auth, like /calls/arm): the calendar's briefs,
+    stored by calendar event id. A brief with no "markdown" is rendered from its fields (goal, profile, history, ...). Never starts a call."""
+    b = await body(req)
+    items = b.get("briefs")
+    if not isinstance(items, list):
+        return bad('"briefs" must be a list')
+    store, n = CALLS.setdefault("briefs", {}), 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        eid = _calls_text(it.get("event_id") or it.get("id"), 200)
+        md = str(it.get("markdown") or _brief_markdown(it)).strip()[:20000]
+        if eid and md:
+            store[eid] = md
+            n += 1
+    for k in list(store)[:-200]:   # bounded
+        store.pop(k, None)
+    _calls_save()
+    return web.json_response({"ok": True, "stored": n, "events": len(store)})
+
+
+def _brief_markdown(b: dict) -> str:
+    p = b.get("person") or {}
+    who = ", ".join(x for x in (p.get("name"), p.get("role"), b.get("company")) if x)
+    out = [f"# {b.get('title', '')}"] + ([who] if who else [])
+    for head, key in (("Goal", "goal"), ("Profile", "profile"), ("History", "history"), ("Last call", "last_call"), ("Ask", "ask")):
+        v = b.get(key)
+        if v:
+            out += ["", f"## {head}"] + ([str(v)] if isinstance(v, str) else [f"- {x}" for x in v])
+    if b.get("questions"):
+        out += ["", "## Likely questions"] + [f"- **{q.get('q')}** {q.get('a')}" for q in b["questions"] if isinstance(q, dict)]
+    return "\n".join(out) if len(out) > 1 else ""
 
 
 async def calls_brief_set(req):
@@ -3368,6 +3430,7 @@ def make_app() -> web.Application:
     r.add_get("/calls/policy", calls_policy_settings)
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
+    r.add_post("/calls/briefs", calls_briefs_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
     r.add_get("/calls/recordings", rec_list)
