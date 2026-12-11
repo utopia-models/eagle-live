@@ -1,4 +1,4 @@
-// One Vizier: three tabs (Calls, Prep, Prompter) and Settings, one codebase for the phone (com.utopia.vizier) and the web build the laptop's Tauri window loads.
+// One Vizier: tabs (Calls, Calendar, Prep, Prompter, Session) and Settings, one codebase for the phone (com.utopia.vizier) and the web build the laptop's Tauri window loads.
 import { useEffect, useState } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,6 +7,7 @@ import { cn } from "./lib/utils";
 import { call } from "./api";
 import { BUILD } from "./build";
 import Calls from "./screens/Calls";
+import Calendar from "./screens/Calendar";
 import Prep from "./screens/Prep";
 import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
@@ -17,7 +18,7 @@ import { glass, clearGlass, greyFill } from "./lib/glass";
 import { WIN_BUTTONS, hoverFill } from "./winbuttons";
 import { isDesktop, useClearWindow, useHitRects, useInteract, winCtl, startDrag, startResize, type Edge } from "./desktop";
 
-export const TABS = [["calls", "Calls", Calls], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
+export const TABS = [["calls", "Calls", Calls], ["calendar", "Calendar", Calendar], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
 type Id = (typeof TABS)[number][0];
 
 const ds = (o: Record<string, string>) => ({ dataSet: o }) as any;   // react-native-web data-* attributes
