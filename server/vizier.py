@@ -3064,7 +3064,7 @@ async def calls_postcall_set(req):
 
 # ---------- SESSION: the day's plan as a checklist (Eagle's session-plan.json) ----------
 # GET /api/vizier/session. The plan is a small JSON Eagle writes ($VIZIER_SESSION_PLAN, default ~eagle/.claude/state/session-plan.json):
-#   {"title", "since": <epoch s>, "items": [{"id", "title", "detail"?, "signal"?: "<key>", "done"?: bool}]}
+#   {"title", "goal"?: "<what Tyler and Eagle are working on, one sentence>", "since": <epoch s>, "items": [{"id", "title", "detail"?, "signal"?: "<key>", "done"?: bool}]}
 # An item is checked when its own `done` is true or its `signal` key is truthy in session-signals.json (beside the plan; the fleet's signal
 # writers put the calendar booking, the Terac completion email, send ledgers and cards there). Videos recorded = distinct scripts in
 # take_log.jsonl since `since`; calls booked and paid work started come from signals.counts. The first unchecked item is `current`.
@@ -3078,10 +3078,15 @@ def _json_file(p: Path):
         return None
 
 
+# Who the session is between, shown at the top of the Session tab so it says plainly whose session it is (UTO-13900, Tyler 12-11:
+# "for what Agent Eagle and I are on the session ... the session in itself is not clear at all").
+SESSION_WITH = os.environ.get("VIZIER_SESSION_WITH") or "You and Agent Eagle"
+
+
 def session_view() -> dict:
     plan = _json_file(SESSION_PLAN)
     if not isinstance(plan, dict) or not isinstance(plan.get("items"), list):
-        return {"ok": True, "plan": False}
+        return {"ok": True, "plan": False, "with": SESSION_WITH}
     sig = _json_file(SESSION_PLAN.with_name("session-signals.json")) or {}
     since = float(plan.get("since") or 0)
     items, cur = [], None
@@ -3094,7 +3099,9 @@ def session_view() -> dict:
         items.append({"id": str(it.get("id") or i), "title": str(it.get("title") or ""), "detail": str(it.get("detail") or ""), "done": done})
     takes = {str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")}
     counts = sig.get("counts") if isinstance(sig.get("counts"), dict) else {}
-    return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "items": items, "current": cur,
+    return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "goal": str(plan.get("goal") or ""),
+            "since": since or None, "with": SESSION_WITH, "items": items, "current": cur,
+            "now": items[cur]["title"] if cur is not None else "",
             "end": {"calls_booked": int(counts.get("calls_booked") or 0), "paid_started": int(counts.get("paid_started") or 0),
                     "videos_recorded": max(len(takes), int(counts.get("videos_recorded") or 0))}}
 
@@ -3140,7 +3147,7 @@ async def session_note_post(req):
 
 
 async def session_plan_post(req):
-    """POST /session/plan {"title"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
+    """POST /session/plan {"title"?, "goal"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
     (MCP set_session_plan). It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
     b = await body(req)
     items = b.get("items")
@@ -3154,7 +3161,8 @@ async def session_plan_post(req):
         norm.append({"id": str(x.get("id") or f"i{i + 1}"), "title": _calls_text(x["title"], 200), "detail": _calls_text(x.get("detail"), 300),
                      **({"signal": str(x["signal"])[:60]} if x.get("signal") else {}), "done": bool(x.get("done"))})
     old = _json_file(SESSION_PLAN) if isinstance(_json_file(SESSION_PLAN), dict) else {}
-    plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120),
+    goal = b.get("goal") if b.get("goal") is not None else old.get("goal")
+    plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120), "goal": _calls_text(goal, 300),
             "since": float(b.get("since") or old.get("since") or time.time()), "items": norm}
     try:
         SESSION_PLAN.parent.mkdir(parents=True, exist_ok=True)

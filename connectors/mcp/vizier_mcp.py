@@ -132,9 +132,11 @@ TOOLS = [
          "kind": {"type": "string", "enum": ["know", "say", "next", "done"]}}}},
     {"name": "set_session_plan",
      "description": "Set the day's plan on the Session tab: a checklist. Each item: {title, detail?, signal?, done?}; the first open "
-                    "item is lit as NOW. Replaces the whole list.",
+                    "item is lit as NOW. Replaces the whole list. goal: one sentence on what the user and you (Eagle) are working on "
+                    "together this session; it heads the tab so the user sees what the session is for.",
      "inputSchema": {"type": "object", "required": ["items"], "properties": {
          "title": {"type": "string"},
+         "goal": {"type": "string", "description": "what the user and Eagle are on this session, one plain sentence"},
          "items": {"type": "array", "items": {"type": "object", "required": ["title"], "properties": {
              "id": {"type": "string"}, "title": {"type": "string"}, "detail": {"type": "string"},
              "signal": {"type": "string"}, "done": {"type": "boolean"}}}}}}},
@@ -183,7 +185,7 @@ def call_tool(name: str, a: dict) -> str:
         r = http("POST", "/session/note", {"text": a.get("text", ""), "kind": a.get("kind", "know")})
         return f"session note {r['note']['id']} shown ({r['notes']} on the feed)"
     if name == "set_session_plan":
-        r = http("POST", "/session/plan", {"title": a.get("title", ""), "items": a.get("items")})
+        r = http("POST", "/session/plan", {"title": a.get("title", ""), "goal": a.get("goal"), "items": a.get("items")})
         return f"session plan set: {r.get('items')} items"
     raise KeyError(name)
 
