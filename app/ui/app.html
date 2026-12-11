@@ -262,7 +262,7 @@
   #winctl #wpin.on { color:var(--primary); }
 </style></head>
 <body>
-<div id="winctl"><button id="wpin" title="always on top: ON (Eagle Live stays above other windows)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="wmax" title="Maximize / restore"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button id="wclose" title="Close Eagle Live"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div id="winctl"><button id="wpin" title="always on top: ON (Eagle Live stays above other windows)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="wmin" title="Minimize (the taskbar icon brings it back)" aria-label="Minimize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="wmax" title="Maximize / restore" aria-label="Maximize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button id="wclose" title="Close Vizier" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <header data-tauri-drag-region>
   <span id="dot" title="link to the Eagle Live server"></span><b data-tauri-drag-region title="drag to move Eagle Live; its edges resize it">Eagle Live</b>
   <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
@@ -1436,10 +1436,11 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   });
 })();
 
-// Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
+// Window controls (click only), in a browser's order: minimize, maximize/restore, close (UTO-13626: no keyboard needed), and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
   const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Eagle Live stays above other windows)" : "off"); };
+  document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
   document.getElementById("wpin").onclick = () => inv("win_ctl", { action: "pin" }).then(pin).catch(() => {});
