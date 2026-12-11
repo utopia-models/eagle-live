@@ -3,6 +3,7 @@ import { Linking, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { call } from "../api";
 import { cn } from "../lib/utils";
+import { useArrowScroll } from "../arrowScroll";
 
 type Ev = { summary: string; start: string; end: string; all_day: boolean; time: string; now: boolean; location?: string; url?: string };
 type Day = { date: string; label: string; today: boolean; events: Ev[] };
@@ -26,10 +27,11 @@ export default function Calendar() {
       .then((d: Cal) => { setC(d); setErr(""); }).catch(e => setErr(String(e?.message || e)));
   }, [span, from]);
   useEffect(() => { let dead = false; const go = () => { if (!dead) read(); }; go(); const iv = setInterval(go, 60000); return () => { dead = true; clearInterval(iv); }; }, [read]);
+  const sc = useArrowScroll();
   const today = iso(new Date());
   const count = c ? c.days.reduce((n, d) => n + d.events.length, 0) : 0;
   return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row items-center gap-1.5">
         {SPANS.map(([n, l]) => (
           <Pressable key={n} accessibilityRole="button" onPress={() => setSpan(n)} className={cn("rounded-full px-3 py-1", span === n ? "bg-primary" : "bg-card")}>
