@@ -97,15 +97,15 @@ fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
         // thread leaves the window clickable until the button is up (DRAGGING), or the loop would lose the mouse.
         "drag" => { DRAGGING.store(true, Ordering::SeqCst); set_clickable(&app, &w); w.start_dragging().map_err(|e| e.to_string())?; Ok(false) }
         a if a.starts_with("resize:") => {
-            use tauri::ResizeDirection as D;
-            let d = match &a[7..] {
-                "n" => D::North, "s" => D::South, "e" => D::East, "w" => D::West,
-                "ne" => D::NorthEast, "nw" => D::NorthWest, "se" => D::SouthEast, "sw" => D::SouthWest,
+            // Tauri's Rust window has no resize-drag (only the JS plugin does): post the non-client press the system's own
+            // border would send, which starts the native sizing loop (min size and snapping come with it).
+            let ht = match &a[7..] {
+                "w" => 10, "e" => 11, "n" => 12, "nw" => 13, "ne" => 14, "s" => 15, "sw" => 16, "se" => 17,
                 _ => return Ok(false),
             };
             DRAGGING.store(true, Ordering::SeqCst);
             set_clickable(&app, &w);
-            w.start_resize_dragging(d).map_err(|e| e.to_string())?;
+            resize_loop(&w, ht);
             Ok(false)
         }
         "interact" => { set_interact(&app, !INTERACT.load(Ordering::SeqCst)); Ok(INTERACT.load(Ordering::SeqCst)) }
@@ -588,6 +588,22 @@ fn set_interact(app: &tauri::AppHandle, on: bool) {
     }
     if was != on { hit_tick(app); }
 }
+
+#[cfg(windows)]
+fn resize_loop(w: &WebviewWindow, ht: usize) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn ReleaseCapture() -> i32;
+        fn PostMessageW(h: isize, m: u32, wp: usize, lp: isize) -> i32;
+    }
+    let Ok(h) = w.hwnd() else { return };
+    unsafe {
+        ReleaseCapture();
+        PostMessageW(h.0 as isize, 0x00A1 /* WM_NCLBUTTONDOWN */, ht, 0);
+    }
+}
+#[cfg(not(windows))]
+fn resize_loop(_: &WebviewWindow, _: usize) {}
 
 /// The window takes the mouse now (a drag or resize starts), and the click-through thread knows it.
 fn set_clickable(_app: &tauri::AppHandle, w: &WebviewWindow) {
