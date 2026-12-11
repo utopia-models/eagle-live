@@ -8,6 +8,7 @@ import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 import { history, replay, topFillers, type Report, type RunRow, type Turn } from "../debrief";
+import { SCROLL_HIT } from "../hit";
 
 type Res = { ready: boolean; report?: Report; turns?: Turn[]; venue?: string };
 const Sec = ({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) => (
@@ -29,7 +30,7 @@ export default function Debrief({ runId, venue, onDrill, onClose }: { runId: str
   useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [runId]);
   const rep = res?.report, h = history(past, venue);
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...(SCROLL_HIT as any)} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={onClose}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold">Debrief</Text>

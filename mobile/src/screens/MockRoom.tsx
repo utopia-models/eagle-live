@@ -8,6 +8,7 @@ import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call, TAILNET } from "../api";
 import { bandPct, CAP_S, clock, endOfAnswer, LENGTHS, MODES, nextAsk, VOICE_RMS, type Turn } from "../mock";
+import { SCROLL_HIT } from "../hit";
 
 type Phase = "setup" | "asking" | "listening" | "thinking" | "done";
 const J = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -88,7 +89,7 @@ export default function MockRoom({ venue, title, themes, onClose }: { venue: str
 
   const b = bandPct();
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...(SCROLL_HIT as any)} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={() => { stream.current?.getTracks().forEach(t => t.stop()); onClose(); }}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={1}>Mock · {title}</Text>
