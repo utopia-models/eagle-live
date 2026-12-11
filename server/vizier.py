@@ -56,6 +56,7 @@ import practice
 import callrec
 import callrooms
 import calendar_view
+import session_data
 import livecoach
 import practice_live
 from prepgen import profile as prof, generate as pgen
@@ -3174,8 +3175,11 @@ async def session_plan_post(req):
 
 
 async def session_get(req):
+    """GET /api/vizier/session: the Session tab. "data" = session_data.build(): ONE header line + the newest-first log, computed from the
+    ledger, take hub, fleet-whatchanged and cards (never a hand-written title). plan/notes stay for old clients; the tab no longer shows them."""
     v = session_view()
-    return web.json_response({**v, "notes": sorted(session_notes(), key=lambda n: -n.get("t", 0))[:60]})
+    data = await asyncio.to_thread(session_data.build)
+    return web.json_response({**v, "data": data, "notes": sorted(session_notes(), key=lambda n: -n.get("t", 0))[:60]})
 
 
 # ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
