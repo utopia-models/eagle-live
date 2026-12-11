@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { call } from "../api";
 import { cn } from "../lib/utils";
+import { useArrowScroll } from "../arrowScroll";
 
 type Ev = { t: number; hm: string; kind: string; text: string };
 type Data = { header: string; events: Ev[]; errors?: Record<string, string> };
 const TAG: Record<string, string> = { send: "SENT", take: "TAKE", pr: "PR", card: "CARD" };
-const STEP = 72;
 type Item = { id: string; title: string; detail: string; done: boolean };
 const clock = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 type View_ = { plan: boolean; title?: string; goal?: string; since?: number | null; with?: string; now?: string; items?: Item[]; current?: number | null; end?: { calls_booked: number; paid_started: number; videos_recorded: number } };
@@ -41,27 +41,17 @@ export default function Session() {
   const [d, setD] = useState<Data | null>(null);
   const [v, setV] = useState<View_ | null>(null);
   const [err, setErr] = useState("");
-  const sv = useRef<any>(null), y = useRef(0);
+  const sc = useArrowScroll();
   useEffect(() => {
     let dead = false;
     const read = () => call("/api/vizier/session", undefined, 30000).then(r => { if (!dead) { setD(r.data); setV(r); setErr(""); } }).catch(e => { if (!dead) setErr(String(e?.message || e)); });
     read(); const iv = setInterval(read, 15000);
     return () => { dead = true; clearInterval(iv); };
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey) return;
-      const dy = e.key === "ArrowDown" ? STEP : e.key === "ArrowUp" ? -STEP : e.key === "PageDown" ? STEP * 5 : e.key === "PageUp" ? -STEP * 5 : 0;
-      if (!dy) return;
-      y.current = Math.max(0, y.current + dy); sv.current?.scrollTo({ y: y.current, animated: true }); e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
   if (err && !d) return <View className="p-4"><Text className="text-destructive">Cannot read the session: {err}</Text></View>;
   if (!d) return <View className="p-4"><Text className="text-muted-foreground">Reading the session…</Text></View>;
   return (
-    <ScrollView ref={sv} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" onScroll={e => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={50}
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1"
       contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 8 }}>
       {v && <SessionCard v={v} done={(v.items ?? []).filter(i => i.done).length} total={(v.items ?? []).length} />}
       <Text className="text-[15px] font-semibold">{d.header}</Text>
