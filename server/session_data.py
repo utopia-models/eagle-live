@@ -76,6 +76,84 @@ def block() -> dict:
             "open": j.get("status") == "open"}
 
 
+# ---- the live status strip: DOING NOW / NEXT / BLOCKED (Tyler 12-11 card) ----
+# Eagle sets it on every action (POST /session/status, MCP set_session_status) -> $VIZIER_DATA/session-status.json. When nothing was set in the
+# last STATUS_FRESH seconds it is derived from Eagle's block file (session.md): NEXT = the open Tyler-present items, DOING = the first of them
+# (else the newest open line that carries a number), BLOCKED = open lines that say blocked / held / waits. `source` says which one you are reading.
+
+STATUS_FRESH = 600
+STATUS_PATH = Path(os.environ.get("VIZIER_SESSION_STATUS") or (Path(os.environ.get("VIZIER_DATA") or Path.home() / ".vizier") / "session-status.json"))
+UTO_URL = os.environ.get("VIZIER_UTO_URL") or "http://100.127.249.81:3100/UTO/issues/UTO-{n}"   # Paperclip's issue page on Ra (tailnet)
+PR_URL = os.environ.get("VIZIER_PR_URL") or "https://github.com/utopia-models/fleet/pull/{n}"
+_REF = re.compile(r"\b(?:UTO-(\d{3,6})|(?:PR ?#|fleet#|#)(\d{3,6}))\b")
+
+
+def ref_of(text: str) -> dict:
+    """{"ref": "UTO-14097" | "PR #13640", "link": url} for the first UTO or PR number in the text, else {}."""
+    m = _REF.search(text or "")
+    if not m:
+        return {}
+    if m.group(1):
+        return {"ref": f"UTO-{m.group(1)}", "link": UTO_URL.format(n=m.group(1))}
+    return {"ref": f"PR #{m.group(2)}", "link": PR_URL.format(n=m.group(2))}
+
+
+def day_label(t: float, now: float) -> str:
+    d = dt.datetime.fromtimestamp(t, CAIRO).date()
+    today = dt.datetime.fromtimestamp(now, CAIRO).date()
+    return "Today" if d == today else "Yesterday" if (today - d).days == 1 else d.strftime("%a %d %b")
+
+
+def status_item(x) -> dict | None:
+    """A status line: a plain string, or {"text", "ref"?, "link"?}; the ref and link come from the first UTO/PR number in the text when not given."""
+    if isinstance(x, dict):
+        text, ref, link = str(x.get("text") or "").strip(), str(x.get("ref") or "").strip(), str(x.get("link") or "").strip()
+    else:
+        text, ref, link = str(x or "").strip(), "", ""
+    if not text:
+        return None
+    found = ref_of(ref or text)
+    return {"text": text[:200], "ref": ref or found.get("ref", ""), "link": link or found.get("link", "")}
+
+
+def status_norm(b: dict) -> dict:
+    nxt = [i for i in (status_item(x) for x in (b.get("next") or [])[:12]) if i]
+    blk = [i for i in (status_item(x) for x in (b.get("blocked") or [])[:12]) if i]
+    return {"doing": status_item(b.get("doing")), "next": nxt, "blocked": blk}
+
+
+def _section(md: str, name: str) -> list[str]:
+    m = re.search(r"^## " + re.escape(name) + r"[^\n]*\n(.*?)(?=^## |\Z)", md, re.S | re.M)
+    return [l[2:].strip() for l in (m.group(1) if m else "").splitlines() if l.startswith("- ")]
+
+
+def derive_status() -> dict:
+    try:
+        md = (STATE / "session.md").read_text()
+    except OSError:
+        return {"doing": None, "next": [], "blocked": []}
+    todo = []
+    for l in _section(md, "Tyler-present items"):
+        if l.startswith("[ ]"):
+            t = re.sub(r"\s*<[^>]*>\s*$", "", l[3:]).strip()
+            m = re.match(r"(UTO-\d+)\s+(\S+)\s+due\s+(.*?),\s*\w+,\s*~?[\w ]+:\s*(.*)$", t)
+            todo.append(f"{m.group(1)} {m.group(4)} (due {m.group(3)})" if m else t)
+    opn = [l for l in _section(md, "Open Feature and UTO numbers") if len(l) > 24 and "flushed at compaction" not in l]
+    blocked = [l for l in opn if re.search(r"\b(blocked|held|waits?|waiting)\b", l, re.I)][-3:]
+    doing = todo[0] if todo else next((l for l in reversed(opn) if l not in blocked and ref_of(l)), None)
+    return {"doing": status_item(doing), "next": [i for i in map(status_item, todo[1:5]) if i], "blocked": [i for i in map(status_item, blocked) if i]}
+
+
+def status_view(now: float) -> dict:
+    try:
+        j = json.loads(STATUS_PATH.read_text())
+        if isinstance(j, dict) and now - float(j.get("t") or 0) < STATUS_FRESH:
+            return {**{k: j.get(k) for k in ("doing", "next", "blocked")}, "source": "set by Eagle", "at": j["t"]}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {**derive_status(), "source": "from the session file", "at": now}
+
+
 # ---- the ledger: sends and takes ----
 
 SQL = r"""
@@ -157,7 +235,7 @@ def pr_events(since: float, numbers: set[str]) -> list[dict]:
         if not (named or lane):
             continue
         title = re.sub(r"\s*\(#\d+\)\s*$", "", title)
-        out.append({"t": _epoch(p["merged"]), "kind": "pr", "text": f"PR #{p['pr']} merged: {title[:110]}"})
+        out.append({"t": _epoch(p["merged"]), "kind": "pr", "text": f"PR #{p['pr']} merged: {title[:110]}", "full": f"PR #{p['pr']} merged: {title}"})
     return out
 
 
@@ -236,8 +314,11 @@ def build(now: float | None = None) -> dict:
     events = sorted(sends + takes + prs + cards, key=lambda e: -e["t"])
     for e in events:
         e["hm"] = hm(e["t"])
+        e["day"] = day_label(e["t"], now)
+        e.update(ref_of(e.get("full") or e["text"]))
     parts = [b["id"] or "no block", f"{b['start_hm']}-{b['end_hm']} Cairo" if b["end_hm"] else f"{b['start_hm']} Cairo", f"{len(sends)} sent", f"{len(takes)} recorded",
              f"{len(prs)} PRs", f"{len(cards)} cards"]
     if res.get("next"):
         parts.append(f"next: {res['next']}")
-    return {"header": " · ".join(p for p in parts if p), "events": events[:80], "since": since, "errors": errors, "at": now}
+    return {"header": " · ".join(p for p in parts if p), "events": events[:80], "since": since, "errors": errors, "at": now,
+            "status": status_view(now)}

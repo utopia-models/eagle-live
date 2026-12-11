@@ -7,6 +7,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Desktop app: signed self-updates (UTO-14403). `tauri-plugin-updater` reads
+  `https://github.com/utopia-models/eagle-live/releases/download/updater/latest.json` 20 s after start and every 30 min,
+  checks the minisign signature against the key baked in at build time, swaps the exe in place and restarts into it once the
+  window has been minimized for a minute (or at once from the tray's new "Check for updates"). `scripts/publish-update.sh`
+  builds, Authenticode-signs, updater-signs and publishes the feed (`--if-new` for a timer, so every merge reaches the laptop).
+- Desktop app: when Ra does not answer, the window shows a full-window "Can't reach Ra, reconnecting (Tailscale on? hotel
+  Wi-Fi sign-in?)" screen, tries again every 4 s and loads Ra's current UI the moment it answers (UTO-14403).
+
+### Removed
+
+- Desktop app: the bundled copy of the UI (`app/ui/app.html` inside the exe) and the loader's fallback to it. The exe now
+  embeds only `app/ui/index.html` (`frontendDist: ["ui/index.html"]`); the `"ui": "bundled"` config switch is ignored.
+
 - **Renamed to Eagle Live (UTO-13289).** Every user-visible "Vizier" in the web app (`/app/`, rebuilt export), the desktop page (`app/ui`, `app/web`), the window title (now `Eagle Live`; `vizier-pin.ps1` and `capture-audit.ps1` match the old and the new title), the Android permission prompts and the docs now reads Eagle Live. Kept for compatibility: the repo path, `server/vizier.py`, `VIZIER_*` variables, `X-Vizier-*` headers, `com.utopia.vizier` / `ai.utopiamodels.vizier` ids. One left: `server/feed.html`'s `<title>Vizier</title>`, which `server/tests/test_gateway.py:105` asserts. Screenshots: `docs/eagle-live-rename/`.
 - **Model provider is the customer's (UTO-13289).** `VIZIER_LLM` = `cli` (default; `VIZIER_LLM_CMD`, else `claude -p`), `anthropic` or `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama) with `VIZIER_LLM_API_KEY` / `VIZIER_LLM_MODEL` / `VIZIER_LLM_URL`, or `off`. Every model call (mock interviewer, debrief, Prep packs) goes through it. `GET /llm` reports the provider and whether a key is set, never the key. Tests: `server/tests/test_llm_providers.py`.
 - **Gateway: many tenants on one host (UTO-12949).** `server/gateway.py`, copied from JupyterHub: one public port, one isolated `vizier.py` process per tenant (own `VIZIER_DATA`, own 127.0.0.1 port, clean environment), started on first request. Per-tenant token (only its SHA-256 is stored; the tenant process gets an internal token instead) via `Authorization: Bearer`, a browser `?token=` that becomes an HttpOnly cookie, or the capability URL `/k/<token>` for the desktop app. Admin API `/hub/api/tenants` (add, list, rotate, stop, delete with purge) and CLI `gateway.py add|list|rotate|remove`; idle stop (`VIZIER_GATEWAY_IDLE`) and a running cap (`VIZIER_GATEWAY_MAX_RUNNING`). HTTP, SSE and the `/feed` WebSocket are proxied; redirects keep the prefix. `feed.html` now uses relative URLs so it works under a prefix. Replaces "the per-tenant queue on one shared server is not built yet". Tests: `server/tests/test_gateway.py` (real tenant processes: isolation, cross-tenant refusal, cookie, capability URL, WebSocket, rotate, purge).

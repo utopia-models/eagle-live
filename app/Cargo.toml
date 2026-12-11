@@ -14,6 +14,12 @@ tauri = { version = "2", features = ["tray-icon"] }
 serde_json = "1"
 # Alt+V / Alt+T / Alt+Up / Alt+Down from anywhere
 tauri-plugin-global-shortcut = "2"
+# Signed self-updates (UTO-14403): latest.json + a minisign signature per build (scripts/publish-update.sh), checked
+# against the public key baked in by build.rs. native-tls = Windows schannel (no ring, no clang-cl); the feed is a raw
+# exe (Eagle Live ships one exe, no installer), so no zip. The same setup as Eagle Eye desktop (fleet eagle/desktop).
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
+# the updater hands back verified bytes; this swaps them in for the running exe
+self-replace = "1"
 
 [target.'cfg(windows)'.dependencies]
 # the same webview2-com wry is built on (Cargo.lock), for the camera/mic PermissionRequested handler

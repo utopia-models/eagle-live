@@ -11,6 +11,15 @@ fn main() {
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/refs/heads");
     println!("cargo:rerun-if-env-changed=VIZIER_GIT_SHA");
+    // The updater's public key (minisign, `cargo tauri signer generate`; scripts/publish-update.sh passes it from the
+    // vault, or updater.pub beside this file). Empty = this build never updates itself (a dev build), never a build that
+    // trusts any feed (UTO-14403).
+    println!("cargo:rerun-if-env-changed=EAGLE_LIVE_UPDATER_PUBKEY");
+    println!("cargo:rerun-if-changed=updater.pub");
+    let key = std::env::var("EAGLE_LIVE_UPDATER_PUBKEY").ok().filter(|s| !s.trim().is_empty())
+        .or_else(|| std::fs::read_to_string("updater.pub").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+        .unwrap_or_default();
+    println!("cargo:rustc-env=EAGLE_LIVE_UPDATER_PUBKEY={key}");
     // The app's own commands, declared so a capability can grant them (allow-<command>): the page the vizier server serves
     // (capabilities/remote.json, a remote origin) may call only what is declared here AND granted there.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(

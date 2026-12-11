@@ -5,23 +5,35 @@
 // vizierStep: it is only bound while no scroll screen is mounted (one tab at a time). Plain keydown (a browser, the web build) does the same.
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { scrollDelta, STEP } from "./arrowScrollKeys";
+import { rowAction, scrollDelta, STEP } from "./arrowScrollKeys";
 
 type Go = (dy: number) => void;
-const stack: Go[] = [];
+/** A screen with rows (Session): Up / Down move the selected row instead of scrolling; Enter opens it, Escape closes it. PageUp / PageDown still scroll. */
+export type Rows = { move(d: 1 | -1): void; open(): void; close(): void };
+type Ent = { go: Go; rows: { current?: Rows } };
+const stack: Ent[] = [];
 const top = () => stack[stack.length - 1];
-const step = (d: number) => top()?.((d > 0 ? 1 : -1) * STEP);
+const step = (d: number) => { const t = top(), r = t?.rows.current; if (r) r.move(d > 0 ? 1 : -1); else t?.go((d > 0 ? 1 : -1) * STEP); };
 const onKey = (e: KeyboardEvent) => {
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || !top()) return;
-  const dy = scrollDelta(e.key, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
+  const mods = { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey }, r = top().rows.current;
+  const ra = r && rowAction(e.key, mods);
+  if (r && ra) {
+    // a focused button keeps its own Enter (a click); the row list takes Enter only from the page
+    if (ra.kind === "open" && (tag === "BUTTON" || tag === "A")) return;
+    if (ra.kind === "move") r.move(ra.d); else if (ra.kind === "open") r.open(); else r.close();
+    e.preventDefault(); e.stopPropagation(); return;   // not also the focused row's own press
+  }
+  const dy = scrollDelta(e.key, mods);
   if (!dy) return;
-  top()!(dy); e.preventDefault();
+  top().go(dy); e.preventDefault();
 };
 
-/** Returns the props to spread on the screen's ScrollView: `<ScrollView {...useArrowScroll()} ...>`. */
-export function useArrowScroll() {
-  const ref = useRef<any>(null), y = useRef(0);
+/** Returns the props to spread on the screen's ScrollView: `<ScrollView {...useArrowScroll()} ...>`. Pass `rows` for a list with a selected row. */
+export function useArrowScroll(rows?: Rows) {
+  const ref = useRef<any>(null), y = useRef(0), rr = useRef<Rows | undefined>(rows);
+  rr.current = rows;
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const go: Go = dy => {
@@ -31,9 +43,10 @@ export function useArrowScroll() {
     };
     const w = window as any;
     if (!stack.length) { window.addEventListener("keydown", onKey, true); }
-    stack.push(go); w.vizierStep = step;
+    const ent: Ent = { go, rows: rr };
+    stack.push(ent); w.vizierStep = step;
     return () => {
-      const i = stack.lastIndexOf(go); if (i >= 0) stack.splice(i, 1);
+      const i = stack.lastIndexOf(ent); if (i >= 0) stack.splice(i, 1);
       if (!stack.length) { window.removeEventListener("keydown", onKey, true); if (w.vizierStep === step) delete w.vizierStep; }
     };
   }, []);

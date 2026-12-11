@@ -3308,6 +3308,29 @@ async def session_note_post(req):
     return web.json_response({"ok": True, "note": n, "notes": len(notes)})
 
 
+async def session_status_post(req):
+    """POST /session/status {"doing": "text"|{text,ref?,link?}, "next": [..], "blocked": [..]}: the Session tab's DOING NOW / NEXT / BLOCKED strip
+    (MCP set_session_status). Auth: the X-Vizier-Write secret, or the display token like /session/note. Each line's UTO-N / PR #N becomes its link.
+    The strip shows this for STATUS_FRESH (10 min), then falls back to what session.md says."""
+    if write_allowed(req):
+        try:
+            b = await req.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return bad("body is not JSON")
+        if not isinstance(b, dict):
+            return bad("body must be a JSON object")
+    else:
+        b = await body(req)
+    st = session_data.status_norm(b)
+    if not st["doing"] and not st["next"] and not st["blocked"]:
+        return bad('give at least one of "doing", "next", "blocked"')
+    try:
+        atomic_write(session_data.STATUS_PATH, json.dumps({**st, "t": time.time()}))
+    except OSError as e:
+        return bad(f"cannot write the status: {e.strerror}", 500)
+    return web.json_response({"ok": True, "doing": bool(st["doing"]), "next": len(st["next"]), "blocked": len(st["blocked"])})
+
+
 async def session_plan_post(req):
     """POST /session/plan {"title"?, "goal"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
     (MCP set_session_plan). It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
@@ -3573,6 +3596,7 @@ def make_app() -> web.Application:
     r.add_get("/session", session_get)
     r.add_post("/session/note", session_note_post)
     r.add_post("/session/plan", session_plan_post)
+    r.add_post("/session/status", session_status_post)
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)
