@@ -2285,6 +2285,12 @@ def studio_view() -> dict | None:
             "name": s.get("name"), "beat": s.get("beat"), "obs_up": (s.get("obs") or {}).get("up")}
 
 
+async def llm_settings(req):
+    """GET /llm: the model provider in force (VIZIER_LLM, the customer's key or a local command); never the key itself."""
+    import mock_llm
+    return web.json_response(mock_llm.settings())
+
+
 async def health(req):
     c = S(req.app).call
     return web.json_response({"ok": True, "recording": REC.get("take"), "call": c.id if c else None,
@@ -3316,6 +3322,7 @@ def make_app() -> web.Application:
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)
+    r.add_get("/llm", llm_settings)
     r.add_get("/app", lambda req: web.HTTPFound("/app/"))
     r.add_get("/app/{tail:.*}", web_app)
     r.add_get("/ui/{file}", ui_file)

@@ -1,6 +1,6 @@
-# Vizier MCP server
+# Eagle Live MCP server
 
-`vizier_mcp.py` lets any MCP client drive a Vizier server. Standard library only (Python 3.9+), stdio transport.
+`vizier_mcp.py` lets any MCP client drive a Eagle Live server. Standard library only (Python 3.9+), stdio transport.
 
 ```bash
 claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/connectors/mcp/vizier_mcp.py

@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Vizier display API
+  title: Eagle Live display API
   version: 0.2.0
   license: { name: Apache-2.0, identifier: Apache-2.0 }
   description: |
-    Vizier is a display. It does no listening, no speech-to-text and no language-model work: whatever does those
+    Eagle Live is a display. It does no listening, no speech-to-text and no language-model work: whatever does those
     (an agent, a script) posts here, and every window connected to `GET /feed` (a WebSocket) redraws.
 
     **Auth.** When the server runs with `VIZIER_TOKEN` set, every POST needs `Authorization: Bearer <token>`.
@@ -331,7 +331,7 @@ components:
       type: object
       required: [ch, text]
       properties:
-        ch: { type: string, enum: [me, them], description: "me = the person using Vizier; them = everyone else on the call" }
+        ch: { type: string, enum: [me, them], description: "me = the person using Eagle Live; them = everyone else on the call" }
         text: { type: string }
         final: { type: boolean, default: true }
         t_audio_end: { type: number, description: epoch seconds the speech ended; the line then carries final_s }

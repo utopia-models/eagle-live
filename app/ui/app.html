@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Utopia Vizier</title>
+<title>Eagle Live</title>
 <script id="ui2-redirect">
 /* The v2 page (React + shadcn, app/web) is the default since the real-window check on the EAGLE laptop (vizier PR "v2 default"). The way back is
    "ui2": false in vizier.json (the Tauri config command passes every key through), ?ui2=0, or localStorage vizier.ui2=0: it stays on this page.
@@ -262,9 +262,9 @@
   #winctl #wpin.on { color:var(--primary); }
 </style></head>
 <body>
-<div id="winctl"><button id="wpin" title="always on top: ON (Vizier stays above other windows)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="wmin" title="Minimize (the taskbar icon brings it back)" aria-label="Minimize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="wmax" title="Maximize / restore" aria-label="Maximize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button id="wclose" title="Close Vizier" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div id="winctl"><button id="wpin" title="always on top: ON (Eagle Live stays above other windows)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="wmin" title="Minimize (the taskbar icon brings it back)" aria-label="Minimize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="wmax" title="Maximize / restore" aria-label="Maximize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button id="wclose" title="Close Vizier" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <header data-tauri-drag-region>
-  <span id="dot" title="link to the vizier service"></span><b data-tauri-drag-region title="drag to move Vizier; its edges resize it">Vizier</b>
+  <span id="dot" title="link to the Eagle Live server"></span><b data-tauri-drag-region title="drag to move Eagle Live; its edges resize it">Eagle Live</b>
   <span class="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
   <span class="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
   <span class="tab set" id="tab-settings" title="SETTINGS: every setting; arrows change them">SETTINGS</span>
@@ -394,7 +394,7 @@ function setMode() {
   if (m !== mode) {
     mode = m;
     for (const k of MODES) { $("m-" + k).classList.toggle("on", m === k); $("tab-" + k).classList.toggle("on", m === k); }
-    document.title = "Utopia Vizier"; document.body.dataset.mode = m;
+    document.title = "Eagle Live"; document.body.dataset.mode = m;
     render();
   }
   for (const k of MODES) $("tab-" + k).classList.toggle("pinned", pinned === k);
@@ -1439,7 +1439,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
 // Window controls (click only), in a browser's order: minimize, maximize/restore, close (UTO-13626: no keyboard needed), and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
-  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Vizier stays above other windows)" : "off"); };
+  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Eagle Live stays above other windows)" : "off"); };
   document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});

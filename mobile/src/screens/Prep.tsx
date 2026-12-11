@@ -53,7 +53,7 @@ function Drill({ p, back }: { p: PackFull; back: () => void }) {
   const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined;
   const tap = (hit: boolean) => { if (!q) return; const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold">Drill · {p.title}</Text>
@@ -95,7 +95,7 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
   const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({});
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Next interview" disabled={!n} onPress={tapNext} className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
         <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
         {n ? (
@@ -147,7 +147,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
   if (mock) return <MockRoom venue={venue} title={p.title} themes={mock.themes} onClose={id => { setMock(null); if (id) setDebrief(id); }} />;
   const fq = focus === null ? undefined : (p.questions ?? [])[focus];
   if (fq) return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
       <Button variant="outline" size="sm" accessibilityLabel="Close answer" className="self-start" onPress={() => setFocus(null)}><Text className="text-sm">Back</Text></Button>
       <Text className="text-xl font-bold text-muted-foreground">{focus! + 1}. {fq.q}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open answer ${focus! + 1}`} onPress={() => setFocus(null)}>
@@ -157,7 +157,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
   );
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), srcs = webSources(p);
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>

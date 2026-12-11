@@ -1,4 +1,4 @@
-# vizier-pin.ps1 (task vizier-pin, every minute): keep the Utopia Vizier app RUNNING and topmost on ETH. Never where it
+# vizier-pin.ps1 (task vizier-pin, every minute): keep the Eagle Live app (window title "Eagle Live"; "Utopia Vizier" before UTO-13289) RUNNING and topmost on ETH. Never where it
 # is, how big it is, or whether it is minimized: those are the reader's (the reader, 2026-11-17 00:37Z: "when I do Alt+V to
 # minimize Vizier, it comes back after 10 seconds"; 00:38Z: "I would like to be able to move Vizier around... stuck to
 # the bottom left... and change the size of it"). Until then this task un-minimized the window and SetWindowPos'd it to
@@ -25,7 +25,7 @@ public class VP { public delegate bool EP(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   public struct RECT { public int L, T, R, B; }
   public static IntPtr ForPid(uint pid){ IntPtr f=IntPtr.Zero; EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p);
-      if(p==pid){ var s=new StringBuilder(256); GetWindowText(h,s,256); if(s.ToString()=="Utopia Vizier"){ f=h; return false; } } return true; }, IntPtr.Zero); return f; } }
+      if(p==pid){ var s=new StringBuilder(256); GetWindowText(h,s,256); if(s.ToString()=="Eagle Live"||s.ToString()=="Utopia Vizier"){ f=h; return false; } } return true; }, IntPtr.Zero); return f; } }
 "@
 [VP]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null   # per-monitor v2: physical pixels, 1:1 with default-view and fast.py
 Add-Type -AssemblyName System.Windows.Forms
@@ -47,7 +47,7 @@ $log = @()
 if (-not (Get-Process -Name vizier -ErrorAction SilentlyContinue)) { Start-ScheduledTask vizier-app; Start-Sleep 8; $log += "started vizier-app" }
 foreach ($p in (Get-Process -Name vizier -ErrorAction SilentlyContinue)) {
   $h = [VP]::ForPid([uint32]$p.Id)
-  if ($h -eq [IntPtr]::Zero) { $log += "pid $($p.Id): no 'Utopia Vizier' window"; continue }
+  if ($h -eq [IntPtr]::Zero) { $log += "pid $($p.Id): no 'Eagle Live' window"; continue }
   if ([VP]::IsIconic($h)) { $log += "pid $($p.Id): minimized, left alone"; continue }
   $r = New-Object VP+RECT; [VP]::GetWindowRect($h, [ref]$r) | Out-Null
   $mem = Remembered

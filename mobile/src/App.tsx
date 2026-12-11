@@ -79,7 +79,7 @@ function Shell() {
           ))}
         </View>
       )}
-      <View className="flex-1 overflow-hidden rounded-[22px]" style={desk ? clearGlass : { ...glass, backgroundColor: theme.panel }}><Screen /></View>
+      <View className="flex-1 overflow-hidden rounded-[22px]" style={[{ minHeight: 0 }, desk ? clearGlass : { ...glass, backgroundColor: theme.panel }]}><Screen /></View>
       {desk && EDGES.map(e => <View key={e[0]} {...ds({ hit: "1" })} onPointerDown={(ev: any) => { if (ev.button === 0) { ev.preventDefault?.(); startResize(e[0]); } }} style={{ position: "absolute", ...e[1], cursor: e[2] } as any} />)}
     </View>
   );

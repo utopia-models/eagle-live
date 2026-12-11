@@ -47,7 +47,7 @@ foreach ($p in $procs) {
     $t = New-Object System.Text.StringBuilder 256; [CA]::GetWindowText($h, $t, 256) | Out-Null
     $seen++
     if ($a -ne 0x11) { $bad += "hwnd $h '$t' affinity=0x$('{0:x}' -f $a)" }
-    if ($t.ToString() -eq "Utopia Vizier") { $main = $h; $mr = $r }
+    if ($t.ToString() -eq "Eagle Live" -or $t.ToString() -eq "Utopia Vizier") { $main = $h; $mr = $r }
   }
 }
 if ($bad) { Say "FAIL" ("affinity: " + ($bad -join "; ")) }

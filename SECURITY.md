@@ -9,7 +9,7 @@ Please do **not** open a public issue. Use GitHub's private vulnerability report
 
 Only the latest release receives fixes.
 
-## What Vizier handles, and how
+## What Eagle Live handles, and how
 
 - **Transcripts** of your calls, as posted to the server. It keeps the open call's lines in memory and drops them when
   the call ends or the server stops; the event log (`$VIZIER_LOG`) records timings and counts, not text. A script you

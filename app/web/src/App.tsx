@@ -12,10 +12,10 @@ const ic = { className: "ic", "aria-hidden": true } as const;
 const WindowControls = memo(function WindowControls() {
   return (
     <div id="winctl">
-      <button id="wpin" title="always on top: ON (Vizier stays above other windows)"><Pin {...ic} /></button>
+      <button id="wpin" title="always on top: ON (Eagle Live stays above other windows)"><Pin {...ic} /></button>
       <button id="wmin" title="Minimize"><Minus {...ic} /></button>
       <button id="wmax" title="Maximize / restore"><Square {...ic} /></button>
-      <button id="wclose" title="Close Vizier"><X {...ic} /></button>
+      <button id="wclose" title="Close Eagle Live"><X {...ic} /></button>
     </div>
   );
 });
@@ -23,8 +23,8 @@ const WindowControls = memo(function WindowControls() {
 const Header = memo(function Header() {
   return (
     <header data-tauri-drag-region="">
-      <span id="dot" title="link to the vizier service"></span>
-      <b data-tauri-drag-region="" title="drag to move Vizier; its edges resize it">Vizier</b>
+      <span id="dot" title="link to the Eagle Live server"></span>
+      <b data-tauri-drag-region="" title="drag to move Eagle Live; its edges resize it">Eagle Live</b>
       <span className="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
       <span className="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
       <span className="tab set" id="tab-settings" title="SETTINGS: every Eagle setting; arrows change them">SETTINGS</span>

@@ -33,7 +33,7 @@ export default function Calls() {
   const listen = () => { if (!v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
 
   const transcript = (
-    <ScrollView ref={trs} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} ref={trs} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Live transcript</Text>
       {v.lines.length === 0 && <Text className="text-lg text-muted-foreground">{v.active ? "Waiting for the call." : v.armed ? "Armed. Nothing is listening until you flip the switch." : "No call. The transcript shows here."}</Text>}
       {v.lines.map((l, i) => (
@@ -44,7 +44,7 @@ export default function Calls() {
     </ScrollView>
   );
   const cards = (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16 }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16 }}>
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Say this</Text>
       {v.open.length === 0 && <Text className="text-lg text-muted-foreground">{v.mode === "listen" ? "Listen only: transcript and notes, no prompts." : "Suggestions appear here. The newest is the big one."}</Text>}
       {v.open.slice(0, 6).map((c, i) => <CardView key={c.id} c={c} cur={i === 0} age={i} used={() => act("used", "/calls/used", { id: c.id })} />)}
@@ -89,7 +89,7 @@ export default function Calls() {
       {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
       {panel === "live" && !v.active && !v.lines.length && (
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
           {v.brief ? <Md md={v.brief} /> : (
             <View>
               <Text className="mb-1 text-[22px] font-semibold">No call armed</Text>
@@ -105,9 +105,9 @@ export default function Calls() {
       {panel === "live" && (v.active || v.lines.length > 0) && (wide
         ? <View className="flex-1 flex-row"><View className="flex-1 border-r border-border">{transcript}</View><View className="flex-1">{cards}</View></View>
         : <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>)}
-      {panel === "brief" && <ScrollView contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
+      {panel === "brief" && <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}>
           <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + " · done"}</Text>
           {!!v.post.lines && <Text className="mb-2 text-base text-muted-foreground">{v.post.lines} lines</Text>}
           <Sec t="Summary"><Text className="text-[20px] leading-7">{v.post.summary || "No summary yet."}</Text></Sec>
