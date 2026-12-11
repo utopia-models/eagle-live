@@ -1,0 +1,4 @@
+# The capture agent (capture/vizier_capture.py). soundcard is only needed for live devices (not for --wav).
+livekit>=1.0,<2
+numpy>=1.24
+soundcard>=0.4
