@@ -3,7 +3,7 @@
   "productName": "Eagle Live",
   "version": "0.3.2",
   "identifier": "ai.utopiamodels.vizier",
-  "build": { "frontendDist": "ui" },
+  "build": { "frontendDist": ["ui/index.html"] },
   "app": {
     "withGlobalTauri": true,
     "windows": [
@@ -37,5 +37,11 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.png", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/utopia-models/eagle-live/releases/download/updater/latest.json"],
+      "pubkey": ""
+    }
   }
 }

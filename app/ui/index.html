@@ -1,50 +1,100 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eagle Live</title>
-<!-- The app's loader (frontendDist "ui"). The real page is app.html, and the app shows the copy the vizier server serves
-     (GET <ui>/ui/app.html, read from the server's checkout on every request; gitops keeps that checkout at main), so a
-     merged UI change goes live on the next load with no app rebuild. Order:
+<!-- The app's only bundled page (tauri.conf.json frontendDist lists just this file): it finds Ra and sends the window to
+     Ra's current UI. There is NO bundled copy of the UI any more (UTO-14403, Tyler 12-12: "Vizier should be completely
+     deleted"): when Ra does not answer (Tailscale off, a hotel Wi-Fi sign-in page, Ra down) this page itself shows a
+     full-window "Can't reach Ra, reconnecting" screen and tries again every 4 s, and moves on the moment Ra answers.
        1. <ui> = ?ui= · the app's config "ui" (vizier.json / config.json, main.rs `config`) · an https "server" in that config
           or the saved setting (localStorage vizier.server) · https://ra.tail4016d7.ts.net:8448
-          (the one origin app/capabilities/remote.json lets call the app's commands).
-       2. GET <ui>/health and <ui>/ui/app.html answer within 4 s -> the window goes to <ui>/ui/app.html.
-       3. Otherwise, or with "ui": "bundled" (scripts/smoke/smoke.py tests the exe's own copy), this bundled app.html (the copy built into the exe), which goes back to this loader once the server serves /ui.
-     Before step 2 the window goes to <ui>/app/ (the Expo web build, the phone app's own code) when that answers HTML; ?expo=0 opts out.
-     Served by the server itself (GET /ui/index.html), it forwards to app.html beside it. -->
-<style>html,body{margin:0;height:100%;background:#000;color:#808a99;font:14px system-ui,sans-serif}p{padding:10px}</style>
-</head><body><p id="m">Eagle Live…</p>
+          (the one origin app/capabilities/remote.json lets call the app's commands). "ui": "bundled" (the old smoke-test
+          switch) no longer names anything and is ignored.
+       2. GET <ui>/health answers ok with a ui -> the Expo web build at <ui>/app/ when it answers HTML (?expo=0, "expo": false
+          or localStorage vizier.expo=0 opt out), else <ui>/ui/app.html.
+       3. Otherwise: the reconnecting screen, a new try every 4 s (and on "Try now", and when Windows says the network is back).
+     Served by the server itself (GET /ui/index.html), it forwards to app.html beside it on that server. -->
+<style>
+  html,body{margin:0;height:100%;background:#0b0d12;color:#c9d1dc;font:15px system-ui,"Segoe UI",sans-serif;overflow:hidden}
+  #boot{padding:10px;color:#808a99}
+  #down{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
+        padding:24px;box-sizing:border-box;background:#0b0d12;border:1px solid #1d2330;border-radius:10px}
+  body.down #down{display:flex} body.down #boot{display:none}
+  #down h1{margin:0;font-size:26px;font-weight:600;color:#f2f5f9}
+  #down .why{margin:0;font-size:16px;color:#aab4c3}
+  #down .st{margin:0;font-size:13px;color:#6f7a8a;font-variant-numeric:tabular-nums}
+  #spin{width:28px;height:28px;border-radius:50%;border:3px solid #243049;border-top-color:#4c8dff;animation:r 1s linear infinite}
+  @keyframes r{to{transform:rotate(360deg)}}
+  #now{font:inherit;font-size:14px;color:#f2f5f9;background:#1f3b73;border:1px solid #2d5bb0;border-radius:8px;padding:8px 18px;cursor:pointer}
+  #now:hover{background:#2a4c91}
+</style>
+</head><body><p id="boot">Eagle Live…</p>
+<div id="down" data-tauri-drag-region>
+  <div id="spin"></div>
+  <h1 data-tauri-drag-region>Can't reach Ra, reconnecting</h1>
+  <p class="why" data-tauri-drag-region>(Tailscale on? hotel Wi-Fi sign-in?)</p>
+  <p class="st" id="st" data-tauri-drag-region></p>
+  <button id="now" type="button">Try now</button>
+</div>
 <script>
 (async () => {
   const Q = new URLSearchParams(location.search), qs = location.search;
-  if (/^https?:$/.test(location.protocol) && location.pathname.startsWith("/ui/")) { location.replace("app.html" + qs); return; }
+  if (/^https?:$/.test(location.protocol) && location.pathname.startsWith("/ui/")) { location.replace("app.html" + qs); return; }   // served by Ra: its own app.html
   let cfg = {};
   try { if (window.__TAURI__) cfg = (await window.__TAURI__.core.invoke("config")) || {}; } catch (e) { console.error(e); }
   let saved = ""; try { saved = localStorage.getItem("vizier.server") || ""; } catch {}
   const https = [cfg.server, saved].find(s => /^https:/.test(s || ""));   // an https server setting is the UI origin too
-  const ui = (Q.get("ui") || cfg.ui || https || "https://ra.tail4016d7.ts.net:8448").replace(/\/+$/, "");
-  if (ui === "bundled") { location.replace("app.html" + qs); return; }   // "ui": "bundled" (the smoke test): the exe's own copy, always
+  const pick = [Q.get("ui"), cfg.ui].find(s => s && s !== "bundled");      // "bundled" is gone (no copy of the UI ships in the exe)
+  const ui = (pick || https || "https://ra.tail4016d7.ts.net:8448").replace(/\/+$/, "");
+  const EVERY = 4000;   // the check asks for a retry every 3-5 s
   const log = m => { try { console.log(new Date().toISOString() + " loader: " + m); } catch {} };
-  const get = p => fetch(ui + p, { cache: "no-store", signal: AbortSignal.timeout(4000) });
-  try {
+  const get = p => fetch(ui + p, { cache: "no-store", signal: AbortSignal.timeout(3500) });
+  const st = document.getElementById("st");
+  let tries = 0, since = 0, timer = 0, busy = false, last = "";
+
+  // One try: the page Ra serves now, or null (Ra did not answer, or answered without a UI).
+  async function target() {
     const h = await get("/health").then(r => r.json());
     if (!h.ok || !h.ui) throw new Error("server has no /ui yet");
-    // One view (card 1a3fc5c7, "One Expo codebase"): the Expo web build the server serves at /app/ is the same app as the phone's
-    // com.utopia.vizier, so the laptop window goes there first. "expo": false in the app config, ?expo=0 or localStorage vizier.expo=0
-    // keeps the classic page below; a server without a web build (/app/ not 200 HTML) falls through to it too.
+    // One view (card 1a3fc5c7, "One Expo codebase"): the Expo web build the server serves at /app/ is the same app as the phone's.
     let expo = Q.get("expo"); if (expo === null) { try { expo = localStorage.getItem("vizier.expo"); } catch {} }
     if (expo === null && cfg.expo !== undefined) expo = String(cfg.expo);
     if (expo !== "0" && expo !== "false") {
       try {
         const r = await get("/app/");
-        if (r.ok && /text\/html/.test(r.headers.get("content-type") || "")) { log("expo page " + ui + "/app/"); location.replace(ui + "/app/" + qs); return; }
+        if (r.ok && /text\/html/.test(r.headers.get("content-type") || "")) { log("expo page " + ui + "/app/"); return ui + "/app/" + qs; }
       } catch (e) { log("no expo web build at " + ui + "/app/: " + (e.message || e)); }
     }
     if (!(await get("/ui/app.html")).ok) throw new Error("/ui/app.html did not answer 200");
     log("served page " + ui + "/ui/app.html (ui " + h.ui.hash + " @ " + String(h.ui.commit || "").slice(0, 12) + ")");
-    location.replace(ui + "/ui/app.html" + qs);
-  } catch (e) {
-    log("bundled page: " + ui + " " + (e.message || e));
-    location.replace("app.html" + qs);
+    return ui + "/ui/app.html" + qs;
   }
+  function paint() {
+    if (!since) return;
+    const s = Math.round((Date.now() - since) / 1000);
+    st.textContent = ui.replace(/^https?:\/\//, "") + " · down " + (s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s")
+      + " · try " + tries + (last ? " (" + last + ")" : "");
+  }
+  async function attempt() {
+    if (busy) return;
+    busy = true; clearTimeout(timer);
+    const t0 = Date.now();
+    tries++;
+    try {
+      const url = await target();
+      location.replace(url);   // Ra answered: its current UI, right now
+      return;
+    } catch (e) {
+      last = String((e && e.message) || e).slice(0, 80);
+      log("Ra not reachable at " + ui + " (try " + tries + "): " + last);
+      if (!since) since = t0;
+      document.body.classList.add("down");
+      paint();
+    } finally { busy = false; }
+    timer = setTimeout(attempt, Math.max(500, EVERY - (Date.now() - t0)));
+  }
+  document.getElementById("now").onclick = attempt;
+  addEventListener("online", attempt);   // Windows says the network is back: try at once
+  setInterval(paint, 1000);
+  attempt();
 })();
 </script></body></html>
