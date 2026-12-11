@@ -83,14 +83,15 @@ fn want_top() -> bool {
 fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
     let w = app.get_webview_window("main").ok_or("no window")?;
     match action.as_str() {
-        // Vizier never minimizes: the button is gone, and a stray call is a no-op.
-        "minimize" => Ok(false),
+        // The pill's minimize button and the taskbar button: a minimize sticks until the taskbar button (or Alt+V / the tray) brings it back.
+        "minimize" => { w.minimize().map_err(|e| e.to_string())?; Ok(false) }
         "maximize" => {
             if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() }.map_err(|e| e.to_string())?;
             Ok(false)
         }
-        // Close only hides (Alt+V / the tray show it again); "quit" exits.
-        "close" => { hide_window(&app); Ok(false) }
+        // The pill's close button exits the app; the login task (Startup shortcut, vizier-pin) starts it again. Alt+V / the tray still hide and show.
+        "close" => { app.exit(0); Ok(false) }
+        "hide" => { hide_window(&app); Ok(false) }
         "quit" => { app.exit(0); Ok(false) }
         // Drag the window by the pill / header, and resize it by an edge or corner of the page (the page reports the
         // direction): the system's own move / resize loop, so snapping and the minimum size work. The click-through
@@ -105,7 +106,9 @@ fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
             };
             DRAGGING.store(true, Ordering::SeqCst);
             set_clickable(&app, &w);
-            resize_loop(&w, ht);
+            // ReleaseCapture only works on the thread that holds the capture: the UI thread, not this command's.
+            let w2 = w.clone();
+            app.run_on_main_thread(move || resize_loop(&w2, ht)).map_err(|e| e.to_string())?;
             Ok(false)
         }
         "interact" => { set_interact(&app, !INTERACT.load(Ordering::SeqCst)); Ok(INTERACT.load(Ordering::SeqCst)) }
@@ -213,8 +216,9 @@ fn main() {
                     park::Keep::Unpark => park::set_parked(None),
                     park::Keep::Restore => {}
                 }
+                // A minimized window is the reader's choice now (the taskbar button restores it): leave it.
                 if keep.is_minimized().unwrap_or(false) {
-                    let _ = keep.unminimize();
+                    continue;
                 }
                 if !keep.is_visible().unwrap_or(true) {
                     let _ = keep.set_content_protected(true);
