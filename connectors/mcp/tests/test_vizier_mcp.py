@@ -20,7 +20,7 @@ def test_tools_drive_a_live_server(tmp_path):
     port = free_port()
     env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
     srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path)})
+                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -71,7 +71,7 @@ def test_push_ch_them_pushes_only_the_other_side(tmp_path):
     port = free_port()
     env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
     srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path)})
+                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
 
     def post(path, body):
