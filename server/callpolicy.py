@@ -22,6 +22,17 @@ from pathlib import Path
 
 MODES = ("full", "listen+build", "notes-only", "off")
 INTERVIEW_RE = re.compile(r"\bAI[\s_-]*interview\b|\b(alignerr|micro1|mercor|braintrust|terac)\b|\bno[\s-]+AI\b|\bassessment\b", re.I)
+# Tyler 12-10 (ask 9452): "when there's like an interview that says like no AI, then like Vizier acts in a different way, that
+# is good." The invite's own words bar AI: the title, the brief or the calendar description says so. Any of these turns the call
+# `off` exactly like an AI-interview venue (no capture, no cards). Narrower than INTERVIEW_RE: a bare "assessment" is not a rule.
+NO_AI_RE = re.compile(
+    r"\bAI[\s_-]*interview\b"
+    r"|\bno[\s-]+(use\s+of\s+)?(AI|LLMs?|ChatGPT|copilots?)\b"
+    r"|\b(AI|LLMs?|ChatGPT|copilots?)(\s+(tools?|assistance|assistants?|use|usage))?\s+(is\s+|are\s+)?"
+    r"(not\s+(allowed|permitted)|prohibited|forbidden|banned|disallowed)\b"
+    r"|\b(without|do\s+not\s+use|don'?t\s+use|must\s+not\s+use|may\s+not\s+use|cannot\s+use|can'?t\s+use)\s+"
+    r"(the\s+use\s+of\s+|any\s+)?(AI|LLMs?|ChatGPT|copilots?)\b"
+    r"|\bAI[\s-]+free\b", re.I)
 CLIENT_RE = re.compile(r"\b(client|prospect|design[\s-]*partner)\b", re.I)
 # All-party-consent jurisdictions (R2): the invite gets an "AI notes on" line and capture start posts one chat line.
 ALL_PARTY = {"CA", "FL", "IL", "MD", "MA", "MT", "NV", "PA", "WA", "NH", "EG", "EU"}
@@ -95,10 +106,18 @@ def settings() -> dict:
             "client_names": len(_words("VIZIER_CLIENT_NAMES")), "interview_venues": len(_words("VIZIER_INTERVIEW_VENUES"))}
 
 
+def bars_ai(*texts) -> bool:
+    """True when the call's own text bars AI: an AI-interview venue (VIZIER_INTERVIEW_VENUES) or a no-AI rule written in the title,
+    brief or invite ("no AI", "AI tools are not allowed", "without the use of AI", ...). The server's enforcement (capture refused,
+    no cards) and decide() both read this, so a call the policy names `off` is never captured or carded."""
+    text = " ".join(str(t) for t in texts if t)
+    return bool(text) and bool(NO_AI_RE.search(text) or _any_word(_words("VIZIER_INTERVIEW_VENUES"), text))
+
+
 def decide(title="", contact="", regions=(), requested=None) -> dict:
     """The call's mode and why. `requested` (a person's choice) can only lower a client call, never raise an interview."""
     text = f"{title} {contact}"
-    if INTERVIEW_RE.search(text) or _any_word(_words("VIZIER_INTERVIEW_VENUES"), text):
+    if INTERVIEW_RE.search(text) or bars_ai(text):
         return {"mode": "off", "why": "interview or assessment venue: AI is barred", "consent_line": None}
     mode = "full" if CLIENT_RE.search(text) or _any_word(_words("VIZIER_CLIENT_NAMES"), text) else "notes-only"
     if requested in MODES and MODES.index(requested) >= MODES.index(mode if mode in MODES else "full"):
