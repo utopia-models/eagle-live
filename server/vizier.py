@@ -2333,6 +2333,15 @@ def git_head(root: Path = ROOT) -> str | None:
     return None
 
 
+def web_bundle() -> str:
+    """The Expo web build's entry script name (app/expo-web/index.html), the id a running window compares with its own."""
+    try:
+        m = re.search(r"/_expo/static/js/web/(index-[0-9a-f]+\.js)", (WEB_DIST / "index.html").read_text())
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
 def ui_version() -> dict:
     """{"commit": the checkout's HEAD, "hash": 12 hex of every served file in app/ui (name + bytes)}. The hash is recomputed
     only when a file's size or mtime changed, so the per-second poll costs a few stat() calls."""
@@ -2346,7 +2355,7 @@ def ui_version() -> dict:
         for f in files:
             h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
         _UI_HASH.update(key=key, hash=h.hexdigest()[:12])
-    return {"commit": git_head(), "hash": _UI_HASH["hash"]}
+    return {"commit": git_head(), "hash": _UI_HASH["hash"], "web": web_bundle()}
 
 
 WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST") or ROOT / "app" / "expo-web")   # the Expo web export (mobile/dist): the one app, served at /app
@@ -2398,6 +2407,9 @@ async def feed(req):
     S(req.app).feed.clients.add(ws)
     c = S(req.app).call
     await ws.send_json({"type": "status", "text": f"call {c.id} live" if c else "no call", "t": time.time()})
+    mine = req.query.get("web")   # a window says which bundle it runs; a different one is told at once (it reloads itself)
+    if mine and web_bundle() and mine != web_bundle():
+        await ws.send_json({"type": "ui", "web": web_bundle()})
     if c:   # a window that opens mid-call gets the last lines it would have drawn
         for line in c.lines[-8:]:
             await ws.send_json({"type": "line", **line})
@@ -2454,6 +2466,26 @@ def main():
     web.run_app(make_app(), host=a.host, port=a.port, print=None, shutdown_timeout=1.0,
                 # backlog 512 (the default 128 filled on Ra 12-07); an idle keep-alive socket closes after 15 s, not 75
                 backlog=512, keepalive_timeout=15)
+
+
+async def push_ui_changes(app: web.Application):
+    """cleanup_ctx: when the checkout's Expo web bundle changes (gitops moved main), tell every open window at once over
+    /feed ({"type": "ui", "web": <entry script>}); a window running another bundle reloads itself. No polling by the window."""
+    async def watch():
+        last = web_bundle()
+        while True:
+            await asyncio.sleep(3)
+            cur = web_bundle()
+            if cur and cur != last:
+                last = cur
+                for ws in list(app[STATE].feed.clients):
+                    try:
+                        await ws.send_json({"type": "ui", "web": cur})
+                    except Exception:  # noqa: BLE001
+                        pass
+    task = asyncio.get_running_loop().create_task(watch())
+    yield
+    task.cancel()
 
 
 async def close_feeds(app: web.Application):
@@ -2638,8 +2670,31 @@ async def calls_analysis(req):
                               "analysis": calls_analysis_view()})
 
 
+ROOM_URL = os.environ.get("VIZIER_ROOM_HEALTH", "http://127.0.0.1:8830/health")   # the voice room's ears /health (Ra)
+_ROOM: dict = {"t": 0.0, "v": None}
+
+
+async def room_view():
+    """The voice room's real state for the status pill: {mode, ears, mouth, mic_live}, read from ears /health (cached 2 s).
+    None when the room does not answer: the pill then shows only the call state."""
+    if time.time() - _ROOM["t"] < 2:
+        return _ROOM["v"]
+    v = None
+    try:
+        import aiohttp
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=1.5)) as cs:
+            async with cs.get(ROOM_URL) as r:
+                h = await r.json()
+        v = {"mode": h.get("mode"), "ears": bool(h.get("ears")), "mouth": bool(h.get("mouth")),
+             "mic_live": any(c.get("mic_live") for c in (h.get("clients") or []))}
+    except Exception:  # noqa: BLE001
+        v = None
+    _ROOM.update(t=time.time(), v=v)
+    return v
+
+
 async def calls_state(req):
-    return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
+    return web.json_response({"ok": True, "room": await room_view(), "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
                               "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
                               "analysis": calls_analysis_view()})
@@ -3324,6 +3379,7 @@ def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
     app.on_shutdown.append(close_feeds)
+    app.cleanup_ctx.append(push_ui_changes)
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)

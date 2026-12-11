@@ -47,6 +47,19 @@ function Shell() {
   usePairing();
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
+  // Pushed updates: the server sends {type:"ui", web:<bundle>} on /feed when it connects and whenever main moves; a window running another bundle reloads itself.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || !/^https?:$/.test(location.protocol)) return;
+    const mine = [...document.scripts].map(x => x.src.match(/(index-[0-9a-f]+\.js)/)?.[1]).find(Boolean);
+    let ws: WebSocket | null = null, dead = false, timer: any;
+    const open = () => {
+      try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/feed?web=" + (mine ?? "")); } catch { return; }
+      ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === "ui" && m.web && mine && m.web !== mine) location.reload(); } catch {} };
+      ws.onclose = () => { if (!dead) timer = setTimeout(open, 3000); };
+    };
+    open();
+    return () => { dead = true; clearTimeout(timer); ws?.close(); };
+  }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);
   const Screen = TABS.find(t => t[0] === tab)![2];
