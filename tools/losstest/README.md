@@ -1,6 +1,6 @@
 # losstest
 
-Proves the Vizier reading screen keeps working on bad Wi-Fi: arrow keys move the script at once, the screen never goes blank, the sync badge comes back after an outage.
+Proves the Eagle Live reading screen keeps working on bad Wi-Fi: arrow keys move the script at once, the screen never goes blank, the sync badge comes back after an outage.
 
 Prior art: toxiproxy (https://github.com/Shopify/toxiproxy) for the model (a proxy in front of one port, named profiles of faults, switched live). Not run, because its toxicity is decided once per connection and cannot emulate per-chunk loss; `proxy.py` is a small asyncio version of the same idea.
 
@@ -19,7 +19,7 @@ losstest run --spawn-server <vizier checkout> --profile cairo-wifi     # throwaw
 losstest serve --vizier-dir <checkout> --port 18786                    # a seeded test server you point --target at
 ```
 
-Never aim `--seed-secret-file` at the live Vizier: it replaces the queue and the speaker script.
+Never aim `--seed-secret-file` at the live Eagle Live: it replaces the queue and the speaker script.
 
 ## What it does
 

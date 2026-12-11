@@ -27,7 +27,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-sqlite",
     "./plugins/withTailnetCleartext.js",   // cleartext http ONLY to Ra's tailnet IP; everything else https
-    ["expo-speech-recognition", { microphonePermission: "Vizier listens on the phone to follow your voice and to hear \"start\" and \"stop\".", speechRecognitionPermission: "Vizier uses on-device speech recognition (works offline).", androidSpeechServicePackages: ["com.google.android.as", "com.google.android.googlequicksearchbox"] }],
+    ["expo-speech-recognition", { microphonePermission: "Eagle Live listens on the phone to follow your voice and to hear \"start\" and \"stop\".", speechRecognitionPermission: "Eagle Live uses on-device speech recognition (works offline).", androidSpeechServicePackages: ["com.google.android.as", "com.google.android.googlequicksearchbox"] }],
     ["expo-splash-screen", { backgroundColor: INK, image: "./assets/icon-foreground.png", imageWidth: 180 }],
   ],
   // The Access service token (fleet-infra EAGLE_ACCESS_CLIENT_ID/SECRET) is injected at APK build, never committed.

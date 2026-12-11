@@ -1,6 +1,6 @@
-# Contributing to Vizier
+# Contributing to Eagle Live
 
-Thanks for helping. Vizier is small on purpose: one server file, one app window. Keep changes in that spirit.
+Thanks for helping. Eagle Live is small on purpose: one server file, one app window. Keep changes in that spirit.
 
 ## Setup
 

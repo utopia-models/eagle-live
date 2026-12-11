@@ -76,7 +76,7 @@ function setMode() {
   if (m !== mode) {
     mode = m;
     for (const k of MODES) { $("m-" + k).classList.toggle("on", m === k); $("tab-" + k).classList.toggle("on", m === k); }
-    document.title = "Utopia Vizier"; document.body.dataset.mode = m;
+    document.title = "Eagle Live"; document.body.dataset.mode = m;
     render();
   }
   for (const k of MODES) $("tab-" + k).classList.toggle("pinned", pinned === k);
@@ -1121,7 +1121,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
 // Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
-  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Vizier stays above other windows)" : "off"); };
+  const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Eagle Live stays above other windows)" : "off"); };
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
   document.getElementById("wpin").onclick = () => inv("win_ctl", { action: "pin" }).then(pin).catch(() => {});

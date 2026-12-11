@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Utopia Vizier</title>
+<title>Eagle Live</title>
 <!-- The app's loader (frontendDist "ui"). The real page is app.html, and the app shows the copy the vizier server serves
      (GET <ui>/ui/app.html, read from the server's checkout on every request; gitops keeps that checkout at main), so a
      merged UI change goes live on the next load with no app rebuild. Order:
@@ -12,7 +12,7 @@
      Before step 2 the window goes to <ui>/app/ (the Expo web build, the phone app's own code) when that answers HTML; ?expo=0 opts out.
      Served by the server itself (GET /ui/index.html), it forwards to app.html beside it. -->
 <style>html,body{margin:0;height:100%;background:#000;color:#808a99;font:14px system-ui,sans-serif}p{padding:10px}</style>
-</head><body><p id="m">Vizier…</p>
+</head><body><p id="m">Eagle Live…</p>
 <script>
 (async () => {
   const Q = new URLSearchParams(location.search), qs = location.search;

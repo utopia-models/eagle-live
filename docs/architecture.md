@@ -1,16 +1,16 @@
 # How the pieces fit
 
-Vizier is the screen. Everything that hears or thinks lives outside it and talks to it over one small HTTP API
+Eagle Live is the screen. Everything that hears or thinks lives outside it and talks to it over one small HTTP API
 ([openapi.yaml](openapi.yaml)).
 
 ```
- your agent ── MCP ──▶ connectors/mcp ──▶  Vizier server  ──WS /feed──▶ desktop app · browser (/)
+ your agent ── MCP ──▶ connectors/mcp ──▶  Eagle Live server  ──WS /feed──▶ desktop app · browser (/)
    reads the transcript (tool or pushed channel events), posts bullets and scripts
 ```
 
 ## Rules the server keeps
 
-- **A line has a side.** `me` is the person using Vizier; `them` is everyone else. Sides come from whatever posted the line, never from guessing who is talking.
+- **A line has a side.** `me` is the person using Eagle Live; `them` is everyone else. Sides come from whatever posted the line, never from guessing who is talking.
 - **Final lines are kept; interim text is not.** `final: false` is drawn under the transcript and replaced by the next
   one. `GET /transcript` and the MCP `read_transcript` tool return only final lines, each with a `seq`.
 - **Posting opens a call.** A line or bullets with no call open starts one, so a connector never has to coordinate

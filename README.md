@@ -1,22 +1,27 @@
-# Vizier
+# Eagle Live
 
-**A display-only teleprompter and call screen that any agent can drive over HTTP or MCP.**
+**A live call copilot and teleprompter that any agent can drive over HTTP or MCP.**
 
-Vizier is one always-on-top window, hidden from screen capture, for people who talk to clients, interviewers or a
+Formerly **Vizier** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file
+`server/vizier.py`, the `VIZIER_*` variables, the `X-Vizier-*` headers and the Android id `com.utopia.vizier` keep the
+old name; everything a user sees says Eagle Live.
+
+Eagle Live is one always-on-top window, hidden from screen capture, for people who talk to clients, interviewers or a
 camera. During a call it shows the live transcript (your side and theirs) and, on top, two or three short bullets you
 can say next. Between calls the same window is a teleprompter: a script that scrolls under a reading line, with
 presenter-clicker keys and an API an agent uses to follow you and move the script.
 
-Vizier is **only a display**. It does no listening, no speech-to-text and no language-model work: it shows what is
-posted to its HTTP API. Your agent, a script or `curl` does the listening and the thinking, and posts
-lines, bullets and scripts; every open window redraws at once. That keeps Vizier small, lets you choose your own
-speech-to-text and model, and lets any agent drive it.
+At its core Eagle Live is a display: it shows what is posted to its HTTP API. Your agent, a script or `curl` can do the
+listening and the thinking, and post lines, bullets and scripts; every open window redraws at once. It also ships its
+own media plane (one private LiveKit room per call, [below](#call-rooms-one-livekit-room-per-call)), a capture agent,
+and speech-to-text and model providers you configure with **your own keys** or local models
+([Models and speech-to-text](#models-and-speech-to-text-bring-your-own-key)). No outside agent is needed.
 
-![Vizier showing a live call: two bullets to say next, the transcript below](docs/vizier-call.png)
+![Eagle Live showing a live call: two bullets to say next, the transcript below](docs/vizier-call.png)
 
 ```
  your call ─▶ (any transcriber) ─▶ POST /lines ───────┐
- your agent ─────────────────────▶ POST /bullets ─────┼─▶ Vizier server ─▶ WS /feed ─▶ desktop app / browser
+ your agent ─────────────────────▶ POST /bullets ─────┼─▶ Eagle Live server ─▶ WS /feed ─▶ desktop app / browser
  your agent ─────────────────────▶ POST /script ──────┘          ▲
  an MCP client (Claude Code, …) ─▶ connectors/mcp ───────────────┘
 ```
@@ -47,7 +52,7 @@ curl -s 127.0.0.1:8786/bullets -H 'Content-Type: application/json' -d '{"bullets
 curl -s '127.0.0.1:8786/transcript?format=text'
 ```
 
-`ch` is `me` (the person using Vizier) or `them` (anyone else on the call). The whole API is in
+`ch` is `me` (the person using Eagle Live) or `them` (anyone else on the call). The whole API is in
 [`docs/openapi.yaml`](docs/openapi.yaml) (also served at `/openapi.yaml`).
 
 ## Let an agent drive it (MCP)
@@ -111,7 +116,7 @@ See [`docs/architecture.md`](docs/architecture.md).
 ### Load script files: real scripts, never read-only drafts
 
 `scripts/vizier-load` puts markdown script files into the same queue as ordinary items: ready, counted in "N of M",
-reached by Next, shown line by line on the VSLs tab and recorded with R. Vizier has no draft or preview state: a script
+reached by Next, shown line by line on the VSLs tab and recorded with R. Eagle Live has no draft or preview state: a script
 that is loaded is a script to record now.
 
 ```bash
@@ -179,9 +184,24 @@ call; `--wav file --end` is the headless test. It refuses a fixed `LIVEKIT_TOKEN
 machine reaches it another way (a tunnel). A team or company running its own LiveKit is a tenant like any other: its
 `vizier.env` sets `VIZIER_MEDIA=livekit` and its key pair, kept in its private config repo.
 
+## Models and speech-to-text: bring your own key
+
+Nothing calls a vendor's account by default; you pick the provider and give your own key (or a local model).
+
+| variable | meaning | default |
+|---|---|---|
+| `VIZIER_LLM` | `cli` (a local command: `VIZIER_LLM_CMD`, else the `claude -p` CLI), `anthropic`, `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama), `off` | `cli` |
+| `VIZIER_LLM_API_KEY` | your key (else `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`); a `localhost` URL (Ollama) needs none | — |
+| `VIZIER_LLM_MODEL` / `VIZIER_LLM_URL` | model and endpoint | `claude-sonnet-5-5` / `gpt-4o-mini`; the vendor's API |
+| `VIZIER_STT` | `local` (bundled faster-whisper, `scripts/setup-stt.sh`), `openai` (any OpenAI-compatible transcription endpoint, BYOK: `VIZIER_STT_API_KEY`, `VIZIER_STT_URL`), `off` | `local` |
+| `VIZIER_CALENDAR` | `ics:<url or file>`, `json:<file>`, `cmd:<command>`, `module:<pack.py>` | — (none) |
+
+`GET /llm` shows the model provider in force and whether a key is set, never the key. With no model the server says so
+(rules fallback, "model unavailable"); it never invents a score or an answer.
+
 ## Tenants: one server per person
 
-Vizier has no accounts. A tenant is one person's server and desktop app, kept apart by where each points:
+Eagle Live has no accounts. A tenant is one person's server and desktop app, kept apart by where each points:
 
 1. Run one server per person (own `VIZIER_DATA`, own `VIZIER_TOKEN`), for example behind Cloudflare Access with that
    person's email as the only allowed identity.
@@ -205,7 +225,7 @@ curl -s 127.0.0.1:8780/hub/api/tenants -H "Authorization: Bearer $VIZIER_GATEWAY
 curl -s 127.0.0.1:8780/t/ann/health -H "Authorization: Bearer vzt_..."
 ```
 
-Every Vizier path (HTTP, SSE, the `/feed` WebSocket) works under `/t/<id>` with `Authorization: Bearer <token>` (agents,
+Every Eagle Live path (HTTP, SSE, the `/feed` WebSocket) works under `/t/<id>` with `Authorization: Bearer <token>` (agents,
 curl, the MCP connector's `VIZIER_URL`), under `/t/<id>/?token=<token>` once in a browser (an HttpOnly cookie for that
 prefix), or under the capability URL `/k/<token>` for a client that cannot send a header (the desktop app's `server`).
 Admin: `GET|POST /hub/api/tenants`, `POST /hub/api/tenants/<id>/rotate|stop`, `DELETE /hub/api/tenants/<id>[?purge=1]`,
@@ -251,7 +271,7 @@ drive over SSH.
 **Smoke test (every build, before it is staged):** `python3 scripts/smoke/smoke.py --exe <vizier.exe> --host <windows
 ssh host> [--script FILE]`. It starts a throwaway server here
 (dry VSL switch: Alt+R never reaches OBS), runs the built exe on the Windows box with `--smoke` (WebView2 DevTools
-port, its own profile, no global shortcuts, so the user's running Vizier is untouched), and drives the real page with
+port, its own profile, no global shortcuts, so the user's running Eagle Live is untouched), and drives the real page with
 real key and wheel input: Tab through VSLs, Calls and SETTINGS; every tab scrolled to its bottom with
 the selected row on screen; every SETTINGS row changed and changed back; Alt+V, Alt+R. One screenshot per step;
 exit 0 only when every step passes.
@@ -275,13 +295,13 @@ SCRIPT shows the spoken lines and nothing else: no coach note, no BUILD footer, 
 | PageDown / PageUp, ↓ / ↑ | next / previous line, also while scrolling |
 | Alt+↓ / Alt+↑ | the same from any app (global shortcut); they scroll CONTEXT / DO NOT SAY too |
 | Tab | next panel: VSLs → Calls → SETTINGS → VSLs |
-| Tab, ↑, ↓ (plain) | global while Vizier is visible (no click needed, even with Chrome in front); released while Vizier is minimized (issue 17206). Alt+V always shows/hides |
+| Tab, ↑, ↓ (plain) | global while Eagle Live is visible (no click needed, even with Chrome in front); released while Eagle Live is minimized (issue 17206). Alt+V always shows/hides |
 | `+` `=` `]` / `-` `_` `[` | faster / slower (×1.15) |
 | Ctrl + / Ctrl − | bigger / smaller type (SCRIPT and CONTEXT together) |
 | Home | top of the part |
 | → / ← | next / previous part (starts a new take file while recording) |
 | Esc | stop the scroll and the recording |
-| Alt+V | hide Vizier from any app, and Alt+V again pops it back up, focused. Vizier opens where you last left it (`window.json` beside the exe; the first time, the bottom-left quarter of the primary monitor). Drag it by its header, resize it by its edges (480x270 minimum). A minimized window stays minimized, however you minimized it, until Alt+V or the taskbar brings it back |
+| Alt+V | hide Eagle Live from any app, and Alt+V again pops it back up, focused. Eagle Live opens where you last left it (`window.json` beside the exe; the first time, the bottom-left quarter of the primary monitor). Drag it by its header, resize it by its edges (480x270 minimum). A minimized window stays minimized, however you minimized it, until Alt+V or the taskbar brings it back |
 
 ### The agent's panels: SETTINGS, DESKS, AGENTS
 
@@ -313,7 +333,7 @@ a signed release. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY
 
 [Apache License 2.0](LICENSE), with attribution in [NOTICE](NOTICE) · © 2026 Utopia Models, Inc.
 
-Vizier and Utopia Models are names of Utopia Models, Inc.; the license grants no trademark rights (Apache-2.0 §6).
+Eagle Live and Utopia Models are names of Utopia Models, Inc.; the license grants no trademark rights (Apache-2.0 §6).
 
 ## Android APK
 

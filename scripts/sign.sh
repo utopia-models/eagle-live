@@ -12,7 +12,7 @@ d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 printf '%s' "$VIZIER_CODESIGN_PFX_B64" | base64 -d > "$d/k.pfx"
 printf '%s' "$VIZIER_CODESIGN_PFX_PASSWORD" > "$d/pw"
 osslsigncode sign -pkcs12 "$d/k.pfx" -readpass "$d/pw" -h sha256 \
-  -n "Vizier" -i "https://github.com/utopia-models/vizier" \
+  -n "Eagle Live" -i "https://github.com/utopia-models/vizier" \
   -ts "${VIZIER_TIMESTAMP_URL:-http://timestamp.digicert.com}" -in "$in" -out "$out"
 # verify: the signature chains to our published certificate (self-signed today, so it is its own CA)
 osslsigncode verify -CAfile "$here/signing/vizier-codesign.crt" -in "$out"
