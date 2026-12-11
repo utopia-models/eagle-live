@@ -23,6 +23,7 @@ env (or stt.json beside this file):
                              of the call, coming out of the phone's speaker). Without it every `me` line is ME.
   VIZIER_STT_SPEAKER_MODEL   the CAM++ onnx (default /opt/voice-v3/models/speaker/wespeaker_en_voxceleb_CAM++.onnx)
   VIZIER_STT_ME_THRESHOLD    cosine score that counts as the enrolled voice (default 0.6: his own voice at the mic scores 0.8+, a phone speaker well under)
+  VIZIER_STT_DUMP_DIR        keep every scored `me` utterance there as <epoch>_<score>.npy (enroll from the call's own mic: stt/speaker_enroll.py)
   VIZIER_STT_THREADS (2) · VIZIER_STT_RMS (450: PCM16 RMS that opens an utterance) · VIZIER_STT_QUIET_S (0.8) · VIZIER_STT_MAX_S (30)
 deps: pip install livekit numpy sherpa-onnx
 """
@@ -64,6 +65,7 @@ def cfg() -> dict:
             "model": Path(e("VIZIER_STT_MODEL") or c.get("model") or Path.home() / ".cache/eagle-ears/nemo-streaming-fast-conformer-en-80ms"),
             "profile": e("VIZIER_STT_ME_PROFILE") or c.get("profile") or "",
             "speaker_model": e("VIZIER_STT_SPEAKER_MODEL") or "/opt/voice-v3/models/speaker/wespeaker_en_voxceleb_CAM++.onnx",
+            "dump_dir": e("VIZIER_STT_DUMP_DIR"),
             "me_threshold": float(e("VIZIER_STT_ME_THRESHOLD", "0.6")),
             "threads": int(e("VIZIER_STT_THREADS", "2")), "rms": float(e("VIZIER_STT_RMS", "450")),
             "quiet": float(e("VIZIER_STT_QUIET_S", "0.8")), "max_s": float(e("VIZIER_STT_MAX_S", "30"))}
@@ -103,6 +105,7 @@ class Voice:
         import numpy as np
         import sherpa_onnx
         self.np, self.thr = np, c["me_threshold"]
+        self.dump = c.get("dump_dir") or ""
         d = json.loads(Path(c["profile"]).read_text())
         self.centroid = np.array(d["centroid"], dtype=np.float32)
         self.centroid /= np.linalg.norm(self.centroid)
@@ -126,6 +129,12 @@ class Voice:
         if sc is not None:
             self.last = sc >= self.thr
             log.info("speaker score %.2f -> %s (%.1f s)", sc, "ME" if self.last else "THEM", len(x) / 16000)
+            if self.dump:   # keep the utterance (16 kHz float32) so the profile can be re-enrolled from the real call mic: speaker_enroll.py
+                try:
+                    Path(self.dump).mkdir(parents=True, exist_ok=True)
+                    self.np.save(Path(self.dump) / f"{int(time.time())}_{sc:.2f}.npy", self.np.asarray(x, dtype=self.np.float32))
+                except OSError:
+                    pass
         return self.last
 
 
