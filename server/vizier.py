@@ -248,7 +248,7 @@ async def call_start(req):
         await end_call(app)
     c = await ensure_call(app, str(b.get("call_id") or "") or None, title)
     await _media_release()
-    _open_call(title)
+    _open_call(title, await _call_media())
     return web.json_response({"call_id": c.id, "title": CALLS["title"], "active": True})
 
 
@@ -2710,7 +2710,7 @@ async def calls_start(req):
     if policy_off(b.get("title")) or policy_off((CALLS.get("armed") or {}).get("title")) and not b.get("title"):
         return capture_refused("start", b.get("title") or (CALLS.get("armed") or {}).get("title"))
     await _media_release()
-    _open_call(b.get("title"))
+    _open_call(b.get("title"), await _call_media())
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
 
 
@@ -2750,6 +2750,25 @@ async def _media_release() -> dict | None:
         log_event({"t": time.time(), "ev": "media_room_deleted", "room": m["room"]})
         return {**m, "deleted": True}
     return m
+
+
+async def _call_media() -> dict | None:
+    """The media record for a call that is about to open: with VIZIER_MEDIA=livekit a fresh call-<uuid> room is created (so the laptop's
+    capture agent and the STT worker have somewhere to meet); local = a call id and no room; off or a RoomService failure = no
+    room, and the call still opens (Calls works, capture is just not there; the failure is logged)."""
+    try:
+        m = callrooms.mode()
+        if m == "off":
+            return None
+        call_id, room = callrooms.new_call()
+        if m == "livekit":
+            await callrooms.create_room(room, callrooms.livekit_config())
+        else:
+            room = None
+        return {"call_id": call_id, "room": room, "media": m, "created_at": time.time()}
+    except callrooms.MediaError as e:
+        log_event({"t": time.time(), "ev": "media_room_failed", "error": str(e)[:200]})
+        return None
 
 
 async def calls_create(req):
@@ -2885,6 +2904,7 @@ async def calls_listen(req):
     _CALLS_PARTIAL.clear()
     CALLS["title"] = title
     CALLS["active"] = True
+    CALLS["media"] = await _call_media()   # Start listening gets its own room too: the capture agent follows /calls/media
     _calls_save()
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True})
 
