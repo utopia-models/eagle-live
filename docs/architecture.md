@@ -8,6 +8,19 @@ Eagle Live is the screen. Everything that hears or thinks lives outside it and t
    reads the transcript (tool or pushed channel events), posts bullets and scripts
 ```
 
+## The call path
+
+```
+ capture/vizier_capture.py (laptop: `them` = what the computer plays, `me` = the mic)
+   ──publishes──▶ LiveKit room call-<uuid> (one per call, opened by POST /calls, deleted at call end)
+   ──subscribes──▶ stt/call_stt.py (one streaming recognizer per track)
+   ──POST /calls/transcript──▶ Eagle Live server ──▶ Calls tab
+```
+
+With `VIZIER_MEDIA=local` (the default) there is no media server and no room: a connector posts lines itself. Eagle Live
+never joins an agent's voice room; the old talk room (talk.js, Alt+E / Alt+M, `/talk/*`) and the raw-PCM
+`calls_cap.py` capture are deleted.
+
 ## Rules the server keeps
 
 - **A line has a side.** `me` is the person using Eagle Live; `them` is everyone else. Sides come from whatever posted the line, never from guessing who is talking.
@@ -16,8 +29,11 @@ Eagle Live is the screen. Everything that hears or thinks lives outside it and t
 - **Posting opens a call.** A line or bullets with no call open starts one, so a connector never has to coordinate
   with an agent about who calls `/call/start`.
 - **Seq restarts per call.** A window that connects mid-call gets the call's last 8 lines; windows dedupe by `seq`.
-- **No audio, no keys.** The server never receives audio and never calls a model, so it holds no API keys. Set
-  `VIZIER_TOKEN` to stop anyone else on the network from posting to your screen.
+- **Call audio never reaches the server.** It goes from the capture agent to the call's own room and the STT worker; the
+  server gets text. Practice answers are the exception: the practice page uploads the answer's audio for transcription.
+- **Model keys are the customer's.** The mock interviewer, debrief and Prep packs call the model `VIZIER_LLM` names
+  (`cli`, `anthropic`, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `VIZIER_TOKEN` to
+  stop anyone else on the network from posting to your screen.
 
 ## Latency
 

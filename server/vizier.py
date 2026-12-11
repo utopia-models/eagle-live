@@ -273,22 +273,36 @@ def _list_text(v, n=12, cap=300) -> list[str]:
 FU_STATES = ("none", "drafted", "sent", "scheduled", "needs-you")
 
 
+def call_completed(lines: list[dict], b: dict) -> bool:
+    """Did the call actually happen? An explicit `completed` (bool) from the agent wins; otherwise a call is done only when both sides
+    spoke (a final ME line and a final THEM line). Tyler 12-11 (ask 9490): "TERAC workplace technology adoption 155 voice interview
+    it's saying done, but it's obviously not done": a call that was opened and ended with no conversation must never read "done"."""
+    if isinstance(b.get("completed"), bool):
+        return b["completed"]
+    sides = {str(l.get("ch") or l.get("speaker") or "").lower() for l in lines if l.get("final", True) and str(l.get("text") or "").strip()}
+    return {"me", "them"} <= sides
+
+
 def postcall_build(c, b: dict) -> dict:
     """The post-call panel's content, from POST /call/end. `summary`, `asks` (what they asked for), `followup` (status:
     none|drafted|sent|scheduled|needs-you, draft: text) and `build` (one line) come from the agent. Without `asks` the
-    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call."""
+    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call. `completed`
+    (call_completed) says whether the call really happened: the panel reads "done" only when it did."""
     lines = list(c.lines) if c else []
+    if not lines:   # a call opened by /calls/start or Start listening keeps its lines on the Calls transcript, not on a feed Call
+        lines = [{"ch": str(l.get("speaker") or "").lower(), "text": l.get("text", ""), "final": True}
+                 for l in CALLS.get("transcript") or [] if l.get("final")]
     asks = _list_text(b.get("asks"))
     if not asks:
         asks = [l["text"][:300] for l in lines if l.get("ch") == "them" and "?" in l["text"]][-8:]
     fu = b.get("followup") if isinstance(b.get("followup"), dict) else {}
     status = str(fu.get("status") or b.get("followup_status") or "none").lower()
     return {"call_id": c.id if c else None, "title": (c.title if c else "") or CALLS.get("title", ""),
-            "ended_at": time.time(), "lines": len(lines),
+            "ended_at": time.time(), "lines": len([l for l in lines if l.get("final", True)]),
             "summary": _calls_text(b.get("summary"), 3000), "asks": asks,
             "followup": {"status": status if status in FU_STATES else "none",
                          "draft": _calls_text(fu.get("draft") or b.get("followup_draft"), 3000)},
-            "build": _calls_text(b.get("build"), 300)}
+            "build": _calls_text(b.get("build"), 300), "completed": call_completed(lines, b)}
 
 
 async def call_end(req):
@@ -1128,10 +1142,6 @@ async def settings(req):
 
 # ---------- PREP: interview packs (UTO-11765). One JSON file per venue in $VIZIER_DATA/prep/<venue>.json ----------
 PREP_DIR = Path(os.environ.get("VIZIER_PREP_DIR", DATA / "prep"))
-# A venue is a pack's file name without .json. The list and the fetch share this ONE rule (UTO-14073): a pack named
-# "kyle-conte-innovative-solutions-2026-12-11" (42 chars) was listed on the Prep tab and then refused as "bad venue"
-# by the old 41-char cap. No dot or slash can match, so it still never leaves PREP_DIR.
-PREP_VENUE = re.compile(r"[a-z0-9][a-z0-9_-]{0,119}")
 
 
 def shipped_prep() -> Path:
@@ -1139,8 +1149,13 @@ def shipped_prep() -> Path:
     return Path(os.environ.get("VIZIER_SHIPPED_PREP") or HERE / "prep")
 
 
-def _prep_pack(path: Path) -> dict | None:
-    for p in (path, shipped_prep() / path.name):
+def _prep_files() -> dict[str, list[Path]]:
+    """venue slug -> pack files (PREP_DIR first). UTO-14072: the list and the open use the same slug, so every listed pack opens."""
+    return practice_live.pack_files((PREP_DIR, shipped_prep()))
+
+
+def _prep_pack(paths: list[Path]) -> dict | None:
+    for p in paths:
         try:
             d = json.loads(p.read_text())
         except (OSError, ValueError):
@@ -1161,13 +1176,10 @@ async def prep_list(req):
     if (b := await _prep_blocked()):
         return b
     rows = []
-    names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
-    for n in names:
-        if not PREP_VENUE.fullmatch(n[:-5]):
-            continue  # a file the fetch would refuse is not offered as a row
-        d = _prep_pack(PREP_DIR / n)
+    for v, paths in sorted(_prep_files().items()):
+        d = _prep_pack(paths)
         if d:
-            row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
+            row = {"venue": v, "title": str(d.get("title") or v), "questions": len(d.get("questions") or [])}
             if (d.get("interview") or {}).get("when"):
                 row["when"] = d["interview"]["when"]
             if (d.get("interview") or {}).get("format"):
@@ -1180,13 +1192,11 @@ async def prep_pack(req):
     """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
     if (b := await _prep_blocked()):
         return b
-    venue = req.match_info["venue"]
-    if not PREP_VENUE.fullmatch(venue):
-        return bad("bad venue", 400)
-    d = _prep_pack(PREP_DIR / f"{venue}.json")
+    venue = practice_live.venue_of(req.match_info["venue"])
+    d = _prep_pack(_prep_files().get(venue, [])) if venue else None
     if d is None:
-        return bad("no pack for " + venue, 404)
-    return web.json_response({"ok": True, "venue": venue, **d})
+        return bad("no prep pack for " + (venue or repr(req.match_info["venue"][:60])), 404)
+    return web.json_response({"ok": True, **d, "venue": venue})
 
 
 # ---------- PREP GENERATION + PROFILE (UTO-11765). Profile: $VIZIER_DATA/profiles/<user>.json, 0600; writes need the write secret ----------
@@ -3144,6 +3154,7 @@ async def calls_postcall_set(req):
         new["followup"] = {**cur.get("followup", {"status": "none", "draft": ""}),
                            **({"draft": new["followup"]["draft"]} if new["followup"]["draft"] else {})}
     new["call_id"], new["title"], new["lines"] = cur.get("call_id"), cur.get("title", ""), cur.get("lines", 0)
+    new["completed"] = b["completed"] if isinstance(b.get("completed"), bool) else bool(cur.get("completed", cur.get("lines", 0)))
     new["ended_at"] = cur.get("ended_at", new["ended_at"])
     CALLS["postcall"] = new
     _calls_save()

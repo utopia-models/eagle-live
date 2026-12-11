@@ -48,12 +48,31 @@ def prep_dirs() -> list[Path]:
     return [Path(os.environ.get("VIZIER_PREP_DIR") or DATA / "prep"), HERE / "prep"]
 
 
+VENUE_RE = r"[a-z0-9][a-z0-9_-]{0,40}"
+
+
+def venue_of(name) -> str:
+    """A pack file stem or a requested name -> its venue slug ("Innovative Solutions" -> "innovative-solutions"); "" when nothing is left.
+    UTO-14072: GET /prep listed packs by raw file name and GET /prep/<venue> refused those names with "bad venue"; both now use this slug."""
+    s = re.sub(r"[^a-z0-9_-]+", "-", str(name or "").lower()).strip("-_")[:41].strip("-_")
+    return s if re.fullmatch(VENUE_RE, s) else ""
+
+
+def pack_files(dirs) -> dict[str, list[Path]]:
+    """venue slug -> its pack files, the first directory first (a file in DATA/prep wins over a shipped one). Only these files are ever opened."""
+    out: dict[str, list[Path]] = {}
+    for d in dirs:
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            v = venue_of(f.stem)
+            if v:
+                out.setdefault(v, []).append(f)
+    return out
+
+
 def load_pack(venue: str) -> dict | None:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue or ""):
-        return None
-    for d in prep_dirs():
+    for f in pack_files(prep_dirs()).get(venue_of(venue), []):
         try:
-            p = json.loads((d / f"{venue}.json").read_text())
+            p = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
         if isinstance(p, dict) and isinstance(p.get("questions"), list):
@@ -180,11 +199,10 @@ async def prep_next(_req):
     if why:
         return _j({"ok": False, "error": why, "refused": True}, 409)
     venues = {}
-    for d in prep_dirs():
-        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
-            pk = load_pack(f.stem)
-            if pk:
-                venues.setdefault(f.stem, str(pk.get("title") or f.stem))
+    for v in pack_files(prep_dirs()):
+        pk = load_pack(v)
+        if pk:
+            venues[v] = str(pk.get("title") or v)
     try:
         ev = await _read_events(1, 24 * 7) if _cal_on() else None
     except Exception as e:   # noqa: BLE001
@@ -350,10 +368,9 @@ async def providers_get(_req):
 
 def all_pack_questions() -> list[str]:
     out = []
-    for d in prep_dirs():
-        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
-            p = load_pack(f.stem)
-            out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
+    for v in pack_files(prep_dirs()):
+        p = load_pack(v)
+        out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
     return list(dict.fromkeys(out))
 
 
