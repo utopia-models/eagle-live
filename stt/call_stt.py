@@ -156,24 +156,33 @@ class Ears:
 
 
 class Poster:
-    """Posts lines to /calls/transcript one at a time, in order. An utterance keeps one line id: the interim text replaces it,
-    the final closes it."""
+    """Posts lines to /calls/transcript one at a time, oldest utterance first. An utterance keeps one line id (its interim text
+    replaces it, the final closes it), and while one is waiting to be sent a newer text for the same utterance replaces it, so a
+    slow server never builds a backlog of stale interims."""
 
     def __init__(self, c: dict):
-        self.c, self.ids, self.q = c, {}, None
+        self.c, self.ids, self.pending, self.ev, self.task = c, {}, {}, None, None
 
     def put(self, side: str, key: str, text: str, final: bool) -> None:
-        if self.q is None:
-            self.q = asyncio.Queue()
-            asyncio.ensure_future(self.run())
-        if self.q.qsize() > 50 and not final:   # a slow server drops interims, never finals
-            return
-        self.q.put_nowait((side, key, text, final))
+        if self.ev is None:
+            self.ev = asyncio.Event()
+            self.task = asyncio.ensure_future(self.run())
+        self.pending[key] = (side, text, final)   # replaces an unsent older text of the same utterance, keeps its place
+        self.ev.set()
+
+    def close(self) -> None:
+        if self.task:
+            self.task.cancel()
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()
         while True:
-            side, key, text, final = await self.q.get()
+            await self.ev.wait()
+            if not self.pending:
+                self.ev.clear()
+                continue
+            key = next(iter(self.pending))
+            side, text, final = self.pending.pop(key)
             body = {"speaker": SIDES[side], "text": text, "final": final}
             if key in self.ids:
                 body["id"] = self.ids[key]
@@ -184,8 +193,9 @@ class Poster:
                     self.ids.pop(key, None)
             elif st not in (0, 200):
                 log.warning("POST /calls/transcript: HTTP %s %s", st, str(j.get("error", ""))[:120])
-                if final:
-                    self.ids.pop(key, None)
+                self.ids.pop(key, None)
+                if st == 409:
+                    self.pending.clear()   # no call is open any more: nothing more to say
 
 
 async def serve_call(c: dict, call_id: str, ears_factory) -> None:
@@ -215,6 +225,8 @@ async def serve_call(c: dict, call_id: str, ears_factory) -> None:
             async for ev in stream:
                 ears.feed(side, s, ears.np.frombuffer(ev.frame.data, dtype=ears.np.int16).astype(ears.np.float32))
         finally:
+            if s["u"] is not None:   # the track ended mid-utterance: close it so its final is not lost
+                ears.q.put(("close", s["u"], None))
             await stream.aclose()
 
     def want(pub):
@@ -254,6 +266,8 @@ async def serve_call(c: dict, call_id: str, ears_factory) -> None:
     finally:
         for t in readers.values():
             t.cancel()
+        await asyncio.sleep(1.5)   # the last utterance's final is still being decoded and posted
+        poster.close()
         await room.disconnect()
         log.info("left %s", room_name)
 
@@ -275,6 +289,7 @@ async def main() -> None:
 
     log.info("vizier call STT: server %s, model %s", c["url"], c["model"].name)
     loop = asyncio.get_running_loop()
+    factory(loop, lambda *a: None)   # load the model now, not when the first call opens (it took ~10 s and lost the start of the call)
     while True:
         st, m = await loop.run_in_executor(None, api, c, "/calls/media")
         call = (m.get("call") or {}) if st == 200 else {}
