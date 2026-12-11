@@ -636,17 +636,31 @@ async function loadHdr() {
   let d; try { d = await getJSON("speaker-script"); } catch { return; }
   if (g === scriptGen) drawHdr(d);
 }
+// a section heading's read-time ("Intro (17 s)") is a producer note, not something he reads (ask 4352)
+const SECS_RE = /\s*\(\s*~?\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\s*\)\s*$/i;
 let hdrHtml = null;
 function drawHdr(d) {
   // ONE line, one layout, fixed height (Tyler 12-05): VSL chip + the server's label "<Type> · <job title> · #<last4>".
   // Never a section heading ("# 1 Hook"): no label means the job name, else nothing but the chip.
   const h = $("jobhdr"), lb = (d.label && d.label.label) || d.job || "";
   const redo = d.redo ? ` \u00b7 REDO: ${String(d.redo).replace(/^Redo:\s*/i, "")}` : "";
-  const html = d.title ? `<span class="vslk">VSL</span> ${esc(lb + redo).replace(/(\s\u00b7\s)(#\w+)$/, '$1<span class="jtag">$2</span>')}` : "";
+  // Tyler 2026-11-26 (ask 4352, UTO-12901): "Make the text fit for the green top section and there's no need for (VSL # Intro (17 s))".
+  // The bar shows the label only (no "# Intro (17 s)" section heading, no read-time), and the label is sized to fit the bar, never cut off.
+  const txt = String(lb + redo).replace(/^#+\s*/, "").replace(SECS_RE, "");
+  const html = d.title || txt ? `<span class="vslk">VSL</span> ${esc(txt).replace(/(\s\u00b7\s)(#\w+)$/, '$1<span class="jtag">$2</span>')}` : "";
   if (html === hdrHtml) return; hdrHtml = html;   // an unchanged header is not rebuilt (the press path touches the DOM as little as it can)
   h.innerHTML = html;
   h.title = (d.source ? d.source + " \u00b7 " : "") + "the VSL being recorded";
+  requestAnimationFrame(fitHdr);   // measured in the next frame, never inside the key handler
 }
+// One line, fixed height (Tyler 12-05), and the whole label visible (ask 4352): step the font down until the text fits the bar.
+const HDR_PX = 17, HDR_MIN_PX = 11;
+function fitHdr() {
+  const h = $("jobhdr"); if (!h || !h.firstChild || !h.clientWidth) return;   // hidden (another tab): fitted when it is drawn again
+  let px = HDR_PX; h.style.fontSize = px + "px";
+  while (px > HDR_MIN_PX && h.scrollWidth > h.clientWidth + 1) { px -= 1; h.style.fontSize = px + "px"; }
+}
+window.addEventListener("resize", () => requestAnimationFrame(fitHdr));
 let tsRows = [], tsRole = [], tsRest = null;
 const FIRST_ROWS = 14;   // a new script draws its first screenful in the key handler, the rest in the next frame (a long script is not parsed under the key press)
 function drawTscript(fresh) {   // the CURRENT line (the one he is reading) is lit; no next-line marker; nothing scrolls by itself
@@ -661,7 +675,7 @@ function drawTscript(fresh) {   // the CURRENT line (the one he is reading) is l
   } else {
     const parts = []; let i = -1;   // [html, row index or -1]: the headings and the rows, in order
     for (const s of d.sections) { const r = roleOf(s.title);
-      parts.push([`<div class="msg ${r.msg}" style="${r.msg ? "" : "color:var(--hi);"}margin-top:12px">${esc(s.title.replace(/^\d+\s*·\s*/, ""))}</div>`, -1]);
+      parts.push([`<div class="msg ${r.msg}" style="${r.msg ? "" : "color:var(--hi);"}margin-top:12px">${esc(s.title.replace(/^\d+\s*·\s*/, "").replace(SECS_RE, ""))}</div>`, -1]);
       for (const l of s.lines) { i++; tsRole[i] = r.row; parts.push([r, i, l.text]); } }
     const build = (a, b) => parts.slice(a, b).map(x => x.length === 2 ? x[0] : rowHtml(x[0], x[1], x[2])).join("");
     const cut = fresh && i + 1 > FIRST_ROWS ? parts.findIndex(x => x.length === 3 && x[1] === FIRST_ROWS) : parts.length;
