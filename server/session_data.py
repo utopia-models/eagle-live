@@ -148,7 +148,7 @@ LANE = ("eagle/", "oneshot/")   # Eagle's own lane (Eagle Eye, VSL, one-shots); 
 def pr_events(since: float, numbers: set[str]) -> list[dict]:
     def go():
         iso = dt.datetime.fromtimestamp(since, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return json.loads(_run(["fleet-whatchanged", "--since", iso, "--json"], 60))["merged_prs"]
+        return json.loads(_run(["/home/eagle/.local/bin/fleet-whatchanged", "--since", iso, "--json"], 60))["merged_prs"]
     out = []
     for p in _cached(f"prs:{int(since)}", go):
         title = str(p.get("title") or "")
@@ -187,7 +187,7 @@ def card_events(since: float) -> list[dict]:
 def next_label(now: float) -> str:
     """The next call or interview that is still ahead (tyler-present's own queue), as 'Kyle 18:00'."""
     def go():
-        return json.loads(_run(["tyler-present", "next", "--n", "30", "--all", "--json"]))
+        return json.loads(_run(["/home/eagle/.local/bin/tyler-present", "next", "--n", "30", "--all", "--json"]))
     best = None
     for it in _cached("next", go):
         if it.get("kind") not in ("call", "interview"):
