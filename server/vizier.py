@@ -307,6 +307,7 @@ def postcall_build(c, b: dict) -> dict:
 
 async def call_end(req):
     b = await body(req)
+    media_id = (CALLS.get("media") or {}).get("call_id") if CALLS.get("active") else None   # the call actually open, when it was opened through /calls/start
     c = await end_call(req.app)
     await _media_release()    # the call's own room goes with it
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
@@ -314,7 +315,7 @@ async def call_end(req):
         CALLS["postcall"] = postcall_build(c, b)
     _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     _calls_save()
-    return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
+    return web.json_response({"ok": True, "call_id": c.id if c else media_id, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"]})
 
 
