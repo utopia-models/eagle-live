@@ -14,6 +14,7 @@ import Session from "./screens/Session";
 import { usePairing } from "./pair";
 import theme from "./theme.json";
 import { glass, clearGlass, greyFill } from "./lib/glass";
+import { WIN_BUTTONS, hoverFill } from "./winbuttons";
 import { isDesktop, useClearWindow, useHitRects, useInteract, winCtl, startDrag, startResize, type Edge } from "./desktop";
 
 export const TABS = [["calls", "Calls", Calls], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
@@ -56,7 +57,7 @@ function Shell() {
   // Cluely's shape: a pill (logo, tabs, menu) and ONE glass card under it, 6 px apart. It fills the window: no width cap, no bars (Tyler 12-10).
   return (
     <View className={desk ? "flex-1" : "flex-1 bg-background"} style={{ paddingTop: (Platform.OS === "web" ? 0 : insets.top) + 6, paddingBottom: insets.bottom + 6, paddingHorizontal: 6, gap: 6 }}>
-      <View {...ds({ hit: "1", tauriDragRegion: "" })} onPointerDown={desk ? dragFromPill : undefined} className="h-[50px] flex-row items-center gap-1 rounded-full pl-3 pr-2" style={desk ? clearGlass : glass}>
+      <View {...ds({ hit: "1", tauriDragRegion: "" })} onPointerDown={desk ? dragFromPill : undefined} className="h-[50px] flex-row items-center gap-1 rounded-full pl-3 pr-2" style={{ ...(desk ? clearGlass : glass), zIndex: 40 }}>
         <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] overflow-hidden rounded-[7px]"><Image source={require("../assets/icon.png")} accessibilityLabel="Eagle Live" style={{ width: 26, height: 26 }} /></View>
         <View accessibilityRole="tablist" className="flex-1 flex-row items-center">
           {TABS.map(([id, label]) => (
@@ -67,14 +68,9 @@ function Shell() {
         </View>
         {desk && interact !== null && <Text className="mr-1 text-[11px] text-muted-foreground">{interact ? "Interact · Alt+C" : "Click-through · Alt+C"}</Text>}
         {desk && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Minimize" onPress={() => winCtl("minimize")} className="h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">–</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(m => !m)} className="mr-1 h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">⋯</Text></Pressable>
         )}
-        {desk && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(m => !m)} className="h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">⋯</Text></Pressable>
-        )}
-        {desk && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => winCtl("close")} className="h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[15px] font-bold leading-4 text-white">×</Text></Pressable>
-        )}
+        {desk && <WindowButtons />}
       </View>
       {menu && desk && (
         <View {...ds({ hit: "1" })} className="absolute right-[10px] top-[62px] z-50 w-56 rounded-2xl p-1.5" style={glass}>
@@ -85,6 +81,29 @@ function Shell() {
       )}
       <View className="flex-1 overflow-hidden rounded-[22px]" style={desk ? clearGlass : { ...glass, backgroundColor: theme.panel }}><Screen /></View>
       {desk && EDGES.map(e => <View key={e[0]} {...ds({ hit: "1" })} onPointerDown={(ev: any) => { if (ev.button === 0) { ev.preventDefault?.(); startResize(e[0]); } }} style={{ position: "absolute", ...e[1], cursor: e[2] } as any} />)}
+    </View>
+  );
+}
+
+/** Minimize, maximize, close: a browser's three window buttons on the right of the pill, clicked with the mouse alone (UTO-13626).
+ *  Under the mouse each one lights up (close in red) and says what it does. */
+function WindowButtons() {
+  const [tip, setTip] = useState<string | null>(null);
+  return (
+    <View className="flex-row items-center" style={{ gap: 2 }}>
+      {WIN_BUTTONS.map(b => (
+        <Pressable key={b.action} accessibilityRole="button" accessibilityLabel={b.label} accessibilityHint={b.tip}
+          onHoverIn={() => setTip(b.tip)} onHoverOut={() => setTip(t => (t === b.tip ? null : t))}
+          onPress={() => { setTip(null); winCtl(b.action); }}
+          style={(st: any) => ({ width: 40, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: hoverFill(b, !!(st.hovered || st.pressed)) })}>
+          <Text className="text-[16px] font-semibold leading-5 text-white">{b.glyph}</Text>
+        </Pressable>
+      ))}
+      {tip && (
+        <View pointerEvents="none" className="absolute right-0 top-[42px] z-50 rounded-lg px-2.5 py-1.5" style={{ backgroundColor: "rgba(20,19,26,0.92)" }}>
+          <Text numberOfLines={1} className="text-[12px] text-white">{tip}</Text>
+        </View>
+      )}
     </View>
   );
 }

@@ -27,7 +27,7 @@ export function useInteract() {
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierInteract = (v: boolean) => setOn(!!v); return () => { delete w.vizierInteract; }; }, []);
   return on;
 }
-export const winCtl = (action: "close" | "interact" | "quit" | "minimize" | "hide") => tauri()?.invoke("win_ctl", { action }).catch(() => {});
+export const winCtl = (action: "close" | "interact" | "quit" | "minimize" | "maximize" | "hide") => tauri()?.invoke("win_ctl", { action }).catch(() => {});
 export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 /** Drag the window by the pill: the native move loop (win_ctl "drag"). */
 export const startDrag = () => { tauri()?.invoke("win_ctl", { action: "drag" }).catch(() => {}); };
