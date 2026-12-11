@@ -55,6 +55,7 @@ import player
 import practice
 import callrec
 import callrooms
+import calendar_view
 import livecoach
 import practice_live
 from prepgen import profile as prof, generate as pgen
@@ -3352,6 +3353,7 @@ def make_app() -> web.Application:
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
     practice_live.register(r, set_mode=_practice_set_mode, app=app)
+    calendar_view.register(r, wrap=practice_live._full_speed)   # the Calendar tab (UTO-13896): GET /calendar, /api/vizier/calendar
     r.add_get("/practice", practice_page)
     r.add_get("/api/vizier/practice", practice_page)
     r.add_get("/calls/state", calls_state)
