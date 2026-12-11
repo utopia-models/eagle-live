@@ -92,6 +92,22 @@ fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
         // Close only hides (Alt+V / the tray show it again); "quit" exits.
         "close" => { hide_window(&app); Ok(false) }
         "quit" => { app.exit(0); Ok(false) }
+        // Drag the window by the pill / header, and resize it by an edge or corner of the page (the page reports the
+        // direction): the system's own move / resize loop, so snapping and the minimum size work. The click-through
+        // thread leaves the window clickable until the button is up (DRAGGING), or the loop would lose the mouse.
+        "drag" => { DRAGGING.store(true, Ordering::SeqCst); set_clickable(&app, &w); w.start_dragging().map_err(|e| e.to_string())?; Ok(false) }
+        a if a.starts_with("resize:") => {
+            use tauri::ResizeDirection as D;
+            let d = match &a[7..] {
+                "n" => D::North, "s" => D::South, "e" => D::East, "w" => D::West,
+                "ne" => D::NorthEast, "nw" => D::NorthWest, "se" => D::SouthEast, "sw" => D::SouthWest,
+                _ => return Ok(false),
+            };
+            DRAGGING.store(true, Ordering::SeqCst);
+            set_clickable(&app, &w);
+            w.start_resize_dragging(d).map_err(|e| e.to_string())?;
+            Ok(false)
+        }
         "interact" => { set_interact(&app, !INTERACT.load(Ordering::SeqCst)); Ok(INTERACT.load(Ordering::SeqCst)) }
         // The click-through state: true = Interact mode (the whole window is clickable).
         "state" => Ok(INTERACT.load(Ordering::SeqCst)),
@@ -255,7 +271,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state])
         .run(tauri::generate_context!())
-        .expect("error while running Vizier");
+        .expect("error while running Eagle Live");
 }
 
 /// Alt+V (V for Vizier) pops the window up where it was, and the next Alt+V minimizes it again (park.rs;
@@ -534,6 +550,7 @@ fn grant_media(w: &WebviewWindow) {
 
 static INTERACT: AtomicBool = AtomicBool::new(false);
 /// -1 unknown, 0 = window takes the mouse, 1 = window ignores it (the last value sent to set_ignore_cursor_events).
+static DRAGGING: AtomicBool = AtomicBool::new(false);
 static LAST_IGNORE: AtomicI8 = AtomicI8::new(-1);
 static HIT: Mutex<Option<Vec<hit::Rect>>> = Mutex::new(None);
 
@@ -572,11 +589,31 @@ fn set_interact(app: &tauri::AppHandle, on: bool) {
     if was != on { hit_tick(app); }
 }
 
+/// The window takes the mouse now (a drag or resize starts), and the click-through thread knows it.
+fn set_clickable(_app: &tauri::AppHandle, w: &WebviewWindow) {
+    if LAST_IGNORE.swap(0, Ordering::SeqCst) != 0 {
+        let _ = w.set_ignore_cursor_events(false);
+    }
+}
+
+#[cfg(windows)]
+fn left_button_down() -> bool {
+    extern "system" { fn GetAsyncKeyState(v: i32) -> i16; }
+    unsafe { GetAsyncKeyState(0x01) < 0 }
+}
+#[cfg(not(windows))]
+fn left_button_down() -> bool { false }
+
 /// One 30 ms step: cursor over a reported rect (or interact on, or nothing reported) -> clickable, else click-through.
 /// set_ignore_cursor_events is called only when the answer changes.
 fn hit_tick(app: &tauri::AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     if !w.is_visible().unwrap_or(false) { return; }
+    // A drag or resize in progress keeps the window clickable until the left button is up.
+    if DRAGGING.load(Ordering::SeqCst) {
+        if left_button_down() { return; }
+        DRAGGING.store(false, Ordering::SeqCst);
+    }
     let (reported, rects) = match HIT.lock() {
         Ok(g) => match g.as_ref() { Some(v) => (true, v.clone()), None => (false, Vec::new()) },
         Err(_) => return,
@@ -614,9 +651,9 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let toggle = MenuItem::with_id(app, "toggle", "Show / Hide  (Alt+V)", true, None::<&str>)?;
     let interact = MenuItem::with_id(app, "interact", "Interact  (Alt+C)", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Vizier", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Eagle Live", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&toggle, &interact, &quit])?;
-    let mut b = TrayIconBuilder::with_id("vizier").tooltip("Vizier").menu(&menu).show_menu_on_left_click(false)
+    let mut b = TrayIconBuilder::with_id("vizier").tooltip("Eagle Live").menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "toggle" => hotkey(app, "alt+v"),
             "interact" => hotkey(app, "alt+c"),

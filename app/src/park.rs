@@ -12,6 +12,10 @@ use std::time::{Duration, Instant};
 /// owns it again. The grace covers the moment between "parked" and the minimize taking effect.
 pub const GRACE: Duration = Duration::from_secs(3);
 
+/// A window hidden (Alt+V, the tray, the menu) comes back on its own after this long: Hide is for a moment (a screen
+/// share), and a window left parked for good looked "closed" to the reader (2026-12-11: "Vizier not on screen").
+pub const MAX_PARK: Duration = Duration::from_secs(600);
+
 /// What the 2 s keeper does with the window this tick.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Keep {
@@ -28,6 +32,7 @@ pub enum Keep {
 pub fn keep(parked_for: Option<Duration>, hidden: bool) -> Keep {
     match parked_for {
         None => Keep::Restore,
+        Some(d) if hidden && d >= MAX_PARK => Keep::Restore,
         Some(_) if hidden => Keep::Leave,
         Some(d) if d >= GRACE => Keep::Unpark,
         Some(_) => Keep::Leave,
@@ -73,7 +78,8 @@ mod tests {
     #[test]
     fn keeper_leaves_a_hidden_parked_window() {
         assert_eq!(keep(Some(ms(10)), true), Keep::Leave);
-        assert_eq!(keep(Some(Duration::from_secs(3600)), true), Keep::Leave);
+        assert_eq!(keep(Some(Duration::from_secs(599)), true), Keep::Leave);
+        assert_eq!(keep(Some(MAX_PARK), true), Keep::Restore); // never parked for good
     }
 
     #[test]

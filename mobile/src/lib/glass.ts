@@ -10,3 +10,5 @@ export const blueFill = w({ backgroundImage: `linear-gradient(${theme.blueTop}, 
 export const greyFill = w({ backgroundImage: `linear-gradient(${theme.greyTop}, ${theme.greyBottom})`, backgroundColor: theme.greyBottom, boxShadow: `${SH}, inset 0 -1px #16171a, inset 0 .5px #afb3c4` });
 /** Older suggestions and transcript lines fade: age 0 is full, each step older drops the opacity (floor 0.2). */
 export const fadeOf = (age: number, steps: number) => Math.max(0.2, 1 - (Math.min(age, steps) / steps) * 0.8);
+/** The desktop window's clear glass: the same ring and shadow, but a see-through fill (the window's own blur-behind does the frosting), so the app underneath reads through. */
+export const clearGlass = w({ backgroundColor: "rgba(24,23,28,0.42)", boxShadow: `0 0 0 1px ${theme.ring}, inset 0 1px 0 rgba(255,255,255,.14), ${SH}`, backdropFilter: "blur(24px) saturate(1.4)" });

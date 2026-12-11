@@ -7,7 +7,7 @@ import theme from "./src/theme.json";
 const INK = theme.background;
 
 const config: ExpoConfig = {
-  name: "Vizier",
+  name: "Eagle Live",
   slug: "vizier",
   scheme: "vizier",
   version: "1.0.0",
