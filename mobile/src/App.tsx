@@ -62,7 +62,7 @@ function Shell() {
         <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] overflow-hidden rounded-[7px]"><Image source={require("../assets/icon.png")} accessibilityLabel="Eagle Live" style={{ width: 26, height: 26 }} /></View>
         <View accessibilityRole="tablist" className="flex-1 flex-row items-center">
           {TABS.map(([id, label]) => (
-            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} className={cn("rounded-full px-3 py-1.5", tab === id && "bg-white/15")}>
+            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} className={cn("rounded-full py-1.5", desk ? "px-3" : "px-2", tab === id && "bg-white/15")}>
               <Text className={cn("text-[12px] font-medium", tab === id ? "text-white" : "text-white/75")}>{label}</Text>
             </Pressable>
           ))}
