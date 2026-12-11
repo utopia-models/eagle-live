@@ -57,7 +57,7 @@ function Shell() {
   // Cluely's shape: a pill (logo, tabs, menu) and ONE glass card under it, 6 px apart. It fills the window: no width cap, no bars (Tyler 12-10).
   return (
     <View className={desk ? "flex-1" : "flex-1 bg-background"} style={{ paddingTop: (Platform.OS === "web" ? 0 : insets.top) + 6, paddingBottom: insets.bottom + 6, paddingHorizontal: 6, gap: 6 }}>
-      <View {...ds({ hit: "1", tauriDragRegion: "" })} onPointerDown={desk ? dragFromPill : undefined} className="h-[50px] flex-row items-center gap-1 rounded-full pl-3 pr-2" style={desk ? clearGlass : glass}>
+      <View {...ds({ hit: "1", tauriDragRegion: "" })} onPointerDown={desk ? dragFromPill : undefined} className="h-[50px] flex-row items-center gap-1 rounded-full pl-3 pr-2" style={{ ...(desk ? clearGlass : glass), zIndex: 40 }}>
         <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] overflow-hidden rounded-[7px]"><Image source={require("../assets/icon.png")} accessibilityLabel="Eagle Live" style={{ width: 26, height: 26 }} /></View>
         <View accessibilityRole="tablist" className="flex-1 flex-row items-center">
           {TABS.map(([id, label]) => (
