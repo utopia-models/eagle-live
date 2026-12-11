@@ -199,6 +199,7 @@ fn main() {
             exclude_all_now();   // setup runs on the UI thread
             w.set_always_on_top(want_top())?;
             w.show()?;
+            force_show(&w);
             exclude_all_now();
             let keep = w.clone();
             let keep_app = app.handle().clone();
@@ -223,6 +224,7 @@ fn main() {
                 if !keep.is_visible().unwrap_or(true) {
                     let _ = keep.set_content_protected(true);
                     let _ = keep.show();
+                    force_show(&keep);
                     exclude_all(&keep);
                 }
                 if want_top() && !keep.is_always_on_top().unwrap_or(false) {
@@ -565,12 +567,31 @@ fn hide_window(app: &tauri::AppHandle) {
     sync_plain_keys(app);
 }
 
+/// ShowWindow(SW_SHOW) straight on the HWND. A process started hidden (the login task, conhost --headless, ssh) has its FIRST
+/// show call swallowed by Windows (STARTUPINFO wShowWindow), and tao then believes the window is shown: the window stayed
+/// invisible for good (2026-12-11, "Vizier not on screen"). The keeper calls this whenever IsWindowVisible says no.
+#[cfg(windows)]
+fn force_show(w: &WebviewWindow) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(h: isize, c: i32) -> i32;
+        fn IsWindowVisible(h: isize) -> i32;
+    }
+    let Ok(h) = w.hwnd() else { return };
+    unsafe {
+        if IsWindowVisible(h.0 as isize) == 0 { ShowWindow(h.0 as isize, 5); }
+    }
+}
+#[cfg(not(windows))]
+fn force_show(_: &WebviewWindow) {}
+
 fn show_window(app: &tauri::AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     park::set_parked(None);
     let _ = w.set_content_protected(true);
     let _ = w.unminimize();
     let _ = w.show();
+    force_show(&w);
     exclude_all(&w);
     let _ = w.set_always_on_top(want_top());
     reassert_top(&w);
