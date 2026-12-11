@@ -246,9 +246,10 @@ async def call_start(req):
         return capture_refused("start", title)
     if S(app).call:
         await end_call(app)
-    c = await ensure_call(app, str(b.get("call_id") or "") or None, title)
     await _media_release()
-    _open_call(title, await _call_media())
+    media = await _call_media()
+    _open_call(title, media)
+    c = await ensure_call(app, str(b.get("call_id") or "") or (media or {}).get("call_id") or None, title)   # one call, one id
     return web.json_response({"call_id": c.id, "title": CALLS["title"], "active": True})
 
 
