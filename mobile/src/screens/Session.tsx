@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { call } from "../api";
 import { cn } from "../lib/utils";
+import { useArrowScroll } from "../arrowScroll";
 
 type Ev = { t: number; hm: string; kind: string; text: string };
 type Data = { header: string; events: Ev[]; errors?: Record<string, string> };
@@ -35,11 +36,12 @@ function SessionCard({ v, done, total }: { v: View_; done: number; total: number
 
 
 // The Session tab (Tyler 12-11): ONE line of data on top (block, window, counts, next), then the log of what happened, newest first. All of it comes
-// from GET /api/vizier/session -> data, computed on Ra from the ledger, the take hub, merged PRs and answered cards. Arrow Up/Down scroll it (the shell's one rule, panelScroll.ts).
+// from GET /api/vizier/session -> data, computed on Ra from the ledger, the take hub, merged PRs and answered cards. Arrow Up/Down scroll it.
 export default function Session() {
   const [d, setD] = useState<Data | null>(null);
   const [v, setV] = useState<View_ | null>(null);
   const [err, setErr] = useState("");
+  const sc = useArrowScroll();
   useEffect(() => {
     let dead = false;
     const read = () => call("/api/vizier/session", undefined, 30000).then(r => { if (!dead) { setD(r.data); setV(r); setErr(""); } }).catch(e => { if (!dead) setErr(String(e?.message || e)); });
@@ -49,7 +51,7 @@ export default function Session() {
   if (err && !d) return <View className="p-4"><Text className="text-destructive">Cannot read the session: {err}</Text></View>;
   if (!d) return <View className="p-4"><Text className="text-muted-foreground">Reading the session…</Text></View>;
   return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1"
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1"
       contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 8 }}>
       {v && <SessionCard v={v} done={(v.items ?? []).filter(i => i.done).length} total={(v.items ?? []).length} />}
       <Text className="text-[15px] font-semibold">{d.header}</Text>

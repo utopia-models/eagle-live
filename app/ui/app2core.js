@@ -110,6 +110,24 @@ function takeBusy(h) {
   const v = h.vsl || {}, st = h.studio || {};
   return !!(h.recording || v.on || v.actual || v.pending || v.busy || (st.recording && st.age_s != null && st.age_s < 60));
 }
+// <loader-retry>
+// The bundled fallback also goes back to the loader as soon as the LOADER's UI origin answers /health with a ui, whatever this
+// page's SERVER is (UTO-14092, Tyler 12-11: "it consistently says not able to connect to ra server"). uiWatch only runs on a
+// good read of SERVER, so a bundled page whose SERVER was not that origin (no https "server" in the config: the default
+// http://127.0.0.1:8786, or a tailnet IP) never read one, never went back, and said "unreachable" until Eagle Live restarted.
+// The origin is index.html's own: ?ui= · config "ui" · an https "server" (config, then the saved setting) · Ra :8448.
+function loaderOrigin(q, cfg, saved) {
+  const https = [cfg.server, saved].find(s => /^https:/.test(s || ""));
+  return (q.get("ui") || cfg.ui || https || "https://ra.tail4016d7.ts.net:8448").replace(/\/+$/, "");
+}
+async function loaderRetry() {
+  if (FROM_SERVER || !window.__TAURI__ || CFG.ui === "bundled" || takeBusy(health)) return;
+  try {
+    const h = await fetch(loaderOrigin(Q, CFG, store.get("vizier.server")) + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) }).then(r => r.json());
+    if (h.ok && h.ui) location.replace("index.html" + location.search);
+  } catch {}   // Ra (or this laptop's tailnet) is still down: the next tick tries again
+}
+// </loader-retry>
 function uiWatch(h) {
   const v = h.ui && h.ui.hash;
   if (!v || takeBusy(h)) return;
@@ -143,7 +161,10 @@ function callsMd(md) {   // a small, safe markdown: # ## ### headings, - lists, 
 function callsPostHtml(pc) {
   if (!pc) return "";
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), fu = pc.followup || {}, st = fu.status || "none";
-  return `<div class="pc"><h1>${e(pc.title || "Call")} · done</h1>${Number(pc.lines) ? `<p>${Number(pc.lines)} lines</p>` : ""}`
+  // "done" only for a call that really happened (server `completed`; an old panel without it: it had lines). Tyler 12-11 (ask 9490): a Terac
+  // interview that was opened and ended with no conversation read "done".
+  const fin = pc.completed != null ? !!pc.completed : Number(pc.lines) > 0;
+  return `<div class="pc"><h1>${e(pc.title || "Call")} · ${fin ? "done" : "not done"}</h1>${fin ? "" : `<p>Ended before the conversation: ${Number(pc.lines) ? Number(pc.lines) + " lines, not both sides" : "nothing was said"}. Still to do.</p>`}${fin && Number(pc.lines) ? `<p>${Number(pc.lines)} lines</p>` : ""}`
     + `<b class="k">Summary</b>${pc.summary ? "<p>" + e(pc.summary) + "</p>" : "<p>No summary yet.</p>"}`
     + `<b class="k">What they asked</b>${(pc.asks || []).length ? "<ul>" + pc.asks.map(a => "<li>" + e(a) + "</li>").join("") + "</ul>" : "<p>Nothing recorded.</p>"}`
     + `<b class="k">Follow-up</b><p><span class="fu">${e(st)}</span></p>${fu.draft ? `<pre class="draft">${e(fu.draft)}</pre>` : ""}`
@@ -1097,6 +1118,7 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   if (FROM_SERVER) CFG.server = location.origin;
   SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
   if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
+  if (!FROM_SERVER) setInterval(loaderRetry, 30000);   // the bundled fallback: back to the served page once Ra answers (UTO-14092)
   const st = await restoreLocal();   // the last good queue from IndexedDB is on screen before any network answer
   if (LOCAL) startSync(st);
   const k = LQ.ready ? null : kept("script"), kq = LQ.ready ? null : kept("queue");   // no local queue yet: the last script from a legacy save paints now; the first good read replaces it
@@ -1118,10 +1140,11 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   });
 })();
 
-// Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
+// Window controls (click only), in a browser's order: minimize, maximize/restore, close (UTO-13626: no keyboard needed), and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
   const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Eagle Live stays above other windows)" : "off"); };
+  document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
   document.getElementById("wpin").onclick = () => inv("win_ctl", { action: "pin" }).then(pin).catch(() => {});

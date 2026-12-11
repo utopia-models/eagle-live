@@ -4,8 +4,9 @@
 // Why a shell rule: the desktop app (app/src/main.rs plain_keys) registers the plain arrows as GLOBAL hotkeys while the window is on
 // screen, so the page never receives those keydowns; it calls window.vizierStep(+-1) instead. Only the laptop Prompter defined
 // vizierStep, so on Prep, Calendar, Calls, Session and Settings the arrows did nothing (Session's own keydown handler, #114, never fired
-// on the desktop either). The shell now owns a fallback vizierStep that scrolls the front panel; a screen that needs the arrows for
-// itself (the Prompter steps lines) still sets its own, and the shell leaves that one alone. In a plain browser the same rule runs on keydown.
+// on the desktop either). The shell owns a FALLBACK vizierStep that scrolls the front panel; a screen that binds the arrows itself
+// (useArrowScroll in arrowScroll.ts on Prep / Calendar / Session / Calls, UTO-14086; the Prompter steps lines) sets its own, and the
+// shell leaves that one alone. In a plain browser the same rule runs on keydown, after the screen's handler and only if it did not take the key.
 // Pure (no react-native import), so node tests cover it.
 
 export const STEP = 72;   // px per arrow press; a page key moves 5 steps
