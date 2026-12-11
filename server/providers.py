@@ -212,7 +212,8 @@ def _ics_event(c: dict) -> dict | None:
         en = s + (dt.timedelta(days=1) if all_day else dt.timedelta(0))
     status = c.get("STATUS", ({}, ""))[1].strip().lower()
     return {"summary": _ics_unescape(c.get("SUMMARY", ({}, ""))[1]).strip(), "start": s.isoformat(), "end": en.isoformat(),
-            "all_day": all_day, "status": status or "confirmed"}
+            "all_day": all_day, "status": status or "confirmed",
+            "description": _ics_unescape(c.get("DESCRIPTION", ({}, ""))[1]).strip()[:4000]}   # read for a no-AI rule (ask 9452)
 
 
 def _ics_duration(v: str) -> dt.timedelta:

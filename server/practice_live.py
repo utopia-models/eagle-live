@@ -6,7 +6,7 @@ GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 whe
 POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> speech-to-text -> a score card
 GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
 GET /practice/providers          which calendar and speech-to-text this Vizier uses, and whether they are ready
-The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." is on; practice
+The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." (or one whose title or description bars AI, ask 9452) is on; practice
 happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): VIZIER_CALENDAR
 (none by default; an ICS feed, a JSON file, a command or a connector pack) and VIZIER_STT (bundled faster-whisper by default, or BYOK).
 """
@@ -101,9 +101,17 @@ def _parse(s) -> dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
 
 
+def bars_ai_event(e: dict) -> bool:
+    """An "AI interview..." title, or an event whose own title or description bars AI ("no AI", "AI tools are not allowed",
+    ask 9452: "when there's like an interview that says like no AI, then like Vizier acts in a different way")."""
+    import callpolicy
+    summ = str(e.get("summary") or "")
+    return bool(EVENT_RE.match(summ) or callpolicy.NO_AI_RE.search(f"{summ}\n{e.get('description') or ''}"))
+
+
 def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
     for e in events or []:
-        if e.get("all_day") or e.get("status") == "cancelled" or not EVENT_RE.match(str(e.get("summary") or "")):
+        if e.get("all_day") or e.get("status") == "cancelled" or not bars_ai_event(e):
             continue
         s, en = _parse(e.get("start")), _parse(e.get("end"))
         if s and en and s <= now < en:
