@@ -187,8 +187,31 @@ Vizier has no accounts. A tenant is one person's server and desktop app, kept ap
    person's email as the only allowed identity.
 2. Give that person's desktop app a `vizier.json` beside `vizier.exe` (the shape is under Configuration above) whose
    `server` is their server URL. Their scripts, takes and queue live in their `VIZIER_DATA`, so nothing is shared.
-3. Keep each person's `vizier.json`, token and script in a private config repo, never in a fork of this one. The
-   per-tenant script queue on one shared server is not built yet; use one server each.
+3. Keep each person's `vizier.json`, token and script in a private config repo, never in a fork of this one.
+
+### Many people on one host: the gateway
+
+[`server/gateway.py`](server/gateway.py) hosts any number of tenants behind one port, copied from JupyterHub: each
+tenant gets its own `vizier.py` process (started on its first request), its own data directory and a port on
+127.0.0.1, so scripts, queue, calls, transcripts and takes are never in the same process or directory. Only a hash of
+each token is stored; the tenant process never sees the token (the gateway forwards with that process's own internal
+one), and none of the operator's `VIZIER_*` settings reach a tenant unless listed in `VIZIER_GATEWAY_PASS_ENV`.
+
+```bash
+export VIZIER_GATEWAY_ADMIN_TOKEN=...            # or VIZIER_GATEWAY_ADMIN_TOKEN_FILE
+python3 server/gateway.py serve                   # http://127.0.0.1:8780
+curl -s 127.0.0.1:8780/hub/api/tenants -H "Authorization: Bearer $VIZIER_GATEWAY_ADMIN_TOKEN" -d '{"id":"ann"}'
+# {"id":"ann","token":"vzt_...","write_secret":"vzw_...","url":".../t/ann","server_url":".../k/vzt_...","browser_url":"..."}
+curl -s 127.0.0.1:8780/t/ann/health -H "Authorization: Bearer vzt_..."
+```
+
+Every Vizier path (HTTP, SSE, the `/feed` WebSocket) works under `/t/<id>` with `Authorization: Bearer <token>` (agents,
+curl, the MCP connector's `VIZIER_URL`), under `/t/<id>/?token=<token>` once in a browser (an HttpOnly cookie for that
+prefix), or under the capability URL `/k/<token>` for a client that cannot send a header (the desktop app's `server`).
+Admin: `GET|POST /hub/api/tenants`, `POST /hub/api/tenants/<id>/rotate|stop`, `DELETE /hub/api/tenants/<id>[?purge=1]`,
+open `GET /hub/health`; the same from the shell: `gateway.py add|list|rotate|remove`. `VIZIER_GATEWAY_IDLE` stops an
+idle tenant's process (its data stays), `VIZIER_GATEWAY_MAX_RUNNING` caps how many run at once, and a tenant's own
+settings go in `<root>/tenants/<id>/vizier.env`. Put TLS and your login (Cloudflare Access, an OAuth proxy) in front.
 
 Releases are Authenticode-signed (see [`signing/`](signing/)); verify before you run one.
 
