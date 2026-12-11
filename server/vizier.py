@@ -273,22 +273,36 @@ def _list_text(v, n=12, cap=300) -> list[str]:
 FU_STATES = ("none", "drafted", "sent", "scheduled", "needs-you")
 
 
+def call_completed(lines: list[dict], b: dict) -> bool:
+    """Did the call actually happen? An explicit `completed` (bool) from the agent wins; otherwise a call is done only when both sides
+    spoke (a final ME line and a final THEM line). Tyler 12-11 (ask 9490): "TERAC workplace technology adoption 155 voice interview
+    it's saying done, but it's obviously not done": a call that was opened and ended with no conversation must never read "done"."""
+    if isinstance(b.get("completed"), bool):
+        return b["completed"]
+    sides = {str(l.get("ch") or l.get("speaker") or "").lower() for l in lines if l.get("final", True) and str(l.get("text") or "").strip()}
+    return {"me", "them"} <= sides
+
+
 def postcall_build(c, b: dict) -> dict:
     """The post-call panel's content, from POST /call/end. `summary`, `asks` (what they asked for), `followup` (status:
     none|drafted|sent|scheduled|needs-you, draft: text) and `build` (one line) come from the agent. Without `asks` the
-    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call."""
+    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call. `completed`
+    (call_completed) says whether the call really happened: the panel reads "done" only when it did."""
     lines = list(c.lines) if c else []
+    if not lines:   # a call opened by /calls/start or Start listening keeps its lines on the Calls transcript, not on a feed Call
+        lines = [{"ch": str(l.get("speaker") or "").lower(), "text": l.get("text", ""), "final": True}
+                 for l in CALLS.get("transcript") or [] if l.get("final")]
     asks = _list_text(b.get("asks"))
     if not asks:
         asks = [l["text"][:300] for l in lines if l.get("ch") == "them" and "?" in l["text"]][-8:]
     fu = b.get("followup") if isinstance(b.get("followup"), dict) else {}
     status = str(fu.get("status") or b.get("followup_status") or "none").lower()
     return {"call_id": c.id if c else None, "title": (c.title if c else "") or CALLS.get("title", ""),
-            "ended_at": time.time(), "lines": len(lines),
+            "ended_at": time.time(), "lines": len([l for l in lines if l.get("final", True)]),
             "summary": _calls_text(b.get("summary"), 3000), "asks": asks,
             "followup": {"status": status if status in FU_STATES else "none",
                          "draft": _calls_text(fu.get("draft") or b.get("followup_draft"), 3000)},
-            "build": _calls_text(b.get("build"), 300)}
+            "build": _calls_text(b.get("build"), 300), "completed": call_completed(lines, b)}
 
 
 async def call_end(req):
@@ -3138,6 +3152,7 @@ async def calls_postcall_set(req):
         new["followup"] = {**cur.get("followup", {"status": "none", "draft": ""}),
                            **({"draft": new["followup"]["draft"]} if new["followup"]["draft"] else {})}
     new["call_id"], new["title"], new["lines"] = cur.get("call_id"), cur.get("title", ""), cur.get("lines", 0)
+    new["completed"] = b["completed"] if isinstance(b.get("completed"), bool) else bool(cur.get("completed", cur.get("lines", 0)))
     new["ended_at"] = cur.get("ended_at", new["ended_at"])
     CALLS["postcall"] = new
     _calls_save()
