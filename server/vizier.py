@@ -1135,8 +1135,13 @@ def shipped_prep() -> Path:
     return Path(os.environ.get("VIZIER_SHIPPED_PREP") or HERE / "prep")
 
 
-def _prep_pack(path: Path) -> dict | None:
-    for p in (path, shipped_prep() / path.name):
+def _prep_files() -> dict[str, list[Path]]:
+    """venue slug -> pack files (PREP_DIR first). UTO-14072: the list and the open use the same slug, so every listed pack opens."""
+    return practice_live.pack_files((PREP_DIR, shipped_prep()))
+
+
+def _prep_pack(paths: list[Path]) -> dict | None:
+    for p in paths:
         try:
             d = json.loads(p.read_text())
         except (OSError, ValueError):
@@ -1157,11 +1162,10 @@ async def prep_list(req):
     if (b := await _prep_blocked()):
         return b
     rows = []
-    names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
-    for n in names:
-        d = _prep_pack(PREP_DIR / n)
+    for v, paths in sorted(_prep_files().items()):
+        d = _prep_pack(paths)
         if d:
-            row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
+            row = {"venue": v, "title": str(d.get("title") or v), "questions": len(d.get("questions") or [])}
             if (d.get("interview") or {}).get("when"):
                 row["when"] = d["interview"]["when"]
             if (d.get("interview") or {}).get("format"):
@@ -1174,13 +1178,11 @@ async def prep_pack(req):
     """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
     if (b := await _prep_blocked()):
         return b
-    venue = req.match_info["venue"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
-        return bad("bad venue", 400)
-    d = _prep_pack(PREP_DIR / f"{venue}.json")
+    venue = practice_live.venue_of(req.match_info["venue"])
+    d = _prep_pack(_prep_files().get(venue, [])) if venue else None
     if d is None:
-        return bad("no pack for " + venue, 404)
-    return web.json_response({"ok": True, "venue": venue, **d})
+        return bad("no prep pack for " + (venue or repr(req.match_info["venue"][:60])), 404)
+    return web.json_response({"ok": True, **d, "venue": venue})
 
 
 # ---------- PREP GENERATION + PROFILE (UTO-11765). Profile: $VIZIER_DATA/profiles/<user>.json, 0600; writes need the write secret ----------
