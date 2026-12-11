@@ -6,7 +6,8 @@ export type CallsState = {
   capture?: { alive: boolean; hb_age: number | null; line_age: number | null } | null;
   transcript?: Line[]; cards?: Card[]; updated_at?: number;
   build?: { status?: string; preview_url?: string; label?: string } | null;
-  postcall?: { title?: string; lines?: number; summary?: string; asks?: string[]; followup?: { status?: string; draft?: string }; build?: string; ended_at?: number } | null;
+  room?: { mode?: string; ears: boolean; mouth: boolean; mic_live: boolean } | null;   // the voice room's real state (ears /health)
+  postcall?: { title?: string; lines?: number; summary?: string; asks?: string[]; followup?: { status?: string; draft?: string }; build?: string; ended_at?: number; completed?: boolean | null } | null;
 };
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,8 +39,8 @@ export function useCalls() {
 export const MODES: Record<string, string> = { copilot: "Copilot", listen: "Listen only", practice: "Practice", brief: "Brief" };
 export const MODE_ORDER = ["copilot", "listen", "practice", "brief"];
 
-export type Phase = "ready" | "listening" | "paused";
-export const PHASE_LABEL: Record<Phase, string> = { ready: "Ready", listening: "Listening", paused: "Paused" };
+export type Phase = "idle" | "ready" | "listening" | "paused";
+export const PHASE_LABEL: Record<Phase, string> = { idle: "Idle", ready: "Ready", listening: "Listening", paused: "Paused" };
 const urlOf = (t: string) => (t.match(/https?:\/\/[^\s)>\]]+/) ?? [])[0];
 const field = (md: string, k: RegExp) => { const m = md.match(new RegExp("^\\s*[-*]?\\s*\\**(?:" + k.source + ")\\**\\s*:\\s*(.+)$", "im")); return m?.[1]?.replace(/\*\*/g, "").trim(); };
 
@@ -49,7 +50,9 @@ export function view(st: CallsState | null, now: number) {
   const lines = st?.transcript ?? [], cards = quiet ? [] : st?.cards ?? [];
   const open = cards.filter(c => !c.used).reverse();   // newest first; the first is the current card
   const cap = st?.capture, active = !!st?.active, brief = (st?.brief ?? "").trim();
-  const phase: Phase = !active ? "ready" : cap && cap.alive === false ? "paused" : "listening";
+  // The room is the truth: ears off, mouth off and no live mic = Idle, whatever a call row says. Listening needs the ears on.
+  const room = st?.room, roomIdle = !!room && !room.ears && !room.mouth && !room.mic_live && room.mode === "idle";
+  const phase: Phase = roomIdle ? "idle" : !active ? "ready" : cap && cap.alive === false ? "paused" : room && !room.ears ? "ready" : "listening";
   const quietFor = cap ? (cap.line_age ?? cap.hb_age ?? 99) : 0;   // the red banner: listening ON and no transcript for 20+ s, never before the call
   const first = lines[0]?.t;
   return {

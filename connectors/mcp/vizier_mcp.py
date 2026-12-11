@@ -74,6 +74,8 @@ _POSTCALL = {
     "followup_status": {"type": "string", "enum": ["none", "drafted", "sent", "scheduled", "needs-you"]},
     **_str("followup_draft", "the follow-up message text"),
     **_str("build", "one line on the build status, if something is being built"),
+    "completed": {"type": "boolean", "description": "did the call really happen? false when it ended before the conversation (the panel then "
+                  "reads 'not done'); left out, it is true only when both sides spoke"},
 }
 
 TOOLS = [
@@ -132,9 +134,11 @@ TOOLS = [
          "kind": {"type": "string", "enum": ["know", "say", "next", "done"]}}}},
     {"name": "set_session_plan",
      "description": "Set the day's plan on the Session tab: a checklist. Each item: {title, detail?, signal?, done?}; the first open "
-                    "item is lit as NOW. Replaces the whole list.",
+                    "item is lit as NOW. Replaces the whole list. goal: one sentence on what the user and you (Eagle) are working on "
+                    "together this session; it heads the tab so the user sees what the session is for.",
      "inputSchema": {"type": "object", "required": ["items"], "properties": {
          "title": {"type": "string"},
+         "goal": {"type": "string", "description": "what the user and Eagle are on this session, one plain sentence"},
          "items": {"type": "array", "items": {"type": "object", "required": ["title"], "properties": {
              "id": {"type": "string"}, "title": {"type": "string"}, "detail": {"type": "string"},
              "signal": {"type": "string"}, "done": {"type": "boolean"}}}}}}},
@@ -168,10 +172,10 @@ def call_tool(name: str, a: dict) -> str:
         r = http("POST", "/call/start", {k: a[k] for k in ("call_id", "title") if a.get(k)})
         return f"call {r['call_id']} open"
     if name == "end_call":
-        r = http("POST", "/call/end", {k: a[k] for k in _POSTCALL if a.get(k)})
+        r = http("POST", "/call/end", {k: a[k] for k in _POSTCALL if a.get(k) or a.get(k) is False})
         return f"call {r.get('call_id')} closed with {r.get('lines')} line(s); post-call panel set"
     if name == "set_postcall":
-        http("POST", "/calls/postcall", {k: a[k] for k in _POSTCALL if a.get(k)})
+        http("POST", "/calls/postcall", {k: a[k] for k in _POSTCALL if a.get(k) or a.get(k) is False})
         return "post-call panel updated"
     if name == "set_mode":
         r = http("POST", "/calls/mode", {"mode": a.get("mode")})
@@ -183,7 +187,7 @@ def call_tool(name: str, a: dict) -> str:
         r = http("POST", "/session/note", {"text": a.get("text", ""), "kind": a.get("kind", "know")})
         return f"session note {r['note']['id']} shown ({r['notes']} on the feed)"
     if name == "set_session_plan":
-        r = http("POST", "/session/plan", {"title": a.get("title", ""), "items": a.get("items")})
+        r = http("POST", "/session/plan", {"title": a.get("title", ""), "goal": a.get("goal"), "items": a.get("items")})
         return f"session plan set: {r.get('items')} items"
     raise KeyError(name)
 

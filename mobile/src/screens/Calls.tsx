@@ -108,8 +108,9 @@ export default function Calls() {
       {panel === "brief" && <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
         <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}>
-          <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + " · done"}</Text>
-          {!!v.post.lines && <Text className="mb-2 text-base text-muted-foreground">{v.post.lines} lines</Text>}
+          <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + (postDone(v.post) ? " · done" : " · not done")}</Text>
+          {!postDone(v.post) && <Text className="mb-2 text-base text-muted-foreground">{"Ended before the conversation: " + (v.post.lines ? `${v.post.lines} lines, not both sides` : "nothing was said") + ". Still to do."}</Text>}
+          {postDone(v.post) && !!v.post.lines && <Text className="mb-2 text-base text-muted-foreground">{v.post.lines} lines</Text>}
           <Sec t="Summary"><Text className="text-[20px] leading-7">{v.post.summary || "No summary yet."}</Text></Sec>
           <Sec t="What they asked">{(v.post.asks ?? []).length ? (v.post.asks ?? []).map((a, i) => <Text key={i} className="mb-1 text-[20px] leading-7">• {a}</Text>) : <Text className="text-[20px]">Nothing recorded.</Text>}</Sec>
           <Sec t="Follow-up">
@@ -122,6 +123,9 @@ export default function Calls() {
     </View>
   );
 }
+
+// "done" only for a call that really happened (server `completed`; an old panel without it: it had lines). Tyler 12-11 (ask 9490).
+export const postDone = (p: { completed?: boolean | null; lines?: number }) => (p.completed != null ? !!p.completed : (p.lines ?? 0) > 0);
 
 const Sec = ({ t, children }: { t: string; children: any }) => <View className="mb-4"><Text className="mb-1 text-[13px] font-bold uppercase tracking-widest text-muted-foreground">{t}</Text>{children}</View>;
 
