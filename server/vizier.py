@@ -232,12 +232,23 @@ async def ensure_call(app, call_id: str | None = None, title: str = "") -> Call:
 
 
 async def call_start(req):
+    """POST /call/start {"call_id"?, "title"?}: the MCP start_call and the old agents' way to open a call. One call model: this opens
+    the same call POST /calls/start does (CALLS active, so /lines, /bullets, /calls/transcript and the Calls tab work), and keeps the
+    legacy feed call beside it. Never during a calendar "AI interview" event (the same refusal as every capture start)."""
     b = await body(req)
     app = req.app
+    why = await practice_live.capture_block("capture")
+    if why:
+        return web.json_response({"ok": False, "error": why, "refused": True}, status=409)
+    title = str(b.get("title") or "") or (CALLS.get("armed") or {}).get("title") or ""
+    if policy_off(title):
+        return capture_refused("start", title)
     if S(app).call:
         await end_call(app)
-    c = await ensure_call(app, str(b.get("call_id") or "") or None, str(b.get("title") or ""))
-    return web.json_response({"call_id": c.id})
+    c = await ensure_call(app, str(b.get("call_id") or "") or None, title)
+    await _media_release()
+    _open_call(title)
+    return web.json_response({"call_id": c.id, "title": CALLS["title"], "active": True})
 
 
 async def end_call(app) -> Call | None:
@@ -334,12 +345,25 @@ async def lines(req):
     return web.json_response({"call_id": S(req.app).call.id if S(req.app).call else None, "seq": out})
 
 
+def _calls_rows(since: int) -> list[dict]:
+    """The open call's FINAL lines from the one transcript (what the Calls tab shows), as {seq, ch, text}: GET /transcript, so
+    read_transcript sees lines whichever route wrote them (/lines, /calls/transcript from the STT worker)."""
+    return [{"seq": l["id"], "ch": "me" if l.get("speaker") == "ME" else "them", "text": l["text"]}
+            for l in CALLS["transcript"] if l.get("final") and l["id"] > since]
+
+
 async def transcript(req):
     c = S(req.app).call
     try:
         since = int(req.query.get("since", "0"))
     except ValueError:
         return bad("since must be an integer")
+    if call_open():   # one call model: the Calls tab's transcript is the transcript
+        rows = _calls_rows(since)
+        if req.query.get("format") == "text":
+            return web.Response(text="".join(f"{'ME' if r['ch'] == 'me' else 'THEM'}: {r['text']}\n" for r in rows))
+        cid = (CALLS.get("media") or {}).get("call_id") or (c.id if c else "c_" + str(CALLS.get("rec_id") or "open"))
+        return web.json_response({"call_id": cid, "title": CALLS.get("title"), "lines": rows})
     if req.query.get("format") == "text":
         rows = [f"{'ME' if l['ch'] == 'me' else 'THEM'}: {l['text']}" for l in (c.lines if c else []) if l["seq"] > since]
         return web.Response(text="\n".join(rows) + ("\n" if rows else ""))
@@ -3047,8 +3071,74 @@ def session_view() -> dict:
                     "videos_recorded": max(len(takes), int(counts.get("videos_recorded") or 0))}}
 
 
+def session_notes_path() -> Path:
+    return DATA / "session-notes.json"
+
+
+def session_notes() -> list[dict]:
+    d = _json_file(session_notes_path())
+    return [n for n in d if isinstance(n, dict) and n.get("text")] if isinstance(d, list) else []
+
+
+SESSION_KEEP_NOTES = 100
+NOTE_KINDS = ("know", "say", "next", "done")
+
+
+async def session_note_post(req):
+    """POST /session/note {"text", "kind"?: know|say|next|done, "id"?}: one line on the Session tab's feed, newest first: what Tyler
+    should know or say next, written by Eagle outside any call (MCP post_session_note). Display API auth (VIZIER_TOKEN) like /bullets.
+    With "id" of an existing note it replaces that note; {"clear": true} empties the feed."""
+    b = await body(req)
+    if b.get("clear"):
+        atomic_write(session_notes_path(), "[]")
+        return web.json_response({"ok": True, "notes": 0})
+    text = _calls_text(b.get("text"), 600).strip()
+    if not text:
+        return bad('"text" is required')
+    kind = str(b.get("kind") or "know").lower()
+    kind = kind if kind in NOTE_KINDS else "know"
+    notes = session_notes()
+    want = b.get("id")
+    i = next((k for k, n in enumerate(notes) if want is not None and n.get("id") == want), None)
+    if i is not None:
+        notes[i] = {**notes[i], "text": text, "kind": kind}
+        n = notes[i]
+    else:
+        n = {"id": (max([x.get("id", 0) for x in notes if isinstance(x.get("id"), int)] or [0]) + 1), "t": time.time(), "kind": kind, "text": text}
+        notes.append(n)
+        del notes[:-SESSION_KEEP_NOTES]
+    atomic_write(session_notes_path(), json.dumps(notes))
+    return web.json_response({"ok": True, "note": n, "notes": len(notes)})
+
+
+async def session_plan_post(req):
+    """POST /session/plan {"title"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
+    (MCP set_session_plan). It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
+    b = await body(req)
+    items = b.get("items")
+    if not isinstance(items, list) or not items or not all(isinstance(x, (dict, str)) for x in items):
+        return bad('"items" must be a non-empty list of {title, detail?, signal?, done?} (or plain strings)')
+    norm = []
+    for i, x in enumerate(items[:40]):
+        x = {"title": x} if isinstance(x, str) else x
+        if not str(x.get("title") or "").strip():
+            return bad("every item needs a title")
+        norm.append({"id": str(x.get("id") or f"i{i + 1}"), "title": _calls_text(x["title"], 200), "detail": _calls_text(x.get("detail"), 300),
+                     **({"signal": str(x["signal"])[:60]} if x.get("signal") else {}), "done": bool(x.get("done"))})
+    old = _json_file(SESSION_PLAN) if isinstance(_json_file(SESSION_PLAN), dict) else {}
+    plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120),
+            "since": float(b.get("since") or old.get("since") or time.time()), "items": norm}
+    try:
+        SESSION_PLAN.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(SESSION_PLAN, json.dumps(plan, indent=1))
+    except OSError as e:
+        return bad(f"cannot write the plan: {e.strerror}", 500)
+    return web.json_response({"ok": True, "items": len(norm)})
+
+
 async def session_get(req):
-    return web.json_response(session_view())
+    v = session_view()
+    return web.json_response({**v, "notes": sorted(session_notes(), key=lambda n: -n.get("t", 0))[:60]})
 
 
 # ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
@@ -3276,6 +3366,8 @@ def make_app() -> web.Application:
     r.add_get("/api/vizier/calls/wait", calls_wait)
     r.add_get("/api/vizier/session", session_get)
     r.add_get("/session", session_get)
+    r.add_post("/session/note", session_note_post)
+    r.add_post("/session/plan", session_plan_post)
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)

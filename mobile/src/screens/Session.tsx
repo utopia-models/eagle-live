@@ -5,7 +5,10 @@ import { call } from "../api";
 import { cn } from "../lib/utils";
 
 type Item = { id: string; title: string; detail: string; done: boolean };
-type View_ = { plan: boolean; title?: string; items?: Item[]; current?: number | null; end?: { calls_booked: number; paid_started: number; videos_recorded: number } };
+type Note = { id: number; t: number; kind: string; text: string };
+const KIND: Record<string, string> = { know: "KNOW", say: "SAY", next: "NEXT", done: "DONE" };
+const clock = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+type View_ = { notes?: Note[]; plan: boolean; title?: string; items?: Item[]; current?: number | null; end?: { calls_booked: number; paid_started: number; videos_recorded: number } };
 
 // The session plan as a checklist (GET /api/vizier/session): each item checks itself from fleet signals, the first open one is lit, and the end card counts the day.
 export default function Session() {
@@ -19,10 +22,23 @@ export default function Session() {
   }, []);
   if (err && !v) return <View className="p-4"><Text className="text-destructive">Cannot read the session: {err}</Text></View>;
   if (!v) return <View className="p-4"><Text className="text-muted-foreground">Reading the session…</Text></View>;
-  if (!v.plan) return <View className="p-4"><Text className="text-muted-foreground">No session plan yet.</Text></View>;
+  const notes = v.notes ?? [];
+  const feed = notes.length > 0 && (
+    <View className="gap-1.5">
+      {notes.map(n => (
+        <View key={n.id} className="flex-row items-start gap-2 rounded-xl bg-card px-3 py-2">
+          <Text className="w-[38px] pt-0.5 text-[10px] font-bold text-primary">{KIND[n.kind] ?? "KNOW"}</Text>
+          <Text className="flex-1 text-[14px]">{n.text}</Text>
+          <Text className="pt-0.5 text-[11px] text-muted-foreground">{clock(n.t)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  if (!v.plan) return <View className="gap-2 p-4">{feed}{!notes.length && <Text className="text-muted-foreground">No session plan yet.</Text>}</View>;
   const items = v.items ?? [], done = items.filter(i => i.done).length;
   return (
     <View className="gap-2 p-4">
+      {feed}
       <View className="flex-row items-baseline justify-between"><Text className="text-[15px] font-semibold">{v.title}</Text><Text className="text-[12px] text-muted-foreground">{done} of {items.length} done</Text></View>
       {items.map((it, i) => {
         const now = v.current === i;

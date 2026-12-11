@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""call_stt.py: the call's STT worker. Follows the open call, joins that call's own LiveKit room, transcribes the `me` and
+`them` tracks and posts the lines to the Vizier server.
+
+  capture agent (laptop)  --publishes me / them-->  room call-<uuid>  --subscribes-->  this worker  --POST /calls/transcript-->  Eagle Live
+
+The worker polls GET /calls/media. While a call has a room it asks POST /calls/<id>/token {"role": "stt"} for a hidden,
+subscribe-only token for that room alone (never an agent room), joins, and runs one streaming recognizer per audio track
+(sherpa-onnx, NeMo FastConformer streaming transducer, CPU). Each utterance is one transcript line: its interim text updates
+the same line (`id`), the final closes it. The side is the track's name (`me` -> ME, `them` -> THEM), never a guess. While
+audio arrives it POSTs /calls/heartbeat {"source": "THEM:loop"} every ~2 s, so a dead chain shows NOT LISTENING and a quiet
+room does not. When the call ends (or a new call opens) it leaves the room; between calls it holds nothing.
+
+Prior art: LiveKit Agents transcription (per-room tracks to STT) | https://docs.livekit.io/agents/ | copy
+
+env (or stt.json beside this file):
+  VIZIER_URL                 the Vizier server (default http://127.0.0.1:18787)
+  VIZIER_WRITE / VIZIER_WRITE_FILE   the server's write secret (X-Vizier-Write)
+  VIZIER_LIVEKIT_CLIENT_URL  the LiveKit URL as THIS machine reaches it (default: the URL the server returns)
+  VIZIER_STT_MODEL           sherpa-onnx streaming transducer directory (tokens.txt, encoder/decoder/joiner .onnx)
+  VIZIER_STT_THREADS (2) · VIZIER_STT_RMS (450: PCM16 RMS that opens an utterance) · VIZIER_STT_QUIET_S (0.8) · VIZIER_STT_MAX_S (30)
+deps: pip install livekit numpy sherpa-onnx
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import queue
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+log = logging.getLogger("vizier-stt")
+ROOM_RE = re.compile(r"^call-[0-9a-f]{32}$")
+SIDES = {"me": "ME", "them": "THEM"}
+HB_SOURCE = {"me": "ME:mic", "them": "THEM:loop"}
+PREROLL_S = 0.3
+
+
+def cfg() -> dict:
+    here = Path(__file__).with_name("stt.json")
+    c = {}
+    try:
+        c = json.loads(here.read_text())
+    except (OSError, ValueError):
+        pass
+    e = os.environ.get
+    write = e("VIZIER_WRITE") or c.get("write") or ""
+    wf = e("VIZIER_WRITE_FILE") or c.get("write_file") or ""
+    if not write and wf:
+        write = Path(wf).expanduser().read_text().strip()
+    return {"url": (e("VIZIER_URL") or c.get("url") or "http://127.0.0.1:18787").rstrip("/"), "write": write,
+            "livekit_url": e("VIZIER_LIVEKIT_CLIENT_URL") or c.get("livekit_url") or "",
+            "model": Path(e("VIZIER_STT_MODEL") or c.get("model") or Path.home() / ".cache/eagle-ears/nemo-streaming-fast-conformer-en-80ms"),
+            "threads": int(e("VIZIER_STT_THREADS", "2")), "rms": float(e("VIZIER_STT_RMS", "450")),
+            "quiet": float(e("VIZIER_STT_QUIET_S", "0.8")), "max_s": float(e("VIZIER_STT_MAX_S", "30"))}
+
+
+def api(c: dict, path: str, body: dict | None = None, timeout: float = 8.0) -> tuple[int, dict]:
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(c["url"] + path, data=data, method="GET" if body is None else "POST",
+                                 headers={"Content-Type": "application/json", "X-Vizier-Write": c["write"]})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return 0, {"error": str(e)}
+
+
+def recognizer(c: dict):
+    import sherpa_onnx
+    m = c["model"]
+    pick = lambda stem: str(next(iter(sorted(m.glob(f"{stem}*.onnx"))), m / f"{stem}.onnx"))
+    return sherpa_onnx.OnlineRecognizer.from_transducer(
+        tokens=str(m / "tokens.txt"), encoder=pick("encoder"), decoder=pick("decoder"), joiner=pick("joiner"),
+        num_threads=c["threads"], sample_rate=16000, feature_dim=80, decoding_method="greedy_search")
+
+
+class Ears:
+    """One recognizer, one utterance state per audio track. Audio in on the loop, decode on a worker thread, lines out through
+    `emit(side, utterance_key, text, final)` (called on the loop)."""
+
+    def __init__(self, c: dict, loop, emit, rec=None):
+        import numpy as np
+        self.np, self.c, self.loop, self.emit = np, c, loop, emit
+        self.rec = rec or recognizer(c)
+        self.q: queue.Queue = queue.Queue()
+        self.n = 0
+        self.heard: dict[str, float] = {}   # side -> monotonic time of the last audio frame
+        threading.Thread(target=self.work, name="decode", daemon=True).start()
+
+    def feed(self, side: str, s: dict, x) -> None:
+        np, c = self.np, self.c
+        now = time.monotonic()
+        self.heard[side] = now
+        rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+        f = (x / 32768.0).astype(np.float32)
+        if s["u"] is None:
+            s["pre"].append(f)
+            s["pre_s"] += len(f) / 16000
+            while s["pre_s"] > PREROLL_S and len(s["pre"]) > 1:
+                s["pre_s"] -= len(s["pre"].pop(0)) / 16000
+            if rms < c["rms"]:
+                return
+            self.n += 1
+            u = {"key": f"{side}-{self.n}", "side": side, "loud": now, "t0": now}
+            s["u"] = u
+            self.q.put(("open", u, np.concatenate(s["pre"])))
+            s.update(pre=[], pre_s=0.0)
+            return
+        u = s["u"]
+        self.q.put(("audio", u, f))
+        if rms >= c["rms"]:
+            u["loud"] = now
+        if now - u["loud"] > c["quiet"] or now - u["t0"] > c["max_s"]:
+            self.q.put(("close", u, None))
+            s["u"] = None
+
+    def work(self) -> None:
+        streams: dict[str, tuple] = {}
+        while True:
+            op, u, f = self.q.get()
+            try:
+                if op == "open":
+                    streams[u["key"]] = (self.rec.create_stream(), [""])
+                st = streams.get(u["key"])
+                if st is None:
+                    continue
+                stream, last = st
+                if op == "close":
+                    stream.input_finished()
+                if f is not None and len(f):
+                    stream.accept_waveform(16000, f)
+                while self.rec.is_ready(stream):
+                    self.rec.decode_stream(stream)
+                text = self.rec.get_result(stream).strip()
+                if op == "close":
+                    streams.pop(u["key"], None)
+                    if text:
+                        self.loop.call_soon_threadsafe(self.emit, u["side"], u["key"], text, True)
+                elif text and text != last[0]:
+                    last[0] = text
+                    self.loop.call_soon_threadsafe(self.emit, u["side"], u["key"], text, False)
+            except Exception:  # noqa: BLE001
+                log.exception("decode")
+
+
+class Poster:
+    """Posts lines to /calls/transcript one at a time, in order. An utterance keeps one line id: the interim text replaces it,
+    the final closes it."""
+
+    def __init__(self, c: dict):
+        self.c, self.ids, self.q = c, {}, None
+
+    def put(self, side: str, key: str, text: str, final: bool) -> None:
+        if self.q is None:
+            self.q = asyncio.Queue()
+            asyncio.ensure_future(self.run())
+        if self.q.qsize() > 50 and not final:   # a slow server drops interims, never finals
+            return
+        self.q.put_nowait((side, key, text, final))
+
+    async def run(self) -> None:
+        loop = asyncio.get_running_loop()
+        while True:
+            side, key, text, final = await self.q.get()
+            body = {"speaker": SIDES[side], "text": text, "final": final}
+            if key in self.ids:
+                body["id"] = self.ids[key]
+            st, j = await loop.run_in_executor(None, api, self.c, "/calls/transcript", body)
+            if st == 200 and j.get("id"):
+                self.ids[key] = j["id"]
+                if final:
+                    self.ids.pop(key, None)
+            elif st not in (0, 200):
+                log.warning("POST /calls/transcript: HTTP %s %s", st, str(j.get("error", ""))[:120])
+                if final:
+                    self.ids.pop(key, None)
+
+
+async def serve_call(c: dict, call_id: str, ears_factory) -> None:
+    """Join the call's room as `stt` and transcribe until the call is over (or the connection drops)."""
+    from livekit import rtc
+    loop = asyncio.get_running_loop()
+    st, j = await loop.run_in_executor(None, api, c, f"/calls/{call_id}/token", {"role": "stt", "identity": "call-stt"})
+    if st != 200:
+        log.warning("token for %s: HTTP %s %s", call_id, st, str(j.get("error", ""))[:120])
+        return
+    room_name = j.get("room", "")
+    if not ROOM_RE.match(room_name):
+        log.error("refused: token room %r is not a per-call room", room_name)
+        return
+    url = c["livekit_url"] or j.get("url", "")
+    poster = Poster(c)
+    ears = ears_factory(loop, poster.put)
+    room = rtc.Room()
+    readers: dict[str, asyncio.Task] = {}
+    lost = asyncio.Event()
+
+    async def read(track, pub):
+        side = pub.name
+        s = {"u": None, "pre": [], "pre_s": 0.0}
+        stream = rtc.AudioStream(track, sample_rate=16000, num_channels=1)
+        try:
+            async for ev in stream:
+                ears.feed(side, s, ears.np.frombuffer(ev.frame.data, dtype=ears.np.int16).astype(ears.np.float32))
+        finally:
+            await stream.aclose()
+
+    def want(pub):
+        if pub.kind == rtc.TrackKind.KIND_AUDIO and pub.name in SIDES:
+            pub.set_subscribed(True)
+
+    room.on("track_published", lambda pub, p: want(pub))
+
+    @room.on("track_subscribed")
+    def _sub(track, pub, p):
+        if track.kind == rtc.TrackKind.KIND_AUDIO and pub.name in SIDES:
+            log.info("listening to %s/%s", p.identity, pub.name)
+            readers[pub.sid] = asyncio.ensure_future(read(track, pub))
+
+    @room.on("track_unsubscribed")
+    def _unsub(track, pub, p):
+        t = readers.pop(pub.sid, None)
+        if t:
+            t.cancel()
+
+    room.on("disconnected", lambda *_a: lost.set())
+    await room.connect(url, j["token"], rtc.RoomOptions(auto_subscribe=False))
+    for p in room.remote_participants.values():
+        for pub in p.track_publications.values():
+            want(pub)
+    log.info("joined %s as stt for %s", room_name, call_id)
+    try:
+        while not lost.is_set():
+            await asyncio.sleep(2)
+            now = time.monotonic()
+            for side, t in list(ears.heard.items()):
+                if now - t < 3:
+                    await loop.run_in_executor(None, api, c, "/calls/heartbeat", {"source": HB_SOURCE[side]})
+            st, m = await loop.run_in_executor(None, api, c, "/calls/media")
+            if st == 200 and (m.get("call") or {}).get("call_id") != call_id:
+                break   # the call ended, or another one opened
+    finally:
+        for t in readers.values():
+            t.cancel()
+        await room.disconnect()
+        log.info("left %s", room_name)
+
+
+async def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    c = cfg()
+    if not c["write"]:
+        raise SystemExit("no VIZIER_WRITE / VIZIER_WRITE_FILE: the worker needs the server's write secret")
+    shared: dict = {}
+
+    def factory(loop, emit):
+        # the model loads once; each call gets its own utterance state on the same recognizer
+        if "ears" not in shared:
+            shared["ears"] = Ears(c, loop, emit)
+        e = shared["ears"]
+        e.loop, e.emit, e.heard = loop, emit, {}
+        return e
+
+    log.info("vizier call STT: server %s, model %s", c["url"], c["model"].name)
+    loop = asyncio.get_running_loop()
+    while True:
+        st, m = await loop.run_in_executor(None, api, c, "/calls/media")
+        call = (m.get("call") or {}) if st == 200 else {}
+        if call.get("room") and ROOM_RE.match(call["room"]):
+            try:
+                await serve_call(c, call["call_id"], factory)
+            except Exception:  # noqa: BLE001
+                log.exception("call %s", call.get("call_id"))
+            await asyncio.sleep(2)
+        else:
+            await asyncio.sleep(2)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

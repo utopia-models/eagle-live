@@ -144,3 +144,37 @@ def test_listen_check_never_opens_a_call(vz):
         st = await (await c.get("/calls/state")).json()
         return no.status, yes.status, (await yes.json())["paired"], st["active"]
     assert run(v, f) == (403, 200, True, False)
+
+
+def test_legacy_call_start_opens_the_one_call_model(tmp_path):
+    """MCP start_call posts /call/start: it must open the call /lines, /bullets and /transcript use (they 409 with none open)."""
+    import json, os, socket, subprocess, sys, time, urllib.request, urllib.error
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
+    srv = subprocess.Popen([sys.executable, str(root / "server/vizier.py"), "--port", str(port)], env={**env, "VIZIER_DATA": str(tmp_path)})
+    url = f"http://127.0.0.1:{port}"
+
+    def req(path, body=None):
+        r = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        try:
+            return 200, json.loads(urllib.request.urlopen(r, timeout=5).read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url + "/health", timeout=1); break
+            except OSError:
+                time.sleep(0.1)
+        assert req("/lines", {"ch": "them", "text": "x"})[0] == 409          # no call open
+        st, j = req("/call/start", {"title": "Acme"})
+        assert st == 200 and j["active"] and req("/calls/state")[1]["active"]
+        assert req("/lines", {"ch": "them", "text": "Hello there"})[0] == 200
+        assert req("/bullets", {"bullets": ["Hi"]})[0] == 200
+        t = req("/transcript")[1]
+        assert t["call_id"] and [l["text"] for l in t["lines"]] == ["Hello there"] and t["lines"][0]["ch"] == "them"
+        assert req("/call/end", {})[0] == 200 and not req("/calls/state")[1]["active"]
+    finally:
+        srv.kill()
