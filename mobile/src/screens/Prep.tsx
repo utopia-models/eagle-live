@@ -122,7 +122,7 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
         )}
       </Pressable>
       {!!err && <Text className="text-xs text-destructive">{err}</Text>}
-      {rows && !rows.length && !err && <Text className="text-muted-foreground">No interview packs on this Vizier yet.</Text>}
+      {rows && !rows.length && !err && <Text className="text-muted-foreground">No interview packs on this Eagle Live yet.</Text>}
       <View className="flex-row flex-wrap gap-3">
         {(rows ?? []).map(r => (
           <Pressable key={r.venue} accessibilityRole="button" accessibilityLabel={`Open ${r.title}`} onPress={() => open(r.venue)} className="min-w-[280px] flex-1 gap-1 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">

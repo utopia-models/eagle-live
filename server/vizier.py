@@ -3007,6 +3007,10 @@ async def calls_postcall_set(req):
     """POST /calls/postcall: update the post-call panel after the fact (e.g. the follow-up went out). Same fields as /call/end;
     a field left out keeps its value."""
     b = await body(req)
+    if b.get("clear"):   # no call, no After call: a stray panel (a test's notes, 12-11) is purged here
+        CALLS["postcall"] = None
+        _calls_save()
+        return web.json_response({"ok": True, "postcall": None})
     cur = CALLS.get("postcall") or {}
     new = postcall_build(None, b)
     for k in ("summary", "build"):
@@ -3021,6 +3025,47 @@ async def calls_postcall_set(req):
     CALLS["postcall"] = new
     _calls_save()
     return web.json_response({"ok": True, "postcall": new})
+
+
+# ---------- SESSION: the day's plan as a checklist (Eagle's session-plan.json) ----------
+# GET /api/vizier/session. The plan is a small JSON Eagle writes ($VIZIER_SESSION_PLAN, default ~eagle/.claude/state/session-plan.json):
+#   {"title", "since": <epoch s>, "items": [{"id", "title", "detail"?, "signal"?: "<key>", "done"?: bool}]}
+# An item is checked when its own `done` is true or its `signal` key is truthy in session-signals.json (beside the plan; the fleet's signal
+# writers put the calendar booking, the Terac completion email, send ledgers and cards there). Videos recorded = distinct scripts in
+# take_log.jsonl since `since`; calls booked and paid work started come from signals.counts. The first unchecked item is `current`.
+SESSION_PLAN = Path(os.environ.get("VIZIER_SESSION_PLAN") or "/home/eagle/.claude/state/session-plan.json")
+
+
+def _json_file(p: Path):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def session_view() -> dict:
+    plan = _json_file(SESSION_PLAN)
+    if not isinstance(plan, dict) or not isinstance(plan.get("items"), list):
+        return {"ok": True, "plan": False}
+    sig = _json_file(SESSION_PLAN.with_name("session-signals.json")) or {}
+    since = float(plan.get("since") or 0)
+    items, cur = [], None
+    for i, it in enumerate(plan["items"]):
+        if not isinstance(it, dict):
+            continue
+        done = bool(it.get("done")) or bool(it.get("signal") and sig.get(it["signal"]))
+        if not done and cur is None:
+            cur = len(items)
+        items.append({"id": str(it.get("id") or i), "title": str(it.get("title") or ""), "detail": str(it.get("detail") or ""), "done": done})
+    takes = {str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")}
+    counts = sig.get("counts") if isinstance(sig.get("counts"), dict) else {}
+    return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "items": items, "current": cur,
+            "end": {"calls_booked": int(counts.get("calls_booked") or 0), "paid_started": int(counts.get("paid_started") or 0),
+                    "videos_recorded": max(len(takes), int(counts.get("videos_recorded") or 0))}}
+
+
+async def session_get(req):
+    return web.json_response(session_view())
 
 
 # ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
@@ -3246,6 +3291,8 @@ def make_app() -> web.Application:
         r.add_post("/api/vizier/calls/" + _n, _h)
     r.add_get("/api/vizier/calls/state", calls_state)
     r.add_get("/api/vizier/calls/wait", calls_wait)
+    r.add_get("/api/vizier/session", session_get)
+    r.add_get("/session", session_get)
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)
