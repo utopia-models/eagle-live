@@ -55,6 +55,12 @@ def test_tools_drive_a_live_server(tmp_path):
         bad = tool("post_line", {"ch": "nobody", "text": "x"})
         assert bad["isError"] and "HTTP 400" in bad["content"][0]["text"]
         assert "1 line(s)" in tool("end_call", {})["content"][0]["text"]
+        # the Session feed outside a call: notes come back newest first, the plan is one list
+        assert not tool("post_session_note", {"text": "first", "kind": "know"})["isError"]
+        assert not tool("post_session_note", {"text": "second", "kind": "say"})["isError"]
+        assert not tool("set_session_plan", {"title": "Day", "items": [{"title": "A"}, {"title": "B", "done": True}]})["isError"]
+        sess = json.loads(urllib.request.urlopen(url + "/api/vizier/session", timeout=5).read())
+        assert [n["text"] for n in sess["notes"]] == ["second", "first"] and sess["notes"][0]["kind"] == "say"
         mcp.kill()
     finally:
         srv.kill()
@@ -88,6 +94,7 @@ def test_push_ch_them_pushes_only_the_other_side(tmp_path):
         mcp.stdin.flush()
         init = json.loads(mcp.stdout.readline())
         assert "experimental" in init["result"]["capabilities"]
+        post("/call/start", {})                           # lines need an open call (Calls shows real call lines only)
         time.sleep(0.5)                                   # the pusher has read the transcript's current end
         post("/lines", {"ch": "me", "text": "my own words", "final": True})
         post("/lines", {"ch": "them", "text": "Can you start Monday?", "final": True})

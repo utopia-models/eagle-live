@@ -124,6 +124,20 @@ TOOLS = [
      "description": "Load the pre-call brief: a scrollable markdown panel (who, company, thread, what they want, the user's "
                     "relevant stories). Set it before the call; it stays through the call. Empty text clears it.",
      "inputSchema": {"type": "object", "required": ["markdown"], "properties": _str("markdown", "the brief, markdown")}},
+    {"name": "post_session_note",
+     "description": "Put one line on the Session tab's feed (newest first), outside any call: what the user should know, say next, "
+                    "or what just got done. kind: know (default), say, next, done. Works with no call open.",
+     "inputSchema": {"type": "object", "required": ["text"], "properties": {
+         "text": {"type": "string", "description": "the line, plain words"},
+         "kind": {"type": "string", "enum": ["know", "say", "next", "done"]}}}},
+    {"name": "set_session_plan",
+     "description": "Set the day's plan on the Session tab: a checklist. Each item: {title, detail?, signal?, done?}; the first open "
+                    "item is lit as NOW. Replaces the whole list.",
+     "inputSchema": {"type": "object", "required": ["items"], "properties": {
+         "title": {"type": "string"},
+         "items": {"type": "array", "items": {"type": "object", "required": ["title"], "properties": {
+             "id": {"type": "string"}, "title": {"type": "string"}, "detail": {"type": "string"},
+             "signal": {"type": "string"}, "done": {"type": "boolean"}}}}}}},
 ]
 
 
@@ -165,6 +179,12 @@ def call_tool(name: str, a: dict) -> str:
     if name == "set_brief":
         r = http("POST", "/calls/brief", {"markdown": a.get("markdown", "")})
         return f"brief set ({r.get('chars')} chars)"
+    if name == "post_session_note":
+        r = http("POST", "/session/note", {"text": a.get("text", ""), "kind": a.get("kind", "know")})
+        return f"session note {r['note']['id']} shown ({r['notes']} on the feed)"
+    if name == "set_session_plan":
+        r = http("POST", "/session/plan", {"title": a.get("title", ""), "items": a.get("items")})
+        return f"session plan set: {r.get('items')} items"
     raise KeyError(name)
 
 
