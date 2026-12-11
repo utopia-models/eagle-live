@@ -9,6 +9,7 @@ import { cn } from "../lib/utils";
 import { call } from "../api";
 import { pairedToken } from "../pair";
 import { blueFill, greyFill, fadeOf } from "../lib/glass";
+import { useArrowScroll } from "../arrowScroll";
 const post = async (path: string, body: unknown) => {
   const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
   return call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Vizier-Listen": t } : {}) }, body: JSON.stringify(body) });
@@ -20,8 +21,11 @@ type Panel = "live" | "brief" | "post";
 export default function Calls() {
   const { st, err, now, refresh } = useCalls();
   const v = view(st, now);
-  const [w, setW] = useState(0), [panel, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
-  const trs = useRef<any>(null), seenPost = useRef(0);
+  const [w, setW] = useState(0), [panel0, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
+  // One arrow-scroll target (UTO-14097): the transcript while a call shows, else the one panel in front. Up/Down/PageUp/PageDown, as Prep/Calendar/Session.
+  const sc = useArrowScroll(), trs = sc.ref, seenPost = useRef(0);
+  // A panel whose content is gone (brief cleared, after-call replaced by a new call) falls back to Live instead of an empty screen.
+  const panel: Panel = (panel0 === "brief" && !v.brief) || (panel0 === "post" && !v.post) ? "live" : panel0;
   const postAt = v.post?.ended_at ?? 0;
   useEffect(() => { if (postAt && postAt !== seenPost.current) { seenPost.current = postAt; setPanel("post"); } }, [postAt]);
   useEffect(() => { if (v.active) setPanel(p => (p === "post" ? "live" : p)); }, [v.active, v.title]);
@@ -33,7 +37,7 @@ export default function Calls() {
   const listen = () => { if (!v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
 
   const transcript = (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} ref={trs} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
+    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} {...sc} className="flex-1" contentContainerStyle={{ padding: 16, flexGrow: 1, justifyContent: "flex-end" }}>
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Live transcript</Text>
       {v.lines.length === 0 && <Text className="text-lg text-muted-foreground">{v.active ? "Waiting for the call." : v.armed ? "Armed. Nothing is listening until you flip the switch." : "No call. The transcript shows here."}</Text>}
       {v.lines.map((l, i) => (
@@ -89,7 +93,7 @@ export default function Calls() {
       {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
       {panel === "live" && !v.active && !v.lines.length && (
-        <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+        <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
           {v.brief ? <Md md={v.brief} /> : (
             <View>
               <Text className="mb-1 text-[22px] font-semibold">No call armed</Text>
@@ -105,9 +109,9 @@ export default function Calls() {
       {panel === "live" && (v.active || v.lines.length > 0) && (wide
         ? <View className="flex-1 flex-row"><View className="flex-1 border-r border-border">{transcript}</View><View className="flex-1">{cards}</View></View>
         : <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>)}
-      {panel === "brief" && <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
+      {panel === "brief" && <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
-        <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}>
+        <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}>
           <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + (postDone(v.post) ? " · done" : " · not done")}</Text>
           {!postDone(v.post) && <Text className="mb-2 text-base text-muted-foreground">{"Ended before the conversation: " + (v.post.lines ? `${v.post.lines} lines, not both sides` : "nothing was said") + ". Still to do."}</Text>}
           {postDone(v.post) && !!v.post.lines && <Text className="mb-2 text-base text-muted-foreground">{v.post.lines} lines</Text>}
