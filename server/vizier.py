@@ -225,7 +225,8 @@ def bad(msg: str, status: int = 400):
 
 async def ensure_call(app, call_id: str | None = None, title: str = "") -> Call:
     if S(app).call is None:
-        S(app).call = Call(call_id or new_call_id(), title)
+        # one call, one id: a call opened by POST /calls has its c_<uuid>; the feed call carries it too
+        S(app).call = Call(call_id or ((CALLS.get("media") or {}).get("call_id") if CALLS.get("active") else None) or new_call_id(), title)
         await S(app).feed.send({"type": "status", "text": f"call {S(app).call.id} live"})
         log_event({"t": time.time(), "ev": "call_start", "call": S(app).call.id})
     return S(app).call

@@ -45,20 +45,6 @@ function Shell() {
   usePairing();
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
-  // The app follows the call by itself, no agent step: a real call opening brings Calls to the front, the call ending brings Session back.
-  // The server's /calls/state `active` is the only truth, so a restarted app lands on the right tab (open call: Calls).
-  useEffect(() => {
-    let was: boolean | null = null, dead = false;
-    const poll = () => call("/api/vizier/calls/state", undefined, 4000).then((s: any) => {
-      if (dead) return;
-      const now = !!s?.active;
-      if (now && was !== true) setTab("calls");
-      else if (!now && was === true) setTab("session");
-      was = now;
-    }).catch(() => {});
-    poll(); const iv = setInterval(poll, 2000);
-    return () => { dead = true; clearInterval(iv); };
-  }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);
   const Screen = TABS.find(t => t[0] === tab)![2];
