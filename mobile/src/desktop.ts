@@ -28,3 +28,18 @@ export function useInteract() {
   return on;
 }
 export const winCtl = (action: "close" | "interact" | "quit") => tauri()?.invoke("win_ctl", { action }).catch(() => {});
+export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+/** Drag the window by the pill: the native move loop (win_ctl "drag"). */
+export const startDrag = () => { tauri()?.invoke("win_ctl", { action: "drag" }).catch(() => {}); };
+/** Resize from an edge or corner: the native resize loop (win_ctl "resize:<edge>"); main.rs remembers the size (window.json). */
+export const startResize = (e: Edge) => { tauri()?.invoke("win_ctl", { action: "resize:" + e }).catch(() => {}); };
+/** Desktop only: the page itself is transparent, so the window's blur-behind (tauri.conf windowEffects) shows through the glass. */
+export function useClearWindow() {
+  useEffect(() => {
+    if (!tauri()) return;
+    const st = document.createElement("style");
+    st.textContent = "html,body,#root{background:transparent!important}";
+    document.head.appendChild(st);
+    return () => { st.remove(); };
+  }, []);
+}

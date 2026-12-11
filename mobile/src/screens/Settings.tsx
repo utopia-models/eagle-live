@@ -14,7 +14,7 @@ function usePaired() {
       const t = await pairedToken();
       if (!t) return !dead && setS("Not paired");
       try { await call("/api/vizier/calls/listen/check", { headers: { "X-Vizier-Listen": t } }, 6000); !dead && setS("Paired"); }
-      catch (e: any) { !dead && setS(e?.status === 403 ? "Not paired" : "Unknown (cannot reach Vizier)"); }
+      catch (e: any) { !dead && setS(e?.status === 403 ? "Not paired" : "Unknown (cannot reach Eagle Live)"); }
     })();
     return () => { dead = true; };
   }, []);
@@ -23,7 +23,7 @@ function usePaired() {
 
 export default function Settings() {
   const paired = usePaired();
-  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt || "n/a"], ["Vizier", TAILNET], ["Listening device", paired]];
+  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt || "n/a"], ["Eagle Live", TAILNET], ["Listening device", paired]];
   return (
     <View className="gap-3 p-4">
       {rows.map(([k, v]) => (

@@ -71,7 +71,7 @@ export default function LaptopPrompter() {
         <Btn t="Prev" onPress={() => step(-1)} /><Btn t="Next" onPress={() => step(1)} />
         <Btn t="A-" onPress={() => setFont(f => Math.max(24, f - 4))} /><Btn t="A+" onPress={() => setFont(f => Math.min(96, f + 4))} />
       </View>
-      {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Vizier: {err}</Text>}
+      {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
       <View className="flex-1" onLayout={e => { h.current = e.nativeEvent.layout.height; }}>
         <ScrollView ref={scroller} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: h.current * 0.14, paddingBottom: h.current * 0.8, paddingHorizontal: 48 }}>
           {lines.length === 0 && <Text className="text-[28px] font-semibold text-muted-foreground">{err ? "No script yet." : "Loading the script..."}</Text>}
