@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop app: the deploy smoke test (`scripts/deploy-app.sh --stage`) passes again after the bundled UI was removed
+  (UTO-14403; it failed 2/5 on Ra 12-11 ~21:30Z). The loader ignored the smoke config's `"ui": "bundled"` and only took an
+  https server as the UI origin, so the smoke instance went to the real Ra (Expo `/app/`, no `window.vizierPanels`) instead
+  of the smoke server. `"ui": "bundled"` now means the config's own `server` and its `/ui/app.html` (no Expo), and in
+  `--smoke` only the app grants remote.json's permissions to `http://127.0.0.1:*` / `http://localhost:*` so that page can
+  call `config` and `smoke_key`.
+- Speaker Script: an empty script queue no longer leaves a blank screen; once the worker has the whole queue and it is
+  empty, the speaker-script file is shown (the first script that reaches the queue takes over).
+
 ### Added
 
 - Desktop app: a **Calendar** tab (UTO-13840), copied from Granola's "Coming up". The next 7 days grouped Today / Tomorrow / This week
