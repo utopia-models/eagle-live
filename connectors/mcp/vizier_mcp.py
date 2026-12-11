@@ -74,6 +74,8 @@ _POSTCALL = {
     "followup_status": {"type": "string", "enum": ["none", "drafted", "sent", "scheduled", "needs-you"]},
     **_str("followup_draft", "the follow-up message text"),
     **_str("build", "one line on the build status, if something is being built"),
+    "completed": {"type": "boolean", "description": "did the call really happen? false when it ended before the conversation (the panel then "
+                  "reads 'not done'); left out, it is true only when both sides spoke"},
 }
 
 TOOLS = [
@@ -170,10 +172,10 @@ def call_tool(name: str, a: dict) -> str:
         r = http("POST", "/call/start", {k: a[k] for k in ("call_id", "title") if a.get(k)})
         return f"call {r['call_id']} open"
     if name == "end_call":
-        r = http("POST", "/call/end", {k: a[k] for k in _POSTCALL if a.get(k)})
+        r = http("POST", "/call/end", {k: a[k] for k in _POSTCALL if a.get(k) or a.get(k) is False})
         return f"call {r.get('call_id')} closed with {r.get('lines')} line(s); post-call panel set"
     if name == "set_postcall":
-        http("POST", "/calls/postcall", {k: a[k] for k in _POSTCALL if a.get(k)})
+        http("POST", "/calls/postcall", {k: a[k] for k in _POSTCALL if a.get(k) or a.get(k) is False})
         return "post-call panel updated"
     if name == "set_mode":
         r = http("POST", "/calls/mode", {"mode": a.get("mode")})

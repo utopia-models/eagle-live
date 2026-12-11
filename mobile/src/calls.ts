@@ -7,7 +7,7 @@ export type CallsState = {
   transcript?: Line[]; cards?: Card[]; updated_at?: number;
   build?: { status?: string; preview_url?: string; label?: string } | null;
   room?: { mode?: string; ears: boolean; mouth: boolean; mic_live: boolean } | null;   // the voice room's real state (ears /health)
-  postcall?: { title?: string; lines?: number; summary?: string; asks?: string[]; followup?: { status?: string; draft?: string }; build?: string; ended_at?: number } | null;
+  postcall?: { title?: string; lines?: number; summary?: string; asks?: string[]; followup?: { status?: string; draft?: string }; build?: string; ended_at?: number; completed?: boolean | null } | null;
 };
 
 import { useCallback, useEffect, useRef, useState } from "react";

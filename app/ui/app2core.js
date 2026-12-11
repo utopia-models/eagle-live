@@ -161,7 +161,10 @@ function callsMd(md) {   // a small, safe markdown: # ## ### headings, - lists, 
 function callsPostHtml(pc) {
   if (!pc) return "";
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), fu = pc.followup || {}, st = fu.status || "none";
-  return `<div class="pc"><h1>${e(pc.title || "Call")} · done</h1>${Number(pc.lines) ? `<p>${Number(pc.lines)} lines</p>` : ""}`
+  // "done" only for a call that really happened (server `completed`; an old panel without it: it had lines). Tyler 12-11 (ask 9490): a Terac
+  // interview that was opened and ended with no conversation read "done".
+  const fin = pc.completed != null ? !!pc.completed : Number(pc.lines) > 0;
+  return `<div class="pc"><h1>${e(pc.title || "Call")} · ${fin ? "done" : "not done"}</h1>${fin ? "" : `<p>Ended before the conversation: ${Number(pc.lines) ? Number(pc.lines) + " lines, not both sides" : "nothing was said"}. Still to do.</p>`}${fin && Number(pc.lines) ? `<p>${Number(pc.lines)} lines</p>` : ""}`
     + `<b class="k">Summary</b>${pc.summary ? "<p>" + e(pc.summary) + "</p>" : "<p>No summary yet.</p>"}`
     + `<b class="k">What they asked</b>${(pc.asks || []).length ? "<ul>" + pc.asks.map(a => "<li>" + e(a) + "</li>").join("") + "</ul>" : "<p>Nothing recorded.</p>"}`
     + `<b class="k">Follow-up</b><p><span class="fu">${e(st)}</span></p>${fu.draft ? `<pre class="draft">${e(fu.draft)}</pre>` : ""}`
@@ -1137,10 +1140,11 @@ $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle
   });
 })();
 
-// Window controls (click only): minimize, maximize/restore, close, and the always-on-top toggle (off by default).
+// Window controls (click only), in a browser's order: minimize, maximize/restore, close (UTO-13626: no keyboard needed), and the always-on-top toggle (off by default).
 (() => {
   const inv = (c, a) => window.__TAURI__ ? window.__TAURI__.core.invoke(c, a || {}) : Promise.resolve();
   const pin = on => { const b = document.getElementById("wpin"); b.classList.toggle("on", !!on); b.title = "always on top: " + (on ? "ON (Eagle Live stays above other windows)" : "off"); };
+  document.getElementById("wmin").onclick = () => inv("win_ctl", { action: "minimize" }).catch(() => {});
   document.getElementById("wmax").onclick = () => inv("win_ctl", { action: "maximize" }).catch(() => {});
   document.getElementById("wclose").onclick = () => inv("win_ctl", { action: "close" }).catch(() => {});
   document.getElementById("wpin").onclick = () => inv("win_ctl", { action: "pin" }).then(pin).catch(() => {});
