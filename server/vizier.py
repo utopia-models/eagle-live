@@ -1128,6 +1128,10 @@ async def settings(req):
 
 # ---------- PREP: interview packs (UTO-11765). One JSON file per venue in $VIZIER_DATA/prep/<venue>.json ----------
 PREP_DIR = Path(os.environ.get("VIZIER_PREP_DIR", DATA / "prep"))
+# A venue is a pack's file name without .json. The list and the fetch share this ONE rule (UTO-14073): a pack named
+# "kyle-conte-innovative-solutions-2026-12-11" (42 chars) was listed on the Prep tab and then refused as "bad venue"
+# by the old 41-char cap. No dot or slash can match, so it still never leaves PREP_DIR.
+PREP_VENUE = re.compile(r"[a-z0-9][a-z0-9_-]{0,119}")
 
 
 def shipped_prep() -> Path:
@@ -1159,6 +1163,8 @@ async def prep_list(req):
     rows = []
     names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
     for n in names:
+        if not PREP_VENUE.fullmatch(n[:-5]):
+            continue  # a file the fetch would refuse is not offered as a row
         d = _prep_pack(PREP_DIR / n)
         if d:
             row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
@@ -1175,7 +1181,7 @@ async def prep_pack(req):
     if (b := await _prep_blocked()):
         return b
     venue = req.match_info["venue"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
+    if not PREP_VENUE.fullmatch(venue):
         return bad("bad venue", 400)
     d = _prep_pack(PREP_DIR / f"{venue}.json")
     if d is None:
