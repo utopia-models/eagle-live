@@ -132,6 +132,14 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {"type": "string", "description": "the line, plain words"},
          "kind": {"type": "string", "enum": ["know", "say", "next", "done"]}}}},
+    {"name": "set_session_status",
+     "description": "Set the live status strip at the top of the Session tab: DOING NOW / NEXT / BLOCKED, each line with its UTO or PR number "
+                    "(UTO-14097, PR #13640: the number becomes a link in the row's detail). Call it on every action; it replaces the whole strip. "
+                    "After 10 minutes with no call the strip falls back to what the session file says.",
+     "inputSchema": {"type": "object", "properties": {
+         "doing": {"type": "string", "description": "what Eagle is doing now, plain words, with its UTO-N or PR #N"},
+         "next": {"type": "array", "items": {"type": "string"}, "description": "what comes next, each with its UTO-N or PR #N"},
+         "blocked": {"type": "array", "items": {"type": "string"}, "description": "what is blocked and on what, each with its UTO-N or PR #N"}}}},
     {"name": "set_session_plan",
      "description": "Set the day's plan on the Session tab: a checklist. Each item: {title, detail?, signal?, done?}; the first open "
                     "item is lit as NOW. Replaces the whole list. goal: one sentence on what the user and you (Eagle) are working on "
@@ -186,6 +194,9 @@ def call_tool(name: str, a: dict) -> str:
     if name == "post_session_note":
         r = http("POST", "/session/note", {"text": a.get("text", ""), "kind": a.get("kind", "know")})
         return f"session note {r['note']['id']} shown ({r['notes']} on the feed)"
+    if name == "set_session_status":
+        r = http("POST", "/session/status", {k: a.get(k) for k in ("doing", "next", "blocked") if a.get(k)})
+        return f"session status set: doing {'1' if r.get('doing') else '0'}, next {r.get('next')}, blocked {r.get('blocked')}"
     if name == "set_session_plan":
         r = http("POST", "/session/plan", {"title": a.get("title", ""), "goal": a.get("goal"), "items": a.get("items")})
         return f"session plan set: {r.get('items')} items"
