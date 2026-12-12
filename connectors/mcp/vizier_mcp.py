@@ -210,7 +210,7 @@ TOOLS = [
      "description": "Put a script from the queue on the prompter: by id, or step=1 for the next one and step=-1 for the previous.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "step": {"type": "integer", "enum": [-1, 1]}}}},
     {"name": "queue_mark",
-     "description": "Keep or redo a take: state recorded keeps it (the script leaves the order), redo sends it to the back with the reason, "
+     "description": "Keep or redo a take: state recorded keeps it (the script leaves the order), redo marks it for another take with the reason (it keeps its place, so the numbers do not move), "
                     "ready puts it back. This is the take keep/redo verdict.",
      "inputSchema": {"type": "object", "required": ["id", "state"], "properties": {
          "id": {"type": "string"}, "state": {"type": "string", "enum": ["ready", "recorded", "redo"]},
@@ -320,7 +320,7 @@ def call_tool(name: str, a: dict) -> str:
         r = http("GET", "/calls/state")
         tr = r.get("transcript") or []
         return (f"call {'open' if r.get('active') else 'not open'}: {r.get('title') or '(no title)'}, mode {r.get('mode')}, {len(tr)} line(s)"
-                + "".join(f"\n{(l.get('ch') or l.get('who') or '?')}: {l.get('text')}" for l in tr[-5:] if isinstance(l, dict)))
+                + "".join(f"\n{(l.get('speaker') or l.get('ch') or '?')}: {l.get('text')}" for l in tr[-5:] if isinstance(l, dict)))
     raise KeyError(name)
 
 

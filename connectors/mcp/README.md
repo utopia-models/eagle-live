@@ -26,7 +26,7 @@ Or in any client's JSON config:
 | `set_brief {markdown}` | the pre-call brief, a scrollable panel; kept through the call |
 | `session_rundown` | today's run of show: the blocks in order, with now and next |
 | `queue_list {limit?, state?}` · `queue_go {id? \| step?}` | read the prompter queue (state, on screen, the take per script) · put a script on the prompter |
-| `queue_mark {id, state, reason?}` | the take verdict: `recorded` keeps it, `redo` sends it to the back with the reason |
+| `queue_mark {id, state, reason?}` | the take verdict: `recorded` keeps it, `redo` marks it for another take with the reason (it keeps its place) |
 | `prompter_position` · `prompter_goto {part, line}` | where the reader is · move the prompter to follow them |
 | `take_start` · `take_stop` | start and stop the connected recorder (OBS); records for real |
 | `calls_state` | the Calls tab now: open call, mode, brief, post-call panel, last lines |
