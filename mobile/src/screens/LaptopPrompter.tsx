@@ -13,16 +13,53 @@ import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, ste
 import { follow } from "../follow";
 import { useListen } from "../voice";
 
-type View_ = { title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
+type View_ = { id: string; title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
 const post = (path: string, body: unknown = {}, ms = 10000) => call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, ms);
 const flat = (d: any): View_ => ({
-  title: d?.title || d?.source || "speaker script", sha: d?.sha || "", label: d?.label?.label || d?.job || "",
+  id: d?.queue?.id || "", title: d?.title || d?.source || "speaker script", sha: d?.sha || "", label: d?.label?.label || d?.job || "",
   lines: (d?.sections ?? []).flatMap((s: any) => (s.lines ?? []).map((l: any) => String(l.text ?? l))), pos: d?.queue?.pos ?? 0, count: d?.queue?.count ?? 0,
 });
 
+type Ctx = { error?: string; domain?: { title: string } | null; system?: { title: string; description?: string } | null; components: { name: string; tool: string; kit: string[]; prior_art: string }[];
+  script_version?: number | null; words: number; seconds: number; spec?: string | null; script_file?: string | null };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+// One collapsed line under the title (Domain > System > components); a click opens the full panel OVER the script (absolute, so the cue never moves). The data is
+// GET /queue/item-context (catalog + queue item), never typed by hand.
+function ContextStrip({ id, open, setOpen }: { id: string; open: boolean; setOpen: (f: (o: boolean) => boolean) => void }) {
+  const [c, setC] = useState<Ctx | null>(null);
+  useEffect(() => { setC(null); if (!id) return; let off = false; call("/queue/item-context?id=" + encodeURIComponent(id), undefined, 8000).then(d => { if (!off) setC(d); }).catch(() => {}); return () => { off = true; }; }, [id]);
+  if (!c) return null;
+  const chain = c.system ? [c.domain?.title, c.system.title, ...c.components.map(x => x.name)].filter(Boolean).join(" > ") : (c.error || "no catalog System");
+  const facts = `${c.script_version ? "v" + c.script_version + " · " : ""}${c.words} words · ~${mmss(c.seconds)}`;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Script context" accessibilityState={{ expanded: open }} onPress={() => setOpen(o => !o)} {...({ dataSet: { hit: "1" }, title: open ? "Close" : "Open the script context" } as any)}
+      className="flex-row items-center gap-2 border-b border-border bg-card/40 px-4 py-1">
+      <Text className="text-[12px] text-muted-foreground">{open ? "▾" : "▸"}</Text>
+      <Text className="min-w-0 flex-1 text-[12px] text-muted-foreground" numberOfLines={1}>{chain}</Text>
+      <Text className="text-[12px] text-muted-foreground">{facts}</Text>
+    </Pressable>
+  );
+}
+function ContextPanel({ id, onClose }: { id: string; onClose: () => void }) {
+  const [c, setC] = useState<Ctx | null>(null);
+  useEffect(() => { call("/queue/item-context?id=" + encodeURIComponent(id), undefined, 8000).then(setC).catch(() => {}); }, [id]);
+  if (!c) return null;
+  const row = (k: string, v: string) => <View className="flex-row gap-2"><Text className="w-28 text-[13px] text-muted-foreground">{k}</Text><Text className="min-w-0 flex-1 text-[13px]">{v}</Text></View>;
+  return (
+    <View {...({ dataSet: { hit: "1" } } as any)} className="absolute left-0 right-0 top-0 z-10 max-h-[70%] border-b border-border bg-background px-4 py-3" style={{ overflow: "scroll" } as any}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close script context" onPress={onClose} className="self-end pb-1"><Text className="text-[13px] text-muted-foreground">Close</Text></Pressable>
+      {row("Domain", c.domain?.title || "none")}
+      {row("System", c.system ? c.system.title + (c.system.description ? " · " + c.system.description : "") : c.error || "none")}
+      {row("Script", `${c.script_version ? "version " + c.script_version : "version none listed"} · ${c.words} words · ~${mmss(c.seconds)} at 2.5 words/s${c.spec ? " · spec " + c.spec : ""}${c.script_file ? " · " + c.script_file : ""}`)}
+      {c.components.map(x => <View key={x.name} className="mt-2"><Text className="text-[13px] font-semibold">{x.name}</Text>{row("Main tool", x.tool || "none listed")}{row("Kit", x.kit.length ? x.kit.join(", ") : "kit: none listed")}{!!x.prior_art && row("Prior art", x.prior_art)}</View>)}
+    </View>
+  );
+}
+
 export default function LaptopPrompter() {
   const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44);
-  const [flash, setFlash] = useState(""), [vh, setVh] = useState(600);   // vh: the scroll viewport height (above the control bar); as bottom padding it lets the last cue reach the top
+  const [ctxOpen, setCtxOpen] = useState(false), [flash, setFlash] = useState(""), [vh, setVh] = useState(600);   // vh: the scroll viewport height (above the control bar); as bottom padding it lets the last cue reach the top
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
   const [voice, setVoice] = useState(false), [voiceNote, setVoiceNote] = useState("");
@@ -112,6 +149,7 @@ export default function LaptopPrompter() {
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}</Text></View>
       </View>
+      {!!v?.id && <ContextStrip id={v.id} open={ctxOpen} setOpen={setCtxOpen} />}
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
       <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
         <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator onContentSizeChange={() => align(false)} contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
@@ -121,6 +159,7 @@ export default function LaptopPrompter() {
               className={cn("mb-4 font-semibold", i < cur ? "text-foreground/30" : i === cur ? "text-foreground" : "text-muted-foreground")} style={{ fontSize: font, lineHeight: font * 1.35 }}>{t}</Text>
           ))}
         </ScrollView>
+        {ctxOpen && !!v?.id && <ContextPanel id={v.id} onClose={() => setCtxOpen(false)} />}
         {count > 0 && <View pointerEvents="none" className="absolute inset-0 items-center justify-center bg-background/70"><Text className="text-[96px] font-bold text-primary">{count}</Text></View>}
         {!!flash && <View className="absolute bottom-4 self-center rounded-full bg-card px-4 py-2"><Text className="text-base">{flash}</Text></View>}
       </View>
