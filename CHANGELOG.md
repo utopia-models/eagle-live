@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Session tab = a run-of-show** (UTO-13842, Tyler 12-11: "it's not just freeballed"). Today's money work as an ordered list of blocks (Terac, Handshake, VSLs, lead / account / network videos, loans, signings, calls): each with what it is, why it makes money, est. minutes, the ready material (script on the prompter, link, desk) and Done / Skip with the outcome recorded. Built from the fleet feed (`$VIZIER_DATA/session-sources.json`), the prompter queue, today's calendar and Eagle's plan; timed blocks that are due come first, the rest by money per minute; NOW / NEXT lit; an end-of-session summary (blocks done, videos recorded, earned). `GET /api/vizier/session/rundown`, `POST /session/block`. Prior art: Rundown Studio / Cuez.
 - Desktop app: a **Calendar** tab (UTO-13840), copied from Granola's "Coming up". The next 7 days grouped Today / Tomorrow / This week
   (`GET /calendar/upcoming`, read only; declined events, focus time, out of office, working location and birthdays hidden), a **Join**
   button on every event that has a video link (Meet, Zoom, Teams, Webex, Whereby; from `conferenceData`, `hangoutLink`, the location or the
