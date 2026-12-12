@@ -1,7 +1,10 @@
 """T8 call policy: the mode a call gets, the ask detector, and the build-job spec an ask becomes (UTO-11766).
 
 Modes: full (cards + build lane), listen+build, notes-only, off. Pure functions; vizier.py wires them to /calls/policy and /calls/ask.
-Interviews and assessments that bar AI are always `off` (checked first, no override); client/prospect contacts default to `full`.
+Every call carries an assistance setting (cards / listen / off, UTO-15596): its default is `off` when the call bars AI (bars_ai, an
+interview venue) and `cards` (full) otherwise, so a started call is full. The user lowers it freely and raises it only after a
+logged one-line notice (decide(requested=..., notice_ack=True)). Before a call starts, client/prospect contacts plan `full` and others
+`notes-only`.
 
 Tenant settings (UTO-12635): nothing here names one company's domain, contacts or build lane. Read at call time from the
 environment (or `vizier.env` through `vizier.py --config`):
@@ -114,18 +117,69 @@ def bars_ai(*texts) -> bool:
     return bool(text) and bool(NO_AI_RE.search(text) or _any_word(_words("VIZIER_INTERVIEW_VENUES"), text))
 
 
-def decide(title="", contact="", regions=(), requested=None) -> dict:
-    """The call's mode and why. `requested` (a person's choice) can only lower a client call, never raise an interview."""
-    text = f"{title} {contact}"
-    if INTERVIEW_RE.search(text) or bars_ai(text):
-        return {"mode": "off", "why": "interview or assessment venue: AI is barred", "consent_line": None}
-    mode = "full" if CLIENT_RE.search(text) or _any_word(_words("VIZIER_CLIENT_NAMES"), text) else "notes-only"
-    if requested in MODES and MODES.index(requested) >= MODES.index(mode if mode in MODES else "full"):
-        mode = requested
-    elif requested == "off":
-        mode = "off"
+# The per-call assistance setting (UTO-15596): cards (full: cards + build lane), listen (listen only: transcript and notes, no
+# card), off (nothing captured). A product setting of the call, nothing more. Its default comes from the call itself:
+# `off` when the call's own words bar AI (bars_ai / an interview venue), else `cards`: a started call is full. The user may
+# lower it freely; raising it above the default takes a one-line notice, logged, before it applies.
+ASSIST = ("cards", "listen", "off")
+ASSIST_MODE = {"cards": "full", "listen": "listen+build", "off": "off"}
+MODE_ASSIST = {"full": "cards", "listen+build": "listen", "notes-only": "listen", "off": "off"}
+ASSIST_ALIAS = {"full": "cards", "copilot": "cards", "listen+build": "listen", "listen-only": "listen", "listen_only": "listen",
+                "notes-only": "listen", "notes": "listen"}
+RAISE_NOTICE = "Raising assistance to {to} on {title!r} (default {frm}): the call's own text {why}; the raise is logged."
+
+
+def _norm_assist(v):
+    v = str(v or "").strip().lower()
+    v = ASSIST_ALIAS.get(v, v)
+    return v if v in ASSIST else None
+
+
+def raise_notice(title, frm: str, to: str, barred: bool) -> str:
+    """The one line a raise above the call's default shows and logs."""
+    why = "bars AI" if barred else "sets a lower default"
+    return RAISE_NOTICE.format(to=to, frm=frm, title=str(title or "untitled call")[:120], why=why)
+
+
+def default_assist(title="", contact="") -> str:
+    text = f"{title or ''} {contact or ''}"
+    return "off" if INTERVIEW_RE.search(text) or bars_ai(text) else "cards"
+
+
+def decide(title="", contact="", regions=(), requested=None, started=False, notice_ack=False, barred=False) -> dict:
+    """The call's mode, its assistance setting and why. Three paths:
+    - default: no (valid) request. A call whose text bars AI is `off`; a started call is `full` (cards); a call not yet started
+      keeps the contact's planned mode (client/prospect `full`, else `notes-only`).
+    - lower: `requested` (a mode or an assistance value) at or below the default applies freely.
+    - raise: `requested` above the default applies only with `notice_ack` (the person saw the one-line notice); the notice is
+      logged. Without it the default holds and the answer carries `needs_notice` and the notice to show.
+    `barred=True`: the caller already knows the call bars AI from text it does not pass here (the invite notes)."""
+    text = f"{title or ''} {contact or ''}"
+    barred = bool(barred or INTERVIEW_RE.search(text) or bars_ai(text))
+    if barred:
+        mode, why = "off", "interview or assessment venue: AI is barred"
+    elif CLIENT_RE.search(text) or _any_word(_words("VIZIER_CLIENT_NAMES"), text):
+        mode, why = "full", "client/prospect contact"
+    elif started:
+        mode, why = "full", "started call: full by default"
+    else:
+        mode, why = "notes-only", "default for this contact (notes-only)"
+    default = mode
+    path, notice, needs = "default", None, False
+    want = requested if requested in MODES else (ASSIST_MODE.get(_norm_assist(requested)) if _norm_assist(requested) else None)
+    if want is not None and want != mode:
+        if MODES.index(want) > MODES.index(mode):
+            mode, why, path = want, f"lowered by the user ({want})", "lower"
+        else:
+            notice = raise_notice(title, MODE_ASSIST[mode], MODE_ASSIST[want], barred)
+            if notice_ack:
+                print(f"vizier: callpolicy: {notice}", flush=True)
+                mode, why, path = want, f"raised by the user after the notice ({want})", "raise"
+            else:
+                needs, path = True, "held"
     allp = sorted({str(r).upper() for r in regions} & ALL_PARTY)
-    return {"mode": mode, "why": "client/prospect contact" if mode == "full" else f"default for this contact ({mode})",
+    return {"mode": mode, "assist": MODE_ASSIST[mode], "default": MODE_ASSIST[default], "path": path, "why": why,
+            "notice": notice, "needs_notice": needs,
             "consent_line": CONSENT_LINE if allp and mode != "off" else None, "all_party": allp}
 
 

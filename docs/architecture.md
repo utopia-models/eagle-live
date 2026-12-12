@@ -21,6 +21,13 @@ With `VIZIER_MEDIA=local` (the default) there is no media server and no room: a 
 never joins an agent's voice room; the old talk room (talk.js, Alt+E / Alt+M, `/talk/*`) and the raw-PCM
 `calls_cap.py` capture are deleted.
 
+Every call carries an **assistance setting**: `cards` (full: cards and the build lane), `listen` (listen only: transcript and
+notes, no card) or `off` (nothing captured). A started call defaults to `cards`; a call whose own text bars AI (the title, the
+invite notes, an interview venue: `callpolicy.bars_ai`) defaults to `off`. The person lowers it freely (`POST /calls/assist`, the
+Assist control on the Calls tab, or the badge to Listen only); raising it above the call's default answers 409 with a one-line
+notice, and applies only when sent again with `notice_ack: true`, which logs that line. `GET /calls/state` carries it as `assist`
+(`value`, `default`, `raised`). It is a product setting of the call, not a rule of any deployment.
+
 ## Rules the server keeps
 
 - **A line has a side.** `me` is the person using Eagle Live; `them` is everyone else. Sides come from whatever posted the line, never from guessing who is talking.

@@ -2722,7 +2722,7 @@ async def room_view():
 
 async def calls_state(req):
     return web.json_response({"ok": True, "room": await room_view(), "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
-                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
+                              "mode": calls_mode(), "assist": assist_view(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
                               "analysis": calls_analysis_view()})
 
@@ -2743,12 +2743,83 @@ def _bars_ai(*texts) -> bool:
 
 def policy_off(title) -> bool:
     t = str(title or "")
+    a = _assist_for(t)
+    if a is not None:   # the call's own assistance setting (UTO-15596): off captures nothing; a raise past a no-AI default lets it
+        return a["value"] == "off"
     if AI_INTERVIEW_RE.search(t) or _bars_ai(t):
         return True
     armed = CALLS.get("armed") or {}
     if not armed.get("no_ai") or time.time() - float(armed.get("t") or 0) > NO_AI_ARM_TTL:   # the calendar side re-arms every pass
         return False
     return not t.strip() or t.strip() == str(armed.get("title") or "").strip()
+
+
+# ---------- the per-call assistance setting (UTO-15596): cards / listen / off ----------
+# CALLS["assist"] = {"title", "value", "default", "raised"} for the armed or open call. Its default is off when the call bars AI
+# (policy_off before any setting: the title, an interview venue, the no-AI arm) and cards otherwise: a started call is full.
+# The user lowers it freely (POST /calls/assist, or the badge to Listen only); raising it above the default needs the one-line
+# notice acknowledged ({"notice_ack": true}), and callpolicy.decide logs that line. A product setting of the call only.
+ASSIST_CALL_MODE = {"cards": "copilot", "listen": "listen", "off": "listen"}
+
+
+def _assist_title(title=None) -> str:
+    t = str(title or "").strip()
+    return t or str(CALLS.get("title") or (CALLS.get("armed") or {}).get("title") or "").strip()
+
+
+def _assist_for(title=None) -> dict | None:
+    a = CALLS.get("assist")
+    return a if isinstance(a, dict) and a.get("title") == _assist_title(title) else None
+
+
+def _assist_default(title=None) -> str:
+    t = _assist_title(title)
+    a, CALLS["assist"] = CALLS.get("assist"), None   # the default is the call's own, before any setting
+    try:
+        return "off" if policy_off(t) else "cards"
+    finally:
+        CALLS["assist"] = a
+
+
+def assist_view(title=None) -> dict:
+    a = _assist_for(title)
+    if a is not None:
+        return dict(a)
+    d = _assist_default(title)
+    return {"title": _assist_title(title), "value": d, "default": d, "raised": False}
+
+
+def _assist_apply(a: dict) -> None:
+    CALLS["assist"] = a
+    m = ASSIST_CALL_MODE[a["value"]]
+    if m == "listen":
+        CALLS["mode"], CALLS["cards"] = "listen", []
+    elif calls_mode() == "listen":
+        CALLS["mode"] = "copilot"
+
+
+async def calls_assist(req):
+    """POST /calls/assist {"assist": cards|listen|off, "notice_ack"?: true} (display API auth): the assistance setting of the armed
+    or open call. Lowering applies; raising above the call's default answers 409 with the one-line notice until it is acknowledged."""
+    import callpolicy
+    b = await body(req)
+    want = callpolicy._norm_assist(b.get("assist"))
+    if want is None:
+        return bad('"assist" must be one of: ' + ", ".join(callpolicy.ASSIST))
+    cur = assist_view()
+    rank = callpolicy.ASSIST
+    if rank.index(want) < rank.index(cur["default"]):
+        d = callpolicy.decide(cur["title"], started=True, requested=want, notice_ack=b.get("notice_ack") is True,
+                              barred=cur["default"] == "off")
+        if d["needs_notice"]:
+            return web.json_response({"ok": False, "needs_notice": True, "notice": d["notice"], "assist": cur}, status=409)
+        a = {**cur, "value": want, "raised": True, "notice": d["notice"]}
+    else:
+        a = {**cur, "value": want, "raised": False}
+        a.pop("notice", None)
+    _assist_apply(a)
+    _calls_save()
+    return web.json_response({"ok": True, "assist": a, "mode": calls_mode()})
 
 
 def capture_refused(what: str, title) -> "web.Response":
@@ -2839,6 +2910,9 @@ def call_brief() -> str:
 def _open_call(title, media: dict | None = None) -> None:
     """The flip shared by POST /calls/start and POST /calls: a fresh transcript and cards, mode and brief kept."""
     keep = {k: CALLS.get(k) for k in ("mode", "brief", "briefs")}   # set before the call, kept through it
+    t = _calls_text(title, 200)
+    a = _assist_for(t) if t else _assist_for((CALLS.get("armed") or {}).get("title"))
+    keep["assist"] = dict(a, title=t or a["title"]) if a else None   # a setting made for this call before it opened
     eid = _armed_event_id(title)
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
@@ -2848,6 +2922,11 @@ def _open_call(title, media: dict | None = None) -> None:
     CALLS["active"] = True
     CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
     CALLS["media"] = media
+    if CALLS.get("assist") is None:   # UTO-15596: a started call is full (cards) unless its own text bars AI
+        d = _assist_default(CALLS["title"])
+        _assist_apply({"title": CALLS["title"], "value": d, "default": d, "raised": False})
+    else:
+        _assist_apply(CALLS["assist"])
     _rec_meta(started_at=time.time())
     _calls_save()
 
@@ -3080,6 +3159,13 @@ async def calls_mode_set(req):
     CALLS["mode"] = m
     if m == "listen":
         CALLS["cards"] = []
+        a = assist_view()
+        if a["value"] == "cards":   # the badge to Listen only lowers this call's assistance setting
+            CALLS["assist"] = {**a, "value": "listen", "raised": False}
+    else:
+        a = _assist_for()
+        if a and a["value"] == "listen" and a["default"] == "cards":   # back up to the call's default: no notice needed
+            CALLS["assist"] = {**a, "value": "cards"}
     _calls_save()
     return web.json_response({"ok": True, "mode": m})
 
@@ -3089,7 +3175,8 @@ async def calls_policy(req):
     consent line for all-party attendees. Interviews are always off. Does not start capture."""
     import callpolicy
     b = await body(req)
-    d = callpolicy.decide(b.get("title"), b.get("contact"), b.get("regions") or (), b.get("mode"))
+    d = callpolicy.decide(b.get("title"), b.get("contact"), b.get("regions") or (), b.get("mode") or b.get("assist"),
+                          started=b.get("started") is True, notice_ack=b.get("notice_ack") is True)
     return web.json_response({"ok": True, **d})
 
 
@@ -3673,6 +3760,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/mode", calls_mode_set)
     r.add_post("/calls/arm", calls_arm)
     r.add_post("/calls/policy", calls_policy)
+    r.add_post("/calls/assist", calls_assist)
     r.add_get("/calls/policy", calls_policy_settings)
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)

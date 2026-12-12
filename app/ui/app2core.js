@@ -245,6 +245,7 @@ async function pollCalls() {
   if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
+  callsAssistShow(st && st.assist);
   $("callsdead").hidden = !r.dead; $("callsdead").textContent = r.deadMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
@@ -269,6 +270,24 @@ $("callsmode").onclick = async () => {   // the badge cycles the mode
   callsKey = ""; pollCalls();
 };
 for (const k of ["live", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
+// The call's assistance setting (UTO-15596): Cards / Listen only / Off. Lowering applies at once; raising above the call's default
+// (a call whose invite bars AI starts Off) answers 409 with a one-line notice, shown here; Raise anyway sends it acknowledged.
+const ASSIST_DEFAULT_LABEL = { cards: "default Cards", listen: "default Listen only", off: "default Off" };
+let callsAssistWant = null;
+function callsAssistShow(a) {
+  const v = (a && a.value) || "cards";
+  for (const b of $("callsassist").querySelectorAll("button")) b.classList.toggle("on", b.dataset.a === v);
+  $("callsassist").querySelector("i").textContent = a ? (a.raised ? "raised · " : "") + (ASSIST_DEFAULT_LABEL[a.default] || "") : "";
+}
+async function callsAssistSet(want, ack) {
+  let r, j = {};
+  try { r = await api("calls/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assist: want, notice_ack: !!ack }) }); j = await r.json(); } catch { return; }
+  if (r.status === 409 && j.needs_notice) { callsAssistWant = want; $("callsnotice").querySelector("span").textContent = j.notice; $("callsnotice").hidden = false; return; }
+  callsAssistWant = null; $("callsnotice").hidden = true; callsKey = ""; pollCalls();
+}
+$("callsassist").onclick = ev => { const b = ev.target.closest && ev.target.closest("button"); if (b) callsAssistSet(b.dataset.a, false); };
+$("callsraise").onclick = () => { if (callsAssistWant) callsAssistSet(callsAssistWant, true); };
+$("callskeep").onclick = () => { callsAssistWant = null; $("callsnotice").hidden = true; };
 // Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
 // needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
 // cannot be reached does the screen fall back to hiding what arrived before now (the local cut).

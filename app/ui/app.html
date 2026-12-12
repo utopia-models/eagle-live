@@ -198,6 +198,13 @@
     .callspanel { padding:14px; font-size:19px; } #callsdead { padding:6px 12px; font-size:18px; } #winctl { display:none; }
   }
   #callsmode { padding:3px 12px; font:700 13px var(--font-sans); letter-spacing:.1em; text-transform:uppercase; border-radius:999px; border:2px solid var(--primary); background:transparent; color:var(--primary); cursor:pointer; }
+  #callsassist { display:inline-flex; align-items:center; gap:2px; font:600 12px var(--font-sans); color:var(--dim); }
+  #callsassist button { padding:2px 9px; font:600 12px var(--font-sans); border:1px solid var(--dim); background:transparent; color:var(--fg); cursor:pointer; }
+  #callsassist button:first-of-type { border-radius:999px 0 0 999px; } #callsassist button:last-of-type { border-radius:0 999px 999px 0; }
+  #callsassist button.on { background:var(--primary); border-color:var(--primary); color:var(--bg); } #callsassist button.on[data-a="off"] { background:var(--rec); border-color:var(--rec); }
+  #callsassist i { font-style:normal; margin-left:4px; font-weight:400; }
+  #callsnotice { margin:6px 0; padding:6px 10px; border:1px solid var(--rec); border-radius:6px; font:13px var(--font-sans); color:var(--fg); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #callsnotice[hidden] { display:none; } #callsnotice span { flex:1 1 240px; } #callsnotice button { padding:2px 10px; cursor:pointer; }
   #callsmode.listen { border-color:var(--rec); color:var(--rec); } #callsmode.practice { border-color:var(--success); color:var(--success); } #callsmode.brief { border-color:var(--dim); color:var(--fg); }
   #callsviews { display:inline-flex; gap:4px; } #callsviews button { padding:3px 12px; font:700 13px var(--font-sans); background:transparent; color:var(--dim); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
   #callsviews button.on { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); } #callsviews button[hidden] { display:none; }
@@ -324,7 +331,8 @@
   <div id="coach"></div>
 </section>
 <section class="mode" id="m-calls">
-  <div id="callshd"><b id="callstitle">no call</b><button id="callsmode" class="copilot" title="the call mode: click to change it (Copilot, Listen only, Practice, Brief)">Copilot</button><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><span id="callsviews"><button id="vw-live" class="on">Live</button><button id="vw-brief" hidden>Brief</button><button id="vw-post" hidden>After call</button></span><button id="callsclear" title="clear the screen">Clear</button></div>
+  <div id="callshd"><b id="callstitle">no call</b><button id="callsmode" class="copilot" title="the call mode: click to change it (Copilot, Listen only, Practice, Brief)">Copilot</button><span id="callsassist" title="this call's assistance: Cards (full), Listen only (transcript and notes, no card) or Off (nothing captured). Lowering is free; raising above the call's default shows a one-line notice first">Assist <button data-a="cards">Cards</button><button data-a="listen">Listen only</button><button data-a="off">Off</button><i></i></span><span id="callslive" title="green: a line or a card arrived in the last 15 s"><i></i>listening</span><span id="callsviews"><button id="vw-live" class="on">Live</button><button id="vw-brief" hidden>Brief</button><button id="vw-post" hidden>After call</button></span><button id="callsclear" title="clear the screen">Clear</button></div>
+  <div id="callsnotice" hidden><span></span><button id="callsraise">Raise anyway</button><button id="callskeep">Keep it</button></div>
   <div id="callsdead" hidden>NOT LISTENING</div>
   <div id="callsbody"><div id="callstr"><div class="sp"></div></div><div id="callscards"></div></div>
   <div id="callsbrief" class="callspanel" hidden></div>
@@ -587,6 +595,7 @@ async function pollCalls() {
   if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
+  callsAssistShow(st && st.assist);
   $("callsdead").hidden = !r.dead; $("callsdead").textContent = r.deadMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
@@ -611,6 +620,24 @@ $("callsmode").onclick = async () => {   // the badge cycles the mode
   callsKey = ""; pollCalls();
 };
 for (const k of ["live", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
+// The call's assistance setting (UTO-15596): Cards / Listen only / Off. Lowering applies at once; raising above the call's default
+// (a call whose invite bars AI starts Off) answers 409 with a one-line notice, shown here; Raise anyway sends it acknowledged.
+const ASSIST_DEFAULT_LABEL = { cards: "default Cards", listen: "default Listen only", off: "default Off" };
+let callsAssistWant = null;
+function callsAssistShow(a) {
+  const v = (a && a.value) || "cards";
+  for (const b of $("callsassist").querySelectorAll("button")) b.classList.toggle("on", b.dataset.a === v);
+  $("callsassist").querySelector("i").textContent = a ? (a.raised ? "raised · " : "") + (ASSIST_DEFAULT_LABEL[a.default] || "") : "";
+}
+async function callsAssistSet(want, ack) {
+  let r, j = {};
+  try { r = await api("calls/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assist: want, notice_ack: !!ack }) }); j = await r.json(); } catch { return; }
+  if (r.status === 409 && j.needs_notice) { callsAssistWant = want; $("callsnotice").querySelector("span").textContent = j.notice; $("callsnotice").hidden = false; return; }
+  callsAssistWant = null; $("callsnotice").hidden = true; callsKey = ""; pollCalls();
+}
+$("callsassist").onclick = ev => { const b = ev.target.closest && ev.target.closest("button"); if (b) callsAssistSet(b.dataset.a, false); };
+$("callsraise").onclick = () => { if (callsAssistWant) callsAssistSet(callsAssistWant, true); };
+$("callskeep").onclick = () => { callsAssistWant = null; $("callsnotice").hidden = true; };
 // Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
 // needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
 // cannot be reached does the screen fall back to hiding what arrived before now (the local cut).
