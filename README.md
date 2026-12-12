@@ -235,6 +235,28 @@ settings go in `<root>/tenants/<id>/vizier.env`. Put TLS and your login (Cloudfl
 
 Releases are Authenticode-signed (see [`signing/`](signing/)); verify before you run one.
 
+## Buy and sign up: the backend API (for the product page buttons)
+
+`api/` is one Cloudflare Worker (`eagle-live-api`) routed on `eagle-live.utopiamodels.ai/api/*` and `/checkout`. The page is served by another
+worker; these endpoints are what its buttons call. Tests: `node api/worker.test.mjs`. Deploy: `cd api && npx wrangler@4 deploy`.
+
+| call | does |
+|---|---|
+| `POST /api/waitlist` `{"email": "...", "plan"?: "pro", "source"?: "pricing", "company"?: ""}` | adds a row to the waitlist table: **email** (validated, lowercased), **product** (`eagle-live`), **plan**, **source**, **created_at**. Answers `{ok, already, count}`; 400 on a bad email, 429 after 10 signups per network per hour. `company` is a honeypot (leave it empty). CORS: `eagle-live.utopiamodels.ai`, `eaglelive.sh` |
+| `GET /api/waitlist/count` | `{count}` of Eagle Live rows |
+| `POST /api/checkout` `{"seats": 2}` | creates a Stripe Checkout session for the $49 per user per month price and answers `{ok, url}` (open `url`); `GET /checkout?seats=2` does the same as a 303 redirect, for a plain link |
+| `POST /api/stripe/webhook` | Stripe calls it; the signature is verified and `checkout.session.completed` and `customer.subscription.*` are recorded in a `subscriptions` table: id, status, **quantity**, customer, email, price, metadata `stream=utopia` `product=eagle-live`, mode |
+| `GET /api/subscriptions[?id=sub_x]` | operator readback, `Authorization: Bearer <WAITLIST_ADMIN_TOKEN>` |
+
+The waitlist table is the one the Eagle Eye hosted-cloud waitlist already uses (the `Waitlist` Durable Object of the `eagleeye-site` worker in
+[eagle-eye](https://github.com/utopia-models/eagle-eye), `site-worker/`); this worker binds it by `script_name`, so both products share one table with a
+`product` column. Operator readback of a row: `GET https://eagleeye.sh/api/waitlist/row?email=x&product=eagle-live` with the same bearer token.
+
+**Stripe is in test mode** (product `Eagle Live`, price `price_1UlqUFACYi37BPzC4lXl3IVj` = $49.00 per user per month; metadata `stream=utopia`,
+`product=eagle-live`). It goes live after the first real waitlist row: put the live key in the `STRIPE_SECRET_KEY` secret and the live webhook secret in
+`STRIPE_WEBHOOK_SECRET`, create the same product and price in live mode, change `EAGLE_LIVE_PRICE_ID` in `api/wrangler.jsonc`, redeploy. Secrets
+live in Infisical, never in this tree.
+
 ## Fork it and pull upstream
 
 ```bash
@@ -249,8 +271,15 @@ binaries unless you add your own signing certificate (see [`signing/`](signing/)
 
 ## Desktop app
 
-Download `vizier.exe` from [Releases](https://github.com/utopia-models/vizier/releases). Releases are Authenticode-signed;
-see [`signing/`](signing/) for the certificate and how to verify it. To build it yourself:
+[Download for Windows](https://github.com/utopia-models/eagle-live/releases/latest/download/eagle-live.exe) (one self-contained exe), or run
+[`eagle-live-setup.exe`](https://github.com/utopia-models/eagle-live/releases/latest/download/eagle-live-setup.exe) to install it. Both are on the
+latest [Release](https://github.com/utopia-models/eagle-live/releases), built by [`.github/workflows/release.yml`](.github/workflows/release.yml)
+and checked against `SHA256SUMS.txt`. Releases are Authenticode-signed with the self-signed certificate in [`signing/`](signing/), so SmartScreen may
+warn until you trust it; see there for how to verify. The app updates itself from the signed feed (`latest.json` on the `updater` release).
+**Pricing:** the server and browser view are free (Apache-2.0); the desktop app is **$49 per user per month**.
+**Book a call:** <https://utopiamodels.ai/call?c=eagle-live>.
+
+To build it yourself:
 
 ```bash
 scripts/setup-xwin.sh      # Debian/Ubuntu: clang/lld/llvm, the MSVC Rust target, cargo-xwin
