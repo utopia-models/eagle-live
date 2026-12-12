@@ -45,8 +45,7 @@ jobs:
         env:
           VIZIER_GIT_SHA: ${{ env.SHA }}
         run: |
-          # no --locked: app/Cargo.lock is behind app/Cargo.toml (the updater plugin); cargo refreshes it here (a follow-up commits the refreshed lock)
-          cargo build --release
+          cargo build --release --locked
           if ($LASTEXITCODE) { throw 'cargo build failed' }
           New-Item -ItemType Directory -Force ../dist | Out-Null
           Copy-Item target/release/vizier.exe ../dist/eagle-live.exe
