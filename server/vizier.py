@@ -3144,6 +3144,58 @@ async def calls_arm(req):
                               "policy": "off" if CALLS["armed"].get("no_ai") else None})
 
 
+def _event_prep(ev: dict) -> str:
+    """The Prep of a calendar event with no hand-made brief: who, when, where (the event itself, never a guess about the people)."""
+    rows = [f"# {ev.get('summary') or 'Call'}", "", f"- When: {ev.get('day_label', '')} {ev.get('time', '')}".rstrip()]
+    if ev.get("attendees"):
+        rows.append("- With: " + ", ".join(ev["attendees"]))
+    if ev.get("location"):
+        rows.append(f"- Where: {ev['location']}")
+    if ev.get("join_url"):
+        rows.append(f"- Link: {ev['join_url']}")
+    return "\n".join(rows)
+
+
+async def calendar_join(req):
+    """POST /calendar/join {"id"} (display API auth): the one-click Join of the Calendar tab (UTO-13840, Granola's notification click).
+    Finds the event in a fresh calendar read, arms its call (title, event id, Prep brief; the same no-AI policy as /calls/arm), opens the
+    call (capture starts) unless the policy bars AI for it or another call is open, and answers the meeting's join_url for the app to open."""
+    b = await body(req)
+    ev = await calendar_view.find_event(str(b.get("id") or "").strip(), wrap=practice_live._full_speed)
+    if not ev:
+        return bad("no such event in the next days (the calendar changed? reload the Calendar tab)", 404)
+    title, eid = _calls_text(ev.get("summary"), 200), ev["id"]
+    out = {"ok": True, "id": eid, "title": title, "join_url": ev.get("join_url", ""), "started": False, "prep": True}
+    if CALLS.get("active") and CALLS.get("event_id") != eid:
+        out.update(reason=f"a call is already open ({CALLS.get('title')}): end it first", prep=False)
+        return web.json_response(out)
+    no_ai = _bars_ai(title, None, ev.get("description"))
+    briefs = CALLS.setdefault("briefs", {})
+    briefs.setdefault(eid, _event_prep(ev))
+    if not CALLS.get("active"):
+        if no_ai:
+            CALLS["mode"], CALLS["cards"] = "listen", []
+        elif bool((CALLS.get("armed") or {}).get("no_ai")) and calls_mode() == "listen":
+            CALLS["mode"] = "copilot"
+        CALLS["armed"] = {"title": title, "t": time.time(), "event_id": eid, **({"no_ai": True} if no_ai else {})}
+        CALLS["title"] = title
+    if CALLS.get("active"):
+        out.update(started=True, already=True)
+    elif policy_off(title):
+        out.update(policy="off", reason="AI interview: capture is off during this event (the interview bars AI)")
+        print(f"vizier: no-AI interview: capture refused (calendar join) for event {title[:120]!r}: policy off", flush=True)
+    else:
+        why = await practice_live.capture_block("capture")
+        if why:
+            out.update(reason=why)
+        else:
+            await _media_release()
+            _open_call(title, await _call_media())
+            out.update(started=True, recording=CALLS["rec_id"])
+    _calls_save()
+    return web.json_response(out)
+
+
 async def calls_briefs_set(req):
     """POST /calls/briefs {"briefs": [{"id"|"event_id", "title"?, "markdown"?, ...}]} (display API auth, like /calls/arm): the calendar's briefs,
     stored by calendar event id. A brief with no "markdown" is rendered from its fields (goal, profile, history, ...). Never starts a call."""
@@ -3551,6 +3603,8 @@ def make_app() -> web.Application:
     r.add_post("/calls/transcript", calls_transcript)
     r.add_post("/calls/card", calls_card)
     r.add_post("/calls/start", calls_start)
+    for _pre in ("", "/api/vizier"):
+        r.add_post(_pre + "/calendar/join", calendar_join)   # the Calendar tab's one-click Join (UTO-13840)
     r.add_post("/calls/reset", calls_reset)
     r.add_post("/calls/clear", calls_clear)
     r.add_post("/calls/heartbeat", calls_heartbeat)

@@ -54,6 +54,7 @@ function refreshTabs() {
   if (mode && mode !== frontSent) { frontSent = mode; api("state/front", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tab: mode, build: CFG.build || null }) }).catch(() => {}); }
   $("tab-calls").classList.toggle("on", mode === "calls");
   for (const k of PANELS) $("tab-" + k).classList.toggle("on", mode === k);
+  $("tab-cal").classList.toggle("on", mode === "cal");
   $("tab-rec").classList.toggle("on", mode === "rec" && rtab === "script");
   $("tab-ctx").classList.toggle("on", mode === "rec" && rtab === "context");
   // update bottom mode bar pills
@@ -65,10 +66,11 @@ function refreshTabs() {
   });
 }
 const PANELS = ["settings", "tscript"];   // the deployment's issue 13798: Scout's panels beside CALLS (QC, APPROVAL removed 2026-11-22)
-const MODES = ["rec", "calls", ...PANELS, "qc", "approval"];   // qc/approval: stub sections, never reached by Tab
+const MODES = ["rec", "calls", ...PANELS, "qc", "approval", "cal"];   // qc/approval: stub sections, never reached by Tab
 function goTab(n) {   // VSLs / Calls / SETTINGS: the one row at the top
-  pinned = (n === "calls" || PANELS.includes(n)) ? n : "tscript"; setMode();
+  pinned = (n === "calls" || n === "cal" || PANELS.includes(n)) ? n : "tscript"; setMode();
   if (PANELS.includes(n)) panelOpen(n);
+  if (n === "cal") calOpen();
   refreshTabs();
 }
 function setMode() {
@@ -83,7 +85,7 @@ function setMode() {
   refreshTabs();
   if (!liveCall() && pcs.length) leave();   // the call ended: stop sending the camera
 }
-$("tab-calls").onclick = () => goTab("calls"); for (const k of PANELS) $("tab-" + k).onclick = () => goTab(k); $("tab-rec").onclick = () => goTab("script"); $("tab-ctx").onclick = () => goTab("context");
+$("tab-cal").onclick = () => goTab("cal"); $("tab-calls").onclick = () => goTab("calls"); for (const k of PANELS) $("tab-" + k).onclick = () => goTab(k); $("tab-rec").onclick = () => goTab("script"); $("tab-ctx").onclick = () => goTab("context");
 async function pollHealth() {
   try {
     const h = await api("health").then(r => r.json());
@@ -326,7 +328,7 @@ function hud() {
   $("spd").classList.toggle("play", playing);
 }
 function render() {
-  if (mode === "calls" || PANELS.includes(mode)) { $("title").textContent = ""; return; }
+  if (mode === "calls" || mode === "cal" || PANELS.includes(mode)) { $("title").textContent = ""; return; }
   const k = takes[t];
   if (!k) { $("title").textContent = takes.length ? "" : "no takes yet"; return; }
   const name = unlabel(k.title.replace(/^[A-Za-z0-9]+\s*·\s*/, ""));
@@ -387,6 +389,7 @@ function reportPos() {   // where the reader is in the script, for whoever drive
 }
 function step(d) { if (takes[t]) { goLine(curIdx + d); } }
 window.vizierStep = d => {
+  if (mode === "cal") { $("p-cal").scrollTop += d * 120; return; }
   if (PANELS.includes(mode)) return panelStep(d);   // global Up / Down drive the panel's list
   if (mode !== "rec") return;
   if (rtab === "script") step(d); else $("doc").scrollTop += d * 140;   // CONTEXT / DO NOT SAY scroll by hand
@@ -442,6 +445,8 @@ document.addEventListener("keydown", e => {   // CALLS and the panels: Tab, arro
   if (mode === "rec" && k !== "Tab") return;   // SCRIPT / CONTEXT keys: the prompter's own handler below
   if (k === "Tab" && !e.ctrlKey && !e.altKey) window.vizierTab();
   else if ((k === "s" || k === "S") && !e.ctrlKey && !e.altKey) goTab("script");
+  else if (mode === "cal" && (k === "ArrowDown" || k === "ArrowUp")) $("p-cal").scrollTop += (k === "ArrowDown" ? 1 : -1) * 120;
+  else if (mode === "cal" && k === "Enter") { const n = (calData && calData.events || []).find(e => e.join_url); if (n) calJoin(n.id); }
   else if (!PANELS.includes(mode)) return;
   else if (k === "ArrowDown") panelStep(1);
   else if (k === "ArrowUp") panelStep(-1);
@@ -941,6 +946,101 @@ function drawApproval() {
   el.scrollTop = top;
 }
 async function loadApproval() { await readPanel("approval", "approval", m => ({ error: m })); if (mode === "approval") drawApproval(); }
+// ---------- Calendar tab (UTO-13840): Granola's "Coming up" (7 days) over past calls; Join opens the meeting, its Prep and starts listening ----------
+// GET /calendar/upcoming is the server's one read of the calendar (read only); this page never talks to Google. A 1-minute alert shows on every tab for a
+// meeting that has a video link. Join = POST /calendar/join (arms the event's Prep, opens the call so capture starts), then the meeting address opens in
+// the browser (the app's open_url command; a plain page uses window.open).
+let calData = null, calErr = "", calAt = 0, calBusy = "", calMsg = "", calPast = null, calOpenRec = null;
+const calDismissed = new Set(), CAL_ALERT_MS = 60000;
+const calZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+const calAttr = v => esc(v).replace(/"/g, "&quot;");
+async function calLoad() {
+  try {
+    const tz = calZone();
+    calData = await api("calendar/upcoming?days=7" + (tz ? "&tz=" + encodeURIComponent(tz) : ""), {}, 20000).then(r => r.json()); calErr = "";
+  } catch (e) { calErr = e.message || String(e); }
+  calAt = Date.now(); calAlert(); if (mode === "cal") calDraw();
+}
+async function calLoadPast() {
+  try { const j = await api("calls/recordings", {}, 10000).then(r => r.json()); calPast = (j.recordings || []).slice(0, 50); } catch { if (!calPast) calPast = []; }
+  if (mode === "cal") calDraw();
+}
+function calOpen() { calDraw(); if (Date.now() - calAt > 30000) calLoad(); calLoadPast(); }
+const calWhen = ep => { try { return new Date(ep * 1000).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
+function calDraw() {
+  const el = $("p-cal"), top = el.scrollTop, d = calData;
+  let h = "";
+  if (calMsg) h += `<div class="msg">${esc(calMsg)}</div>`;
+  if (!d && !calErr) h += `<div class="msg">reading the calendar…</div>`;
+  else if (!d) h += `<div class="msg err">Cannot reach the server: ${esc(calErr)}</div>`;
+  else if (d.calendar !== "ok") h += `<div class="msg ${d.calendar === "none" ? "" : "err"}">${d.calendar === "none" ? "No calendar connected" : "The calendar could not be read"}${d.error ? ": " + esc(d.error) : ""}</div>`;
+  else if (!d.events.length) h += `<div class="msg">Nothing coming up in the next 7 days.</div>`;
+  else for (const g of d.groups) {
+    h += `<h3>${esc(g.name)}</h3>`;
+    for (const e of g.events) {
+      const sub = [e.attendees && e.attendees.length ? e.attendees.slice(0, 3).join(", ") + (e.attendees.length > 3 ? " +" + (e.attendees.length - 3) : "") : "", e.location && !e.join_url ? e.location : ""].filter(Boolean).join(" · ");
+      h += `<div class="ev${e.now ? " now" : ""}"><span class="tm">${g.name === "Today" ? "" : esc(e.day_label.split(" ")[0]) + " "}${esc(e.time)}</span><span class="nm"><b>${esc(e.summary)}</b>${sub ? `<i>${esc(sub)}</i>` : ""}</span>`
+        + (e.join_url ? `<button class="joinbtn" data-join="${calAttr(e.id)}"${calBusy ? " disabled" : ""}>${calBusy === e.id ? "Joining…" : "Join"}</button>` : "") + `</div>`;
+    }
+  }
+  if (d && d.calendar === "ok") h += `<div class="note">Times in ${esc(d.tz)} · declined events, focus time and out of office are hidden · read only · updated ${new Date(calAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>`;
+  h += `<h3>Past calls</h3>`;
+  if (calPast === null) h += `<div class="note">reading past calls…</div>`;
+  else if (!calPast.length) h += `<div class="note">No recorded calls yet. A call you join from here is recorded and listed here.</div>`;
+  else for (const r of calPast) {
+    h += `<div class="past" data-rec="${calAttr(r.id)}" style="cursor:pointer"><span class="tm">${esc(r.started_at ? calWhen(r.started_at) : r.id)}</span><span>${esc(r.title || "(untitled call)")} · ${r.lines} lines</span></div>`;
+    if (calOpenRec && calOpenRec.id === r.id) h += `<div class="note" style="white-space:pre-wrap;max-height:40vh;overflow-y:auto">${calOpenRec.body}</div>`;
+  }
+  el.innerHTML = h; el.scrollTop = top;
+  el.querySelectorAll("[data-join]").forEach(b => b.onclick = () => calJoin(b.dataset.join));
+  el.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => calToggleRec(b.dataset.rec));
+}
+async function calToggleRec(id) {
+  if (calOpenRec && calOpenRec.id === id) { calOpenRec = null; return calDraw(); }
+  calOpenRec = { id, body: "reading…" }; calDraw();
+  try {
+    const c = await api("calls/recordings/" + encodeURIComponent(id), {}, 10000).then(r => r.json());
+    const pc = c.postcall && (c.postcall.summary || c.postcall.text);
+    calOpenRec = { id, body: (pc ? "Summary\n" + esc(String(pc)) + "\n\n" : "") + "Transcript\n" + (c.lines || []).map(l => esc((l.speaker || "") + ": " + (l.text || ""))).join("\n") };
+  } catch (e) { calOpenRec = { id, body: "could not read it: " + esc(e.message || e) }; }
+  calDraw();
+}
+async function calOpenUrl(url) {
+  if (!/^https:\/\//i.test(url)) return;
+  try { if (window.__TAURI__) return await window.__TAURI__.core.invoke("open_url", { url }); } catch (e) { console.error(e); }
+  window.open(url, "_blank", "noopener");
+}
+async function calJoin(id) {
+  if (calBusy) return;
+  calBusy = id; calMsg = ""; calDraw();
+  try {
+    const j = await api("calendar/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }, 20000).then(r => r.json());
+    if (j.ok === false || j.error) calMsg = j.error || "Join failed";
+    else {
+      if (j.join_url) await calOpenUrl(j.join_url);
+      calMsg = j.started ? "" : (j.reason || "The meeting opened; listening did not start.");
+      calDismissed.add(id);
+      if (j.started) goTab("calls");
+    }
+  } catch (e) { calMsg = "Join failed: " + (e.message || e); }
+  calBusy = ""; calAlert(); if (mode === "cal") calDraw();
+}
+// The alert: from 1 minute before until the meeting ends, for the first meeting that has a video link; on every tab, dismissable.
+function calAlert() {
+  const el = $("calalert"), now = Date.now();
+  const e = calData && calData.events && calData.events.find(x => x.join_url && !x.all_day && !calDismissed.has(x.id)
+    && Date.parse(x.start) - now <= CAL_ALERT_MS && Date.parse(x.end) > now);
+  if (!e) { el.hidden = true; return; }
+  const secs = Math.round((Date.parse(e.start) - now) / 1000), when = secs > 90 ? "in " + Math.ceil(secs / 60) + " min" : secs > 0 ? "in " + secs + " s" : "now";
+  el.hidden = false;
+  el.innerHTML = `<span>${esc(e.summary)} starts ${when}</span><button data-j>Join</button><button class="x" data-x title="dismiss">Dismiss</button>`;
+  el.querySelector("[data-j]").onclick = () => calJoin(e.id);
+  el.querySelector("[data-x]").onclick = () => { calDismissed.add(e.id); calAlert(); };
+}
+setInterval(() => { if (calData) calAlert(); }, 10000);
+setInterval(calLoad, 300000);   // the 5-minute poll; the tab also reads when it opens
+setTimeout(calLoad, 2000);
+
 function panelOpen(n) { ({ settings: () => { drawSettings(); loadSettings(); }, tscript: () => { drawTscript(); loadTscript(); }, qc: () => { drawQc(); loadQc(); }, approval: () => { drawApproval(); loadApproval(); } })[n](); }
 // The selected row is kept on screen every time the selection moves (the user 2026-11-15: arrow-down moved the selection
 // below the window and the list never followed). Only on a move: the 2 s redraw never pulls a list the wheel scrolled.
