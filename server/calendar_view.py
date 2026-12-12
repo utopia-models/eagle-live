@@ -18,6 +18,7 @@ tab can say so plainly.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import os
 import re
 from typing import Callable
@@ -27,6 +28,58 @@ from aiohttp import web
 import providers
 
 PASS = ("location", "url", "link", "hangoutLink", "htmlLink", "description")
+
+# UTO-13840 (copied from Granola's "Coming up" rules): focus time, out of office, working location and birthdays are not meetings, and an
+# event the user declined is hidden. A join link only counts when it is a video-call address, never the calendar's own page.
+NOT_MEETINGS = {"focustime", "outofoffice", "workinglocation", "birthday"}
+VIDEO_RE = re.compile(
+    r"https?://(?:[\w-]+\.)?(?:meet\.google\.com|zoom\.us|zoomgov\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|"
+    r"whereby\.com|gotomeeting\.com|bluejeans\.com|around\.co|chime\.aws)/[^\s<>\"')\]]+", re.I)
+
+
+def is_hidden(e: dict) -> bool:
+    """A focus-time / out-of-office / working-location / birthday event, or one the user declined (the source may say it as
+    eventType, response, self_response or an attendees list with self=true)."""
+    if str(e.get("eventType") or e.get("event_type") or "").replace("_", "").lower() in NOT_MEETINGS:
+        return True
+    mine = [str(e.get(k) or "").lower() for k in ("response", "self_response", "responseStatus")]
+    for a in e.get("attendees") or []:
+        if isinstance(a, dict) and (a.get("self") or a.get("me")):
+            mine.append(str(a.get("responseStatus") or a.get("response") or "").lower())
+    return "declined" in mine
+
+
+def join_url(e: dict) -> str:
+    """The video address of an event: join_url, conferenceData video entry point, hangoutLink, a video address in url/link, location or
+    description. "" when none resolves (the Join button then does not show)."""
+    cands = [e.get("join_url"), e.get("hangoutLink")]
+    for p in (e.get("conferenceData") or {}).get("entryPoints") or []:
+        if isinstance(p, dict) and p.get("entryPointType") == "video":
+            cands.append(p.get("uri"))
+    cands += [e.get("url"), e.get("link")]
+    for c in cands:
+        if isinstance(c, str) and VIDEO_RE.match(c.strip()):
+            return c.strip()[:500]
+    for k in ("location", "description"):
+        m = VIDEO_RE.search(str(e.get(k) or ""))
+        if m:
+            return m.group(0).rstrip(".,;")[:500]
+    return ""
+
+
+def event_id(e: dict, start_iso: str) -> str:
+    """The source's own id, else a stable one from the start and the title (so a Join click finds the same event on the next read)."""
+    i = str(e.get("id") or e.get("event_id") or "").strip()
+    return i[:200] if i else "ev-" + hashlib.sha1(f"{start_iso}|{e.get('summary') or ''}".encode()).hexdigest()[:16]
+
+
+def _people(e: dict) -> list[str]:
+    out = []
+    for a in e.get("attendees") or []:
+        n = (a.get("displayName") or a.get("name") or a.get("email") or "") if isinstance(a, dict) else str(a)
+        if n and not (isinstance(a, dict) and (a.get("self") or a.get("resource"))):
+            out.append(str(n)[:80])
+    return out[:20]
 
 
 def _zone(name: str | None) -> dt.tzinfo:
@@ -71,7 +124,7 @@ def shape(events: list[dict], start_day: dt.date, days: int, tz: dt.tzinfo, now:
         hi = lo + dt.timedelta(days=1)
         row = []
         for e in events or []:
-            if str(e.get("status") or "").lower() == "cancelled":
+            if str(e.get("status") or "").lower() == "cancelled" or is_hidden(e):
                 continue
             s, en = _when(e.get("start"), tz), _when(e.get("end"), tz)
             if s is None:
@@ -94,6 +147,12 @@ def shape(events: list[dict], start_day: dt.date, days: int, tz: dt.tzinfo, now:
             ev = {"summary": str(e.get("summary") or "(no title)").strip() or "(no title)", "start": s.isoformat(),
                   "end": en.isoformat(), "all_day": all_day, "status": str(e.get("status") or "confirmed"), "time": time,
                   "now": (not all_day) and s <= now < en}
+            ev["id"] = event_id(e, ev["start"])
+            ev["join_url"] = join_url(e)
+            if _people(e):
+                ev["attendees"] = _people(e)
+            if e.get("calendar"):
+                ev["calendar"] = str(e["calendar"])[:80]
             for k in PASS:
                 v = e.get(k)
                 if isinstance(v, str) and v.strip():
