@@ -163,47 +163,97 @@ def shape(events: list[dict], start_day: dt.date, days: int, tz: dt.tzinfo, now:
     return out
 
 
+async def read_body(q, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> dict:
+    """The answer of GET /calendar for the query q (a mapping): the days laid out, or why the calendar is not readable."""
+    tz = _zone(q.get("tz"))
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        days = max(1, min(31, int(q.get("days") or 7)))
+    except ValueError:
+        days = 7
+    start_day = now.astimezone(tz).date()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("from") or ""):
+        try:
+            start_day = dt.date.fromisoformat(q["from"])
+        except ValueError:
+            pass
+    lo = dt.datetime.combine(start_day, dt.time(0), tz)
+    hi = lo + dt.timedelta(days=days)
+    body = {"ok": True, "tz": _zone_name(tz), "from": start_day.isoformat(),
+            "to": (start_day + dt.timedelta(days=days - 1)).isoformat()}
+    kind = providers.calendar_kind()
+    body["source"] = kind
+    events: list[dict] = []
+    if kind == "none":
+        body.update(calendar="none", error="no calendar source on this Eagle Live (set VIZIER_CALENDAR)")
+    elif kind == "invalid":
+        body.update(calendar="unreadable", error="VIZIER_CALENDAR is not ics:, json:, cmd: or module:")
+    else:
+        try:
+            events = await providers.read_calendar(lo, hi, wrap=wrap)
+            if not isinstance(events, list):
+                raise ValueError("the calendar source did not answer a list of events")
+            body["calendar"] = "ok"
+        except Exception as e:   # noqa: BLE001
+            events = []
+            body.update(calendar="unreadable", error=f"{type(e).__name__}: {e}"[:200])
+    body["days"] = shape([e for e in events if isinstance(e, dict)], start_day, days, tz, now)
+    return body
+
+
+async def upcoming(q, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> dict:
+    """GET /calendar/upcoming (UTO-13840): Granola's "Coming up". The next days (default 7) as a flat list of events that have not ended,
+    each with its group ("Today", "Tomorrow", "This week", "Later"), grouped again in `groups` in time order. Declined events and focus
+    time are already gone; `join_url` is set only when a video address resolves."""
+    q = dict(q)
+    q.pop("from", None)
+    body = await read_body(q, wrap)
+    now = dt.datetime.now(dt.timezone.utc)
+    flat = []
+    for i, d in enumerate(body["days"]):
+        g = "Today" if d["today"] else "Tomorrow" if i == 1 else "This week" if i < 7 else "Later"
+        for e in d["events"]:
+            if not e["all_day"] and dt.datetime.fromisoformat(e["end"]) <= now and e["end"] != e["start"]:
+                continue
+            flat.append({**e, "date": d["date"], "day_label": d["label"], "group": g})
+    seen, uniq = set(), []
+    for e in flat:   # a multi-day event shows once, on its first day
+        if e["id"] in seen:
+            continue
+        seen.add(e["id"])
+        uniq.append(e)
+    groups: list[dict] = []
+    for e in uniq:
+        if not groups or groups[-1]["name"] != e["group"]:
+            groups.append({"name": e["group"], "events": []})
+        groups[-1]["events"].append(e)
+    body.pop("days")
+    body.update(events=uniq, groups=groups, now=now.isoformat())
+    return body
+
+
+async def find_event(event_id_: str, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> dict | None:
+    """The upcoming event with this id (looked up in a fresh read, never trusted from the page), or None."""
+    for e in (await upcoming({"days": "8"}, wrap)).get("events", []):
+        if e["id"] == event_id_:
+            return e
+    return None
+
+
 def make_handler(wrap: Callable[..., list[str]] = lambda *c: list(c)):
     async def calendar_get(req: web.Request) -> web.Response:
-        q = req.query
-        tz = _zone(q.get("tz"))
-        now = dt.datetime.now(dt.timezone.utc)
-        try:
-            days = max(1, min(31, int(q.get("days") or 7)))
-        except ValueError:
-            days = 7
-        start_day = now.astimezone(tz).date()
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("from") or ""):
-            try:
-                start_day = dt.date.fromisoformat(q["from"])
-            except ValueError:
-                pass
-        lo = dt.datetime.combine(start_day, dt.time(0), tz)
-        hi = lo + dt.timedelta(days=days)
-        body = {"ok": True, "tz": _zone_name(tz), "from": start_day.isoformat(),
-                "to": (start_day + dt.timedelta(days=days - 1)).isoformat()}
-        kind = providers.calendar_kind()
-        body["source"] = kind
-        events: list[dict] = []
-        if kind == "none":
-            body.update(calendar="none", error="no calendar source on this Eagle Live (set VIZIER_CALENDAR)")
-        elif kind == "invalid":
-            body.update(calendar="unreadable", error="VIZIER_CALENDAR is not ics:, json:, cmd: or module:")
-        else:
-            try:
-                events = await providers.read_calendar(lo, hi, wrap=wrap)
-                if not isinstance(events, list):
-                    raise ValueError("the calendar source did not answer a list of events")
-                body["calendar"] = "ok"
-            except Exception as e:   # noqa: BLE001
-                events = []
-                body.update(calendar="unreadable", error=f"{type(e).__name__}: {e}"[:200])
-        body["days"] = shape([e for e in events if isinstance(e, dict)], start_day, days, tz, now)
-        return web.json_response(body, headers={"Cache-Control": "no-store"})
+        return web.json_response(await read_body(req.query, wrap), headers={"Cache-Control": "no-store"})
     return calendar_get
 
 
+def make_upcoming(wrap: Callable[..., list[str]] = lambda *c: list(c)):
+    async def upcoming_get(req: web.Request) -> web.Response:
+        return web.json_response(await upcoming(req.query, wrap), headers={"Cache-Control": "no-store"})
+    return upcoming_get
+
+
 def register(r: web.UrlDispatcher, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> None:
-    h = make_handler(wrap)
+    h, u = make_handler(wrap), make_upcoming(wrap)
     for pre in ("", "/api/vizier"):
         r.add_get(pre + "/calendar", h)
+        r.add_get(pre + "/calendar/upcoming", u)
