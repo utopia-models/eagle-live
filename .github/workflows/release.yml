@@ -10,6 +10,7 @@ name: release-windows
 on:
   push:
     tags: ['v*']
+    branches: [main]   # a merge to main publishes vVER from app/tauri.conf.json (fleet#14123)
   workflow_dispatch:
 permissions:
   contents: write
@@ -93,12 +94,14 @@ jobs:
           name: eagle-live-windows
           path: dist/*
       - name: Publish the release (tags only)
-        if: github.ref_type == 'tag' && steps.sign.outputs.signed == 'true'
+        if: (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && steps.sign.outputs.signed == 'true'
         run: |
+          $tag = "v$env:VER"
+          $env:REL_TAG = $tag
           $notes = "Eagle Live $env:VER for Windows (x64). Run ``eagle-live-setup.exe`` to install, or ``eagle-live.exe`` alone (one self-contained exe). Needs Windows 10/11 (WebView2 ships with it).`n`nAuthenticode SHA-256, timestamped; the certificate is self-signed (signing/vizier-codesign.crt), so SmartScreen may warn until it is trusted. Checksums in SHA256SUMS.txt.`n`nPlans and price: `$49 per user per month; the server stays free to self-host under Apache-2.0."
           $files = @(Get-ChildItem dist/eagle-live.exe, dist/eagle-live-setup.exe, dist/SHA256SUMS.txt -ErrorAction SilentlyContinue | ForEach-Object FullName)
-          gh release view $env:GITHUB_REF_NAME 2>$null
-          if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME --title "Eagle Live $env:VER for Windows" --notes $notes --latest @files } else { gh release upload $env:GITHUB_REF_NAME --clobber @files }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE) { gh release create $tag --title "Eagle Live $env:VER for Windows" --notes $notes --latest --target $env:GITHUB_SHA @files } else { gh release upload $tag --clobber @files }
           if ($LASTEXITCODE) { throw "release publish failed" }
           # the update feed: exe first, latest.json last, so a reader never sees a version whose exe is not there yet
           gh release view updater 2>$null
