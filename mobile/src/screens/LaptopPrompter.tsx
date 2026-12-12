@@ -3,7 +3,7 @@
 // re-sent every 5 s), Right / Left step the queue (POST /queue/go). No take buttons: he starts and stops OBS himself; the position posts are what the take's row_times follow.
 // Arrow keys: the desktop app registers Up/Down/Left/Right/Tab as GLOBAL hotkeys (app/src/main.rs), so the page never sees them as key events; the app calls
 // window.vizierStep(+-1) / window.vizierPart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
@@ -26,14 +26,14 @@ export default function LaptopPrompter() {
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
   const [voice, setVoice] = useState(false), [voiceNote, setVoiceNote] = useState("");
-  const sha = useRef(""), curRef = useRef(0), vRef = useRef<View_ | null>(null), ys = useRef<Record<number, number>>({}), scroller = useRef<any>(null), h = useRef(600);
+  const sha = useRef(""), curRef = useRef(0), vRef = useRef<View_ | null>(null), scroller = useRef<any>(null), h = useRef(600);
   curRef.current = cur; vRef.current = v;
   const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
 
   const load = useCallback(async () => {
     try {
       const d = await call("/speaker-script", undefined, 8000), n = flat(d);
-      if (n.sha !== sha.current) { sha.current = n.sha; setCur(0); ys.current = {}; }   // a new script starts on its first line; otherwise only his keys move the line
+      if (n.sha !== sha.current) { sha.current = n.sha; setCur(0); }   // a new script starts on its first line; otherwise only his keys move the line
       setV(n); setErr("");
     } catch (e: any) { setErr(String(e?.message ?? e)); }
   }, []);
@@ -91,8 +91,18 @@ export default function LaptopPrompter() {
   useEffect(() => { setPlaying(false); setCount(0); }, [v?.sha]);   // a new script never plays on by itself
   // voice-follow: the cue moves forward to the line he is saying (only forward, as on the phone)
   useListen(voice, (text) => { const n = follow(text, vRef.current?.lines ?? [], curRef.current); if (n !== curRef.current) setCur(n); }, setVoiceNote);
-  // the current cue's top sits at the very top of the viewport on every cue change, visible already or not (ScrollView.scrollTo, y = the cue's measured layout y)
-  useEffect(() => { const y = ys.current[cur]; if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y), animated: true }); }, [cur, font, v?.sha]);
+  // the current cue's top sits at the very top of the viewport on every cue change, script change, text-size change and text update. The offset is read from the DOM at
+  // scroll time (cue rect minus the scroll node's rect plus its scrollTop), never from onLayout: react-native-web's onLayout is a ResizeObserver and does not fire when a
+  // cue only MOVES (a script switch with same-size cues, a font step that changes the cues above), so cached y values went stale (the cause of the 12-12 regression).
+  const lineEls = useRef<Record<number, any>>({});
+  const align = useCallback((animated: boolean) => {
+    const node = scroller.current?.getScrollableNode?.(), el = lineEls.current[curRef.current];
+    if (!node || !el?.getBoundingClientRect) return;
+    const y = el.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+    scroller.current?.scrollTo({ y: Math.max(0, y), animated });
+  }, []);
+  const textKey = (v?.lines.length ?? 0) + ":" + (v?.lines.reduce((a, l) => a + l.length, 0) ?? 0);
+  useLayoutEffect(() => { align(true); const r = requestAnimationFrame(() => align(false)); return () => cancelAnimationFrame(r); }, [cur, font, v?.sha, textKey, vh, align]);
 
   const lines = v?.lines ?? [];
   const script = v ? (v.count ? `Script ${v.pos + 1} of ${v.count}` : "Script") : "Loading";
@@ -104,10 +114,10 @@ export default function LaptopPrompter() {
       </View>
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
       <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
-        <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
+        <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator onContentSizeChange={() => align(false)} contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
           {lines.length === 0 && <Text className="text-[28px] font-semibold text-muted-foreground">{err ? "No script yet." : "Loading the script..."}</Text>}
           {lines.map((t, i) => (
-            <Text key={i} onLayout={e => { ys.current[i] = e.nativeEvent.layout.y; if (i === curRef.current) scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y), animated: false }); }}
+            <Text key={i} ref={(r: any) => { lineEls.current[i] = r; }}
               className={cn("mb-4 font-semibold", i < cur ? "text-foreground/30" : i === cur ? "text-foreground" : "text-muted-foreground")} style={{ fontSize: font, lineHeight: font * 1.35 }}>{t}</Text>
           ))}
         </ScrollView>
