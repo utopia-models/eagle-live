@@ -4,10 +4,10 @@
 // Arrow keys: the desktop app registers Up/Down/Left/Right/Tab as GLOBAL hotkeys (app/src/main.rs), so the page never sees them as key events; the app calls
 // window.vizierStep(+-1) / window.vizierPart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Image, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
-import { call } from "../api";
+import { call, TAILNET } from "../api";
 import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, stepFont, stepSpeed, transportKey, type Act } from "../transport";
 import { follow } from "../follow";
@@ -40,6 +40,15 @@ function ContextStrip({ id, open, setOpen }: { id: string; open: boolean; setOpe
       <Text className="text-[12px] text-muted-foreground">{facts}</Text>
     </Pressable>
   );
+}
+// A teardown script carries its diagram: the rundown (fleet eagle/video/rundown.py) names it in meta.diagram and the server serves it flat from app/ui as /ui/dia-<slug>.png.
+// The queue id `universe:teardown-NN-<slug>` is the convention, so the strip needs no server change; no such file = no strip.
+const diagramOf = (id: string) => { const m = /^universe:teardown-\d+-(.+)$/.exec(id || ""); return m ? `${TAILNET}/ui/dia-${m[1]}.png` : ""; };
+function DiagramStrip({ src }: { src: string }) {
+  const [ok, setOk] = useState(true);
+  useEffect(() => setOk(true), [src]);
+  if (!ok) return null;
+  return <View className="border-b border-border bg-white px-4 py-1" style={{ height: 150 }}><Image accessibilityLabel="The system diagram" source={{ uri: src }} resizeMode="contain" style={{ width: "100%", height: "100%" } as any} onError={() => setOk(false)} /></View>;
 }
 function ContextPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [c, setC] = useState<Ctx | null>(null);
@@ -150,6 +159,7 @@ export default function LaptopPrompter() {
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}</Text></View>
       </View>
       {!!v?.id && <ContextStrip id={v.id} open={ctxOpen} setOpen={setCtxOpen} />}
+      {!!diagramOf(v?.id || "") && <DiagramStrip src={diagramOf(v?.id || "")} />}
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
       <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
         <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator onContentSizeChange={() => align(false)} contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
