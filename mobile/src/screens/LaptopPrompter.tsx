@@ -22,7 +22,7 @@ const flat = (d: any): View_ => ({
 
 export default function LaptopPrompter() {
   const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44);
-  const [flash, setFlash] = useState("");
+  const [flash, setFlash] = useState(""), [vh, setVh] = useState(600);   // vh: the scroll viewport height (above the control bar); as bottom padding it lets the last cue reach the top
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
   const [voice, setVoice] = useState(false), [voiceNote, setVoiceNote] = useState("");
@@ -91,7 +91,8 @@ export default function LaptopPrompter() {
   useEffect(() => { setPlaying(false); setCount(0); }, [v?.sha]);   // a new script never plays on by itself
   // voice-follow: the cue moves forward to the line he is saying (only forward, as on the phone)
   useListen(voice, (text) => { const n = follow(text, vRef.current?.lines ?? [], curRef.current); if (n !== curRef.current) setCur(n); }, setVoiceNote);
-  useEffect(() => { const y = ys.current[cur]; if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - h.current * 0.14), animated: true }); }, [cur, font, v?.sha]);
+  // the current cue's top sits at the very top of the viewport on every cue change, visible already or not (ScrollView.scrollTo, y = the cue's measured layout y)
+  useEffect(() => { const y = ys.current[cur]; if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y), animated: true }); }, [cur, font, v?.sha]);
 
   const lines = v?.lines ?? [];
   const script = v ? (v.count ? `Script ${v.pos + 1} of ${v.count}` : "Script") : "Loading";
@@ -102,11 +103,11 @@ export default function LaptopPrompter() {
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}</Text></View>
       </View>
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
-      <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; }}>
-        <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator contentContainerStyle={{ paddingTop: h.current * 0.14, paddingBottom: h.current * 0.8, paddingHorizontal: 48 }}>
+      <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
+        <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
           {lines.length === 0 && <Text className="text-[28px] font-semibold text-muted-foreground">{err ? "No script yet." : "Loading the script..."}</Text>}
           {lines.map((t, i) => (
-            <Text key={i} onLayout={e => { ys.current[i] = e.nativeEvent.layout.y; if (i === curRef.current) scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - h.current * 0.14), animated: false }); }}
+            <Text key={i} onLayout={e => { ys.current[i] = e.nativeEvent.layout.y; if (i === curRef.current) scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y), animated: false }); }}
               className={cn("mb-4 font-semibold", i < cur ? "text-foreground/30" : i === cur ? "text-foreground" : "text-muted-foreground")} style={{ fontSize: font, lineHeight: font * 1.35 }}>{t}</Text>
           ))}
         </ScrollView>
