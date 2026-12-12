@@ -1,9 +1,10 @@
 // Vizier desktop app. One always-on-top window that opens where the reader last left it (window.json beside the
 // exe), the first time in the bottom-left quarter of the primary display (clipped to the work area, so above the
 // taskbar). The reader drags it by its header and resizes it by its edges; a minimize sticks. The UI is served by the
-// Vizier server (GET <ui>/ui/app.html, from the server's checkout of main): the bundled ui/index.html is a loader that sends
-// the window there, or falls back to the bundled ui/app.html when the server does not answer, so a UI change needs no
-// rebuild. The served page calls this app's commands through capabilities/remote.json (Tauri v2 remote API access). This
+// Vizier server (GET <ui>/ui/app.html, from the server's checkout of main): the bundled ui/index.html (the ONLY page in the
+// exe, tauri.conf.json frontendDist) is a loader that sends the window there, and while Ra does not answer shows a
+// "Can't reach Ra, reconnecting" screen that retries every 4 s (UTO-14403: no bundled copy of the UI ships any more), so
+// a UI change needs no rebuild. An app change reaches the laptop through the signed update feed (update() below). The served page calls this app's commands through capabilities/remote.json (Tauri v2 remote API access). This
 // file only places the window, keeps it shown and topmost, hides it from every capture, grants camera+mic, and hands the
 // UI its configuration.
 //
@@ -188,11 +189,14 @@ fn main() {
             .unwrap_or_else(|_| std::env::temp_dir().join("vizier-smoke-webview"));
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
     }
-    let mut b = tauri::Builder::default();
+    // An update restart taken while the window was minimized comes back minimized (restart_if_update_ready).
+    let start_min = std::env::var_os(START_MINIMIZED).is_some();
+    std::env::remove_var(START_MINIMIZED);
+    let mut b = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     if !smoke() {
         b = b.plugin(keyboard_shortcuts());
     }
-    b.setup(|app| {
+    b.setup(move |app| {
             let w = app.get_webview_window("main").expect("main window");
             place(&w);
             w.set_content_protected(true)?;
@@ -248,6 +252,32 @@ fn main() {
                 if let Err(e) = build_tray(app.handle()) {
                     eprintln!("tray: {e}");
                 }
+                if start_min {
+                    let _ = w.minimize();
+                }
+                // Signed updates (UTO-14403): 20 s after start, then every UPDATE_EVERY; a downloaded build is swapped in
+                // and the app restarts into it once the window has been minimized or hidden for a minute.
+                let up_app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    sleep(std::time::Duration::from_secs(20)).await;
+                    loop {
+                        if let Err(e) = update(&up_app, false).await {
+                            eprintln!("update: {e}");
+                        }
+                        sleep(UPDATE_EVERY).await;
+                    }
+                });
+                let idle_app = app.handle().clone();
+                std::thread::spawn(move || {
+                    let mut away = 0u32;
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(20));
+                        away = if out_of_sight(&idle_app) { away + 1 } else { 0 };
+                        if away >= 3 {
+                            restart_if_update_ready(&idle_app);
+                        }
+                    }
+                });
             }
             let pin = w.clone();
             let sync_app = app.handle().clone();
@@ -275,7 +305,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state])
+        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state, open_url])
         .run(tauri::generate_context!())
         .expect("error while running Eagle Live");
 }
@@ -680,6 +710,26 @@ fn hit_rects(rects: Vec<serde_json::Value>) -> Result<(), String> {
     Ok(())
 }
 
+/// The Calendar tab's Join (UTO-13840): open a meeting address in the default browser. Only https:// addresses, passed to the shell
+/// as one argument (rundll32 url.dll,FileProtocolHandler), never through a command line parser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.len() > 2000 || url.chars().any(|c| c.is_control() || c == ' ') {
+        return Err("only an https address is opened".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).creation_flags(0x0800_0000)
+            .spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
 /// The window state for the page: {"interact": bool}.
 #[tauri::command]
 fn ui_state() -> serde_json::Value {
@@ -692,12 +742,24 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let toggle = MenuItem::with_id(app, "toggle", "Show / Hide  (Alt+V)", true, None::<&str>)?;
     let interact = MenuItem::with_id(app, "interact", "Interact  (Alt+C)", true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Eagle Live", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&toggle, &interact, &quit])?;
+    let menu = Menu::with_items(app, &[&toggle, &interact, &check, &quit])?;
     let mut b = TrayIconBuilder::with_id("vizier").tooltip("Eagle Live").menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "toggle" => hotkey(app, "alt+v"),
             "interact" => hotkey(app, "alt+c"),
+            "update" => {
+                let h = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = update(&h, true).await {
+                        eprintln!("update: {e}");
+                        if let Some(t) = h.tray_by_id("vizier") {
+                            let _ = t.set_tooltip(Some(format!("Eagle Live {}: update check failed ({e})", h.package_info().version)));
+                        }
+                    }
+                });
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -709,4 +771,78 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let Some(i) = app.default_window_icon() { b = b.icon(i.clone()); }
     b.build(app)?;
     Ok(())
+}
+
+// ---------- signed self-updates (UTO-14403; the same scheme as Eagle Eye desktop, fleet eagle/desktop) ----------
+// tauri-plugin-updater reads latest.json from the feed (tauri.conf.json plugins.updater.endpoints: a GitHub release of
+// this public repo, reachable without Tailscale) and verifies the download's minisign signature against the public key
+// baked in at build time (build.rs, EAGLE_LIVE_UPDATER_PUBKEY); an unsigned or wrongly signed exe is refused. Eagle Live
+// ships one exe (no installer), so the verified bytes replace the running exe in place (self-replace, which keeps the
+// path, so the logon task, the shortcuts and vizier.json beside it are untouched). The app restarts into the new build
+// once the window has been out of sight (minimized or hidden) for a minute, or at once from the tray's "Check for updates":
+// never in the middle of a read.
+
+const UPDATER_PUBKEY: &str = env!("EAGLE_LIVE_UPDATER_PUBKEY");
+/// How often a running app looks for a new build (and once 20 s after start).
+const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+/// A verified update has replaced the exe on disk; the next time the window is out of sight the app restarts into it.
+static UPDATE_READY: AtomicBool = AtomicBool::new(false);
+/// Set only across an update restart taken while minimized, so the new process comes back minimized.
+const START_MINIMIZED: &str = "EAGLE_LIVE_START_MINIMIZED";
+
+/// One update pass: read the signed feed, download, verify (the plugin checks the signature against UPDATER_PUBKEY and
+/// refuses a mismatch), swap the exe in place. `now` (the tray item) restarts at once.
+async fn update(app: &tauri::AppHandle, now: bool) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if UPDATER_PUBKEY.is_empty() {
+        return Err("this build has no updater key (a dev build): updates are off".into());
+    }
+    if UPDATE_READY.load(Ordering::SeqCst) {
+        if now {
+            app.restart();
+        }
+        return Ok(());
+    }
+    let updater = app.updater_builder().pubkey(UPDATER_PUBKEY).build().map_err(|e| e.to_string())?;
+    let Some(up) = updater.check().await.map_err(|e| e.to_string())? else {
+        if let Some(t) = app.tray_by_id("vizier") {
+            let _ = t.set_tooltip(Some(format!("Eagle Live {} (up to date)", app.package_info().version)));
+        }
+        return Ok(());
+    };
+    let bytes = up.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let tmp = exe.with_extension("update.exe");
+    std::fs::write(&tmp, &bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    let swapped = self_replace::self_replace(&tmp).map_err(|e| format!("replace: {e}"));
+    let _ = std::fs::remove_file(&tmp);
+    swapped?;
+    UPDATE_READY.store(true, Ordering::SeqCst);
+    eprintln!("update: {} -> {} installed", app.package_info().version, up.version);
+    if let Some(t) = app.tray_by_id("vizier") {
+        let _ = t.set_tooltip(Some(format!("Eagle Live {} ready: minimize, or pick Check for updates to restart", up.version)));
+    }
+    if now {
+        app.restart();
+    }
+    Ok(())
+}
+
+fn out_of_sight(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .map(|w| w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true))
+        .unwrap_or(false)
+}
+
+fn restart_if_update_ready(app: &tauri::AppHandle) {
+    if UPDATE_READY.load(Ordering::SeqCst) && out_of_sight(app) {
+        // the restarted process inherits this environment: it comes back minimized, as the window was
+        std::env::set_var(START_MINIMIZED, "1");
+        app.restart();
+    }
+}
+
+async fn sleep(d: std::time::Duration) {
+    // tauri's async runtime is tokio; a blocking sleep on a spawn_blocking thread keeps this crate off a direct tokio dep
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }

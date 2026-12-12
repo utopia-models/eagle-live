@@ -1,4 +1,4 @@
-// One Vizier: three tabs (Calls, Prep, Prompter) and Settings, one codebase for the phone (com.utopia.eaglelive) and the web build the laptop's Tauri window loads.
+// One Vizier: tabs (Calls, Calendar, Prep, Prompter, Session) and Settings, one codebase for the phone (com.utopia.eaglelive) and the web build the laptop's Tauri window loads.
 import { useEffect, useState } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,6 +7,7 @@ import { cn } from "./lib/utils";
 import { call } from "./api";
 import { BUILD } from "./build";
 import Calls from "./screens/Calls";
+import Calendar from "./screens/Calendar";
 import Prep from "./screens/Prep";
 import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
@@ -18,7 +19,7 @@ import { glass, clearGlass, greyFill } from "./lib/glass";
 import { WIN_BUTTONS, hoverFill } from "./winbuttons";
 import { isDesktop, useClearWindow, useHitRects, useInteract, winCtl, startDrag, startResize, type Edge } from "./desktop";
 
-export const TABS = [["calls", "Calls", Calls], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
+export const TABS = [["calls", "Calls", Calls], ["calendar", "Calendar", Calendar], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
 type Id = (typeof TABS)[number][0];
 
 const ds = (o: Record<string, string>) => ({ dataSet: o }) as any;   // react-native-web data-* attributes
@@ -48,6 +49,19 @@ function Shell() {
   useAutoUpdate();   // OTA from the self-hosted update server (UTO-13905)
   // the desktop app's global Tab hotkey calls window.vizierTab (next panel), as on the classic page
   useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierTab = () => setTab(t => TABS[(TABS.findIndex(x => x[0] === t) + 1) % TABS.length][0]); return () => { delete w.vizierTab; }; }, []);
+  // Pushed updates: the server sends {type:"ui", web:<bundle>} on /feed when it connects and whenever main moves; a window running another bundle reloads itself.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || !/^https?:$/.test(location.protocol)) return;
+    const mine = [...document.scripts].map(x => x.src.match(/(index-[0-9a-f]+\.js)/)?.[1]).find(Boolean);
+    let ws: WebSocket | null = null, dead = false, timer: any;
+    const open = () => {
+      try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/feed?web=" + (mine ?? "")); } catch { return; }
+      ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === "ui" && m.web && mine && m.web !== mine) location.reload(); } catch {} };
+      ws.onclose = () => { if (!dead) timer = setTimeout(open, 3000); };
+    };
+    open();
+    return () => { dead = true; clearTimeout(timer); ws?.close(); };
+  }, []);
   // tell Vizier which tab is front and which build this is (GET /state shows app_build)
   useEffect(() => { call("/api/vizier/state/front", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, build: { sha: BUILD.sha, version: BUILD.version, built_at: 0 } }) }).catch(() => {}); }, [tab]);
   const Screen = TABS.find(t => t[0] === tab)![2];
@@ -63,7 +77,7 @@ function Shell() {
         <View {...ds({ tauriDragRegion: "" })} className="mr-1 h-[26px] w-[26px] overflow-hidden rounded-[7px]"><Image source={require("../assets/icon.png")} accessibilityLabel="Eagle Live" style={{ width: 26, height: 26 }} /></View>
         <View accessibilityRole="tablist" className="flex-1 flex-row items-center">
           {TABS.map(([id, label]) => (
-            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} className={cn("rounded-full px-3 py-1.5", tab === id && "bg-white/15")}>
+            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} className={cn("rounded-full py-1.5", desk ? "px-3" : "px-2", tab === id && "bg-white/15")}>
               <Text className={cn("text-[12px] font-medium", tab === id ? "text-white" : "text-white/75")}>{label}</Text>
             </Pressable>
           ))}

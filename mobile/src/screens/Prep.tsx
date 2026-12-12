@@ -10,6 +10,7 @@ import { cn } from "../lib/utils";
 import { call } from "../api";
 import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
+import { useArrowScroll } from "../arrowScroll";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
 import { answerText, cardFor, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
@@ -47,13 +48,13 @@ function StoryCardView({ c, big }: { c: StoryCard; big?: boolean }) {
 // Drill = spaced retrieval: the question, he answers out loud, the card is revealed, he taps HIT or MISS. Misses come back first next session.
 function Drill({ p, back }: { p: PackFull; back: () => void }) {
   const [st, setSt] = useState<DrillState | null>(null), [queue, setQueue] = useState<Question[]>([]), [i, setI] = useState(0), [show, setShow] = useState(false), [tally, setTally] = useState({ hit: 0, miss: 0 });
-  const key = "drill:" + p.venue;
+  const key = "drill:" + p.venue, sc = useArrowScroll();
   useEffect(() => { getKv<DrillState>(key, {}).then(s => { setSt(s); setQueue(drillQueue(p.questions ?? [], s, Date.now())); }); }, [key]);
   if (!st) return <View className="flex-1 p-4"><Text className="text-muted-foreground">Loading...</Text></View>;
   const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined;
   const tap = (hit: boolean) => { if (!q) return; const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
   return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold">Drill · {p.title}</Text>
@@ -92,10 +93,10 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
     setMore(m => !m);
     if (t.file && !filed) call("/api/vizier/prep/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: n.summary, start: n.start, end: n.end }) }).then(() => setFiled(true)).catch(() => {});
   };
-  const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({});
+  const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({}), sc = useArrowScroll();
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Next interview" disabled={!n} onPress={tapNext} className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
         <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
         {n ? (
@@ -139,6 +140,7 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 
 function Card({ venue, back }: { venue: string; back: () => void }) {
   const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [focus, setFocus] = useState<number | null>(null), [drill, setDrill] = useState(false), [mock, setMock] = useState<{ themes?: string[] } | null>(null), [debrief, setDebrief] = useState<string | null>(null), [past, setPast] = useState<RunRow[]>([]);
+  const sc = useArrowScroll();
   useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [venue, debrief, mock]);
   useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
@@ -147,7 +149,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
   if (mock) return <MockRoom venue={venue} title={p.title} themes={mock.themes} onClose={id => { setMock(null); if (id) setDebrief(id); }} />;
   const fq = focus === null ? undefined : (p.questions ?? [])[focus];
   if (fq) return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
       <Button variant="outline" size="sm" accessibilityLabel="Close answer" className="self-start" onPress={() => setFocus(null)}><Text className="text-sm">Back</Text></Button>
       <Text className="text-xl font-bold text-muted-foreground">{focus! + 1}. {fq.q}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open answer ${focus! + 1}`} onPress={() => setFocus(null)}>
@@ -157,7 +159,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
   );
   const iv = p.interview ?? {}, pr = p.process ?? {}, cov = coverage(p), tests = sourced(pr.tests), srcs = webSources(p);
   return (
-    <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>

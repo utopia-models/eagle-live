@@ -6,7 +6,7 @@ GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 whe
 POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> speech-to-text -> a score card
 GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
 GET /practice/providers          which calendar and speech-to-text this Vizier uses, and whether they are ready
-The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." is on; practice
+The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." (or one whose title or description bars AI, ask 9452) is on; practice
 happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): VIZIER_CALENDAR
 (none by default; an ICS feed, a JSON file, a command or a connector pack) and VIZIER_STT (bundled faster-whisper by default, or BYOK).
 """
@@ -48,12 +48,31 @@ def prep_dirs() -> list[Path]:
     return [Path(os.environ.get("VIZIER_PREP_DIR") or DATA / "prep"), HERE / "prep"]
 
 
+VENUE_RE = r"[a-z0-9][a-z0-9_-]{0,40}"
+
+
+def venue_of(name) -> str:
+    """A pack file stem or a requested name -> its venue slug ("Innovative Solutions" -> "innovative-solutions"); "" when nothing is left.
+    UTO-14072: GET /prep listed packs by raw file name and GET /prep/<venue> refused those names with "bad venue"; both now use this slug."""
+    s = re.sub(r"[^a-z0-9_-]+", "-", str(name or "").lower()).strip("-_")[:41].strip("-_")
+    return s if re.fullmatch(VENUE_RE, s) else ""
+
+
+def pack_files(dirs) -> dict[str, list[Path]]:
+    """venue slug -> its pack files, the first directory first (a file in DATA/prep wins over a shipped one). Only these files are ever opened."""
+    out: dict[str, list[Path]] = {}
+    for d in dirs:
+        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+            v = venue_of(f.stem)
+            if v:
+                out.setdefault(v, []).append(f)
+    return out
+
+
 def load_pack(venue: str) -> dict | None:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue or ""):
-        return None
-    for d in prep_dirs():
+    for f in pack_files(prep_dirs()).get(venue_of(venue), []):
         try:
-            p = json.loads((d / f"{venue}.json").read_text())
+            p = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
         if isinstance(p, dict) and isinstance(p.get("questions"), list):
@@ -101,9 +120,17 @@ def _parse(s) -> dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
 
 
+def bars_ai_event(e: dict) -> bool:
+    """An "AI interview..." title, or an event whose own title or description bars AI ("no AI", "AI tools are not allowed",
+    ask 9452: "when there's like an interview that says like no AI, then like Vizier acts in a different way")."""
+    import callpolicy
+    summ = str(e.get("summary") or "")
+    return bool(EVENT_RE.match(summ) or callpolicy.NO_AI_RE.search(f"{summ}\n{e.get('description') or ''}"))
+
+
 def match_interview(events: list[dict], now: dt.datetime) -> dict | None:
     for e in events or []:
-        if e.get("all_day") or e.get("status") == "cancelled" or not EVENT_RE.match(str(e.get("summary") or "")):
+        if e.get("all_day") or e.get("status") == "cancelled" or not bars_ai_event(e):
             continue
         s, en = _parse(e.get("start")), _parse(e.get("end"))
         if s and en and s <= now < en:
@@ -172,11 +199,10 @@ async def prep_next(_req):
     if why:
         return _j({"ok": False, "error": why, "refused": True}, 409)
     venues = {}
-    for d in prep_dirs():
-        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
-            pk = load_pack(f.stem)
-            if pk:
-                venues.setdefault(f.stem, str(pk.get("title") or f.stem))
+    for v in pack_files(prep_dirs()):
+        pk = load_pack(v)
+        if pk:
+            venues[v] = str(pk.get("title") or v)
     try:
         ev = await _read_events(1, 24 * 7) if _cal_on() else None
     except Exception as e:   # noqa: BLE001
@@ -342,10 +368,9 @@ async def providers_get(_req):
 
 def all_pack_questions() -> list[str]:
     out = []
-    for d in prep_dirs():
-        for f in sorted(d.glob("*.json")) if d.is_dir() else []:
-            p = load_pack(f.stem)
-            out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
+    for v in pack_files(prep_dirs()):
+        p = load_pack(v)
+        out += [q["q"] for q in (p or {}).get("questions", []) if q.get("q")]
     return list(dict.fromkeys(out))
 
 

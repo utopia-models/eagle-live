@@ -55,6 +55,9 @@ import player
 import practice
 import callrec
 import callrooms
+import calendar_view
+import session_data
+import session_rundown
 import livecoach
 import practice_live
 from prepgen import profile as prof, generate as pgen
@@ -271,26 +274,41 @@ def _list_text(v, n=12, cap=300) -> list[str]:
 FU_STATES = ("none", "drafted", "sent", "scheduled", "needs-you")
 
 
+def call_completed(lines: list[dict], b: dict) -> bool:
+    """Did the call actually happen? An explicit `completed` (bool) from the agent wins; otherwise a call is done only when both sides
+    spoke (a final ME line and a final THEM line). Tyler 12-11 (ask 9490): "TERAC workplace technology adoption 155 voice interview
+    it's saying done, but it's obviously not done": a call that was opened and ended with no conversation must never read "done"."""
+    if isinstance(b.get("completed"), bool):
+        return b["completed"]
+    sides = {str(l.get("ch") or l.get("speaker") or "").lower() for l in lines if l.get("final", True) and str(l.get("text") or "").strip()}
+    return {"me", "them"} <= sides
+
+
 def postcall_build(c, b: dict) -> dict:
     """The post-call panel's content, from POST /call/end. `summary`, `asks` (what they asked for), `followup` (status:
     none|drafted|sent|scheduled|needs-you, draft: text) and `build` (one line) come from the agent. Without `asks` the
-    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call."""
+    questions THEM asked (final lines with a "?") stand in, so the panel is never empty after a real call. `completed`
+    (call_completed) says whether the call really happened: the panel reads "done" only when it did."""
     lines = list(c.lines) if c else []
+    if not lines:   # a call opened by /calls/start or Start listening keeps its lines on the Calls transcript, not on a feed Call
+        lines = [{"ch": str(l.get("speaker") or "").lower(), "text": l.get("text", ""), "final": True}
+                 for l in CALLS.get("transcript") or [] if l.get("final")]
     asks = _list_text(b.get("asks"))
     if not asks:
         asks = [l["text"][:300] for l in lines if l.get("ch") == "them" and "?" in l["text"]][-8:]
     fu = b.get("followup") if isinstance(b.get("followup"), dict) else {}
     status = str(fu.get("status") or b.get("followup_status") or "none").lower()
     return {"call_id": c.id if c else None, "title": (c.title if c else "") or CALLS.get("title", ""),
-            "ended_at": time.time(), "lines": len(lines),
+            "ended_at": time.time(), "lines": len([l for l in lines if l.get("final", True)]),
             "summary": _calls_text(b.get("summary"), 3000), "asks": asks,
             "followup": {"status": status if status in FU_STATES else "none",
                          "draft": _calls_text(fu.get("draft") or b.get("followup_draft"), 3000)},
-            "build": _calls_text(b.get("build"), 300)}
+            "build": _calls_text(b.get("build"), 300), "completed": call_completed(lines, b)}
 
 
 async def call_end(req):
     b = await body(req)
+    media_id = (CALLS.get("media") or {}).get("call_id") if CALLS.get("active") else None   # the call actually open, when it was opened through /calls/start
     c = await end_call(req.app)
     await _media_release()    # the call's own room goes with it
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
@@ -298,7 +316,7 @@ async def call_end(req):
         CALLS["postcall"] = postcall_build(c, b)
     _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     _calls_save()
-    return web.json_response({"ok": True, "call_id": c.id if c else None, "lines": len(c.lines) if c else 0,
+    return web.json_response({"ok": True, "call_id": c.id if c else media_id, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"]})
 
 
@@ -1133,8 +1151,13 @@ def shipped_prep() -> Path:
     return Path(os.environ.get("VIZIER_SHIPPED_PREP") or HERE / "prep")
 
 
-def _prep_pack(path: Path) -> dict | None:
-    for p in (path, shipped_prep() / path.name):
+def _prep_files() -> dict[str, list[Path]]:
+    """venue slug -> pack files (PREP_DIR first). UTO-14072: the list and the open use the same slug, so every listed pack opens."""
+    return practice_live.pack_files((PREP_DIR, shipped_prep()))
+
+
+def _prep_pack(paths: list[Path]) -> dict | None:
+    for p in paths:
         try:
             d = json.loads(p.read_text())
         except (OSError, ValueError):
@@ -1155,11 +1178,10 @@ async def prep_list(req):
     if (b := await _prep_blocked()):
         return b
     rows = []
-    names = sorted({f.name for dd in (PREP_DIR, shipped_prep()) if dd.is_dir() for f in dd.glob("*.json")})
-    for n in names:
-        d = _prep_pack(PREP_DIR / n)
+    for v, paths in sorted(_prep_files().items()):
+        d = _prep_pack(paths)
         if d:
-            row = {"venue": n[:-5], "title": str(d.get("title") or n[:-5]), "questions": len(d.get("questions") or [])}
+            row = {"venue": v, "title": str(d.get("title") or v), "questions": len(d.get("questions") or [])}
             if (d.get("interview") or {}).get("when"):
                 row["when"] = d["interview"]["when"]
             if (d.get("interview") or {}).get("format"):
@@ -1172,13 +1194,11 @@ async def prep_pack(req):
     """GET /prep/{venue}: one pack: {venue, title, questions: [{q, a, source}]}."""
     if (b := await _prep_blocked()):
         return b
-    venue = req.match_info["venue"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
-        return bad("bad venue", 400)
-    d = _prep_pack(PREP_DIR / f"{venue}.json")
+    venue = practice_live.venue_of(req.match_info["venue"])
+    d = _prep_pack(_prep_files().get(venue, [])) if venue else None
     if d is None:
-        return bad("no pack for " + venue, 404)
-    return web.json_response({"ok": True, "venue": venue, **d})
+        return bad("no prep pack for " + (venue or repr(req.match_info["venue"][:60])), 404)
+    return web.json_response({"ok": True, **d, "venue": venue})
 
 
 # ---------- PREP GENERATION + PROFILE (UTO-11765). Profile: $VIZIER_DATA/profiles/<user>.json, 0600; writes need the write secret ----------
@@ -2331,6 +2351,15 @@ def git_head(root: Path = ROOT) -> str | None:
     return None
 
 
+def web_bundle() -> str:
+    """The Expo web build's entry script name (app/expo-web/index.html), the id a running window compares with its own."""
+    try:
+        m = re.search(r"/_expo/static/js/web/(index-[0-9a-f]+\.js)", (WEB_DIST / "index.html").read_text())
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
 def ui_version() -> dict:
     """{"commit": the checkout's HEAD, "hash": 12 hex of every served file in app/ui (name + bytes)}. The hash is recomputed
     only when a file's size or mtime changed, so the per-second poll costs a few stat() calls."""
@@ -2344,7 +2373,7 @@ def ui_version() -> dict:
         for f in files:
             h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
         _UI_HASH.update(key=key, hash=h.hexdigest()[:12])
-    return {"commit": git_head(), "hash": _UI_HASH["hash"]}
+    return {"commit": git_head(), "hash": _UI_HASH["hash"], "web": web_bundle()}
 
 
 WEB_DIST = Path(os.environ.get("VIZIER_WEB_DIST") or ROOT / "app" / "expo-web")   # the Expo web export (mobile/dist): the one app, served at /app
@@ -2396,6 +2425,9 @@ async def feed(req):
     S(req.app).feed.clients.add(ws)
     c = S(req.app).call
     await ws.send_json({"type": "status", "text": f"call {c.id} live" if c else "no call", "t": time.time()})
+    mine = req.query.get("web")   # a window says which bundle it runs; a different one is told at once (it reloads itself)
+    if mine and web_bundle() and mine != web_bundle():
+        await ws.send_json({"type": "ui", "web": web_bundle()})
     if c:   # a window that opens mid-call gets the last lines it would have drawn
         for line in c.lines[-8:]:
             await ws.send_json({"type": "line", **line})
@@ -2454,6 +2486,26 @@ def main():
                 backlog=512, keepalive_timeout=15)
 
 
+async def push_ui_changes(app: web.Application):
+    """cleanup_ctx: when the checkout's Expo web bundle changes (gitops moved main), tell every open window at once over
+    /feed ({"type": "ui", "web": <entry script>}); a window running another bundle reloads itself. No polling by the window."""
+    async def watch():
+        last = web_bundle()
+        while True:
+            await asyncio.sleep(3)
+            cur = web_bundle()
+            if cur and cur != last:
+                last = cur
+                for ws in list(app[STATE].feed.clients):
+                    try:
+                        await ws.send_json({"type": "ui", "web": cur})
+                    except Exception:  # noqa: BLE001
+                        pass
+    task = asyncio.get_running_loop().create_task(watch())
+    yield
+    task.cancel()
+
+
 async def close_feeds(app: web.Application):
     """on_shutdown: close every /feed WebSocket (1001 Going Away) so the graceful stop is not held open by them."""
     for ws in list(app[STATE].feed.clients):
@@ -2477,7 +2529,7 @@ def calls_path() -> Path:
 
 def _calls_blank() -> dict:
     return {"title": "", "active": False, "updated_at": 0, "transcript": [], "cards": [], "next_id": 1,
-            "mode": "copilot", "brief": "", "postcall": None, "armed": None, "rec_id": "",
+            "mode": "copilot", "brief": "", "briefs": {}, "event_id": "", "postcall": None, "armed": None, "rec_id": "",
             "media": None}   # media: {call_id, room, media} of the call's own LiveKit room (callrooms.py), None without one
 
 
@@ -2636,26 +2688,64 @@ async def calls_analysis(req):
                               "analysis": calls_analysis_view()})
 
 
+ROOM_URL = os.environ.get("VIZIER_ROOM_HEALTH", "http://127.0.0.1:8830/health")   # the voice room's ears /health (Ra)
+_ROOM: dict = {"t": 0.0, "v": None}
+
+
+async def room_view():
+    """The voice room's real state for the status pill: {mode, ears, mouth, mic_live}, read from ears /health (cached 2 s).
+    None when the room does not answer: the pill then shows only the call state."""
+    if time.time() - _ROOM["t"] < 2:
+        return _ROOM["v"]
+    v = None
+    try:
+        import aiohttp
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=1.5)) as cs:
+            async with cs.get(ROOM_URL) as r:
+                h = await r.json()
+        v = {"mode": h.get("mode"), "ears": bool(h.get("ears")), "mouth": bool(h.get("mouth")),
+             "mic_live": any(c.get("mic_live") for c in (h.get("clients") or []))}
+    except Exception:  # noqa: BLE001
+        v = None
+    _ROOM.update(t=time.time(), v=v)
+    return v
+
+
 async def calls_state(req):
-    return web.json_response({"ok": True, "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
-                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": CALLS.get("brief", ""), "postcall": CALLS.get("postcall"),
+    return web.json_response({"ok": True, "room": await room_view(), "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
+                              "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
                               "analysis": calls_analysis_view()})
 
 
 # Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
 # capture refuses to start and refuses lines. Practice runs before it, never during (a separate store: /calls/practice).
+# The same holds for any interview whose own words bar AI (ask 9452, Tyler 12-10: "when there's like an interview that says like
+# no AI, then like Vizier acts in a different way, that is good"): "no AI" / "AI tools not allowed" in the title, or in the brief
+# or invite notes the calendar side armed it with (POST /calls/arm marks armed.no_ai). One rule: callpolicy.bars_ai.
 AI_INTERVIEW_RE = re.compile(r"\bAI[\s_-]*interview\b", re.I)
+NO_AI_ARM_TTL = 2 * 3600   # an armed no-AI mark binds an untitled start this long after the last arm, never a later call
+
+
+def _bars_ai(*texts) -> bool:
+    import callpolicy
+    return callpolicy.bars_ai(*texts)
 
 
 def policy_off(title) -> bool:
-    return bool(AI_INTERVIEW_RE.search(str(title or "")))
+    t = str(title or "")
+    if AI_INTERVIEW_RE.search(t) or _bars_ai(t):
+        return True
+    armed = CALLS.get("armed") or {}
+    if not armed.get("no_ai") or time.time() - float(armed.get("t") or 0) > NO_AI_ARM_TTL:   # the calendar side re-arms every pass
+        return False
+    return not t.strip() or t.strip() == str(armed.get("title") or "").strip()
 
 
 def capture_refused(what: str, title) -> "web.Response":
-    print(f"vizier: AI interview: capture refused ({what}) for event {str(title)[:120]!r}: policy off", flush=True)
+    print(f"vizier: no-AI interview: capture refused ({what}) for event {str(title)[:120]!r}: policy off", flush=True)
     return web.json_response({"ok": False, "refused": True, "policy": "off",
-                              "error": "AI interview: capture is off during this event"}, status=409)
+                              "error": "AI interview: capture is off during this event (the interview bars AI)"}, status=409)
 
 
 
@@ -2721,11 +2811,29 @@ async def calls_start(req):
     return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "recording": CALLS["rec_id"]})
 
 
+def _armed_event_id(title=None) -> str:
+    """The calendar event id of the armed call, when the call being opened is that one (same title, or no title given)."""
+    a = CALLS.get("armed") or {}
+    t = _calls_text(title, 200) if title else ""
+    return a.get("event_id", "") if a.get("event_id") and (not t or t == a.get("title")) else ""
+
+
+def call_brief() -> str:
+    """The brief of THIS call: briefs[event_id] of the open (or armed, before it opens) call. A call with no event id keeps the one
+    hand-set brief (MCP set_brief); a calendar call with no brief gets "" (the copilot then says there is none), never another call's."""
+    eid = CALLS.get("event_id") if CALLS.get("active") else (CALLS.get("armed") or {}).get("event_id", "")
+    if eid:
+        return (CALLS.get("briefs") or {}).get(eid, "")
+    return CALLS.get("brief", "")
+
+
 def _open_call(title, media: dict | None = None) -> None:
     """The flip shared by POST /calls/start and POST /calls: a fresh transcript and cards, mode and brief kept."""
-    keep = {k: CALLS.get(k) for k in ("mode", "brief")}   # set before the call, kept through it
+    keep = {k: CALLS.get(k) for k in ("mode", "brief", "briefs")}   # set before the call, kept through it
+    eid = _armed_event_id(title)
     CALLS.update(_calls_blank())
     CALLS.update(keep)   # (armed is not kept: starting the call is the flip)
+    CALLS["event_id"] = eid   # the open call records which calendar event it is (its brief is briefs[eid])
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(title, 200)
     CALLS["active"] = True
@@ -2904,10 +3012,12 @@ async def calls_listen(req):
     b = await body(req)
     if CALLS.get("active"):
         return web.json_response({"ok": True, "title": CALLS["title"], "active": True, "already": True})
-    keep = {k: CALLS.get(k) for k in ("mode", "brief")}
+    keep = {k: CALLS.get(k) for k in ("mode", "brief", "briefs")}
     title = _calls_text(b.get("title"), 200) or (CALLS.get("armed") or {}).get("title") or CALLS.get("title") or ""
+    eid = _armed_event_id(title)
     CALLS.update(_calls_blank())
     CALLS.update(keep)
+    CALLS["event_id"] = eid
     _CALLS_PARTIAL.clear()
     CALLS["title"] = title
     CALLS["active"] = True
@@ -2920,7 +3030,9 @@ async def calls_reset(req):
     if not write_allowed(req):
         return bad("writes need the X-Vizier-Write secret", 403)
     await _media_release()
+    keep = CALLS.get("briefs") or {}   # the calendar's briefs outlive a reset, like brief.json did
     CALLS.update(_calls_blank())
+    CALLS["briefs"] = keep
     _CALLS_PARTIAL.clear()
     _calls_save()
     return web.json_response({"ok": True, "active": False})
@@ -3000,22 +3112,124 @@ async def calls_ask(req):
 
 
 async def calls_arm(req):
-    """POST /calls/arm {"title", "markdown"?, "mode"?} (display API auth): the calendar's side. Brief loaded, call NOT started and
+    """POST /calls/arm {"title", "markdown"?, "mode"?, "notes"?, "no_ai"?} (display API auth): the calendar's side. Brief loaded, call NOT started and
     nothing listening: capture and the copilot act only on an open call (active), and only the person flips that
     (POST /calls/start). Arming never sets active and never touches the transcript or cards."""
     b = await body(req)
+    was_no_ai = bool((CALLS.get("armed") or {}).get("no_ai"))
     if b.get("mode") is not None:
         m = _norm_mode(b.get("mode"))
         if m is None:
             return bad('"mode" must be one of: ' + ", ".join(CALLS_MODES))
         CALLS["mode"] = m
+    elif was_no_ai and calls_mode() == "listen":
+        CALLS["mode"] = "copilot"   # the listen mode a no-AI arm set ends with that call; the next call is copilot again
+    eid = _calls_text(b.get("event_id"), 200)
     if b.get("markdown"):
-        CALLS["brief"] = str(b["markdown"]).strip()[:20000]
-    CALLS["armed"] = {"title": _calls_text(b.get("title"), 200), "t": time.time()}
+        md = str(b["markdown"]).strip()[:20000]
+        if eid:
+            CALLS.setdefault("briefs", {})[eid] = md   # keyed by calendar event id: arming the next call never overwrites this one's
+        else:
+            CALLS["brief"] = md
+    CALLS["armed"] = {"title": _calls_text(b.get("title"), 200), "t": time.time(), "event_id": eid}
+    # A no-AI interview (ask 9452): the title, the brief or the invite notes bar AI, or the caller says so. The call is armed
+    # `off`: listen mode (no card ever kept or drawn) and policy_off refuses capture for this title.
+    if b.get("no_ai") is True or _bars_ai(b.get("title"), b.get("markdown"), b.get("notes")):
+        CALLS["armed"]["no_ai"] = True
+        CALLS["mode"] = "listen"
+        CALLS["cards"] = []
     if not CALLS["active"]:
         CALLS["title"] = CALLS["armed"]["title"] or CALLS["title"]
     _calls_save()
-    return web.json_response({"ok": True, "armed": CALLS["armed"], "active": bool(CALLS["active"])})
+    return web.json_response({"ok": True, "armed": CALLS["armed"], "active": bool(CALLS["active"]), "mode": calls_mode(),
+                              "policy": "off" if CALLS["armed"].get("no_ai") else None})
+
+
+def _event_prep(ev: dict) -> str:
+    """The Prep of a calendar event with no hand-made brief: who, when, where (the event itself, never a guess about the people)."""
+    rows = [f"# {ev.get('summary') or 'Call'}", "", f"- When: {ev.get('day_label', '')} {ev.get('time', '')}".rstrip()]
+    if ev.get("attendees"):
+        rows.append("- With: " + ", ".join(ev["attendees"]))
+    if ev.get("location"):
+        rows.append(f"- Where: {ev['location']}")
+    if ev.get("join_url"):
+        rows.append(f"- Link: {ev['join_url']}")
+    return "\n".join(rows)
+
+
+async def calendar_join(req):
+    """POST /calendar/join {"id"} (display API auth): the one-click Join of the Calendar tab (UTO-13840, Granola's notification click).
+    Finds the event in a fresh calendar read, arms its call (title, event id, Prep brief; the same no-AI policy as /calls/arm), opens the
+    call (capture starts) unless the policy bars AI for it or another call is open, and answers the meeting's join_url for the app to open."""
+    b = await body(req)
+    ev = await calendar_view.find_event(str(b.get("id") or "").strip(), wrap=practice_live._full_speed)
+    if not ev:
+        return bad("no such event in the next days (the calendar changed? reload the Calendar tab)", 404)
+    title, eid = _calls_text(ev.get("summary"), 200), ev["id"]
+    out = {"ok": True, "id": eid, "title": title, "join_url": ev.get("join_url", ""), "started": False, "prep": True}
+    if CALLS.get("active") and CALLS.get("event_id") != eid:
+        out.update(reason=f"a call is already open ({CALLS.get('title')}): end it first", prep=False)
+        return web.json_response(out)
+    no_ai = _bars_ai(title, None, ev.get("description"))
+    briefs = CALLS.setdefault("briefs", {})
+    briefs.setdefault(eid, _event_prep(ev))
+    if not CALLS.get("active"):
+        if no_ai:
+            CALLS["mode"], CALLS["cards"] = "listen", []
+        elif bool((CALLS.get("armed") or {}).get("no_ai")) and calls_mode() == "listen":
+            CALLS["mode"] = "copilot"
+        CALLS["armed"] = {"title": title, "t": time.time(), "event_id": eid, **({"no_ai": True} if no_ai else {})}
+        CALLS["title"] = title
+    if CALLS.get("active"):
+        out.update(started=True, already=True)
+    elif policy_off(title):
+        out.update(policy="off", reason="AI interview: capture is off during this event (the interview bars AI)")
+        print(f"vizier: no-AI interview: capture refused (calendar join) for event {title[:120]!r}: policy off", flush=True)
+    else:
+        why = await practice_live.capture_block("capture")
+        if why:
+            out.update(reason=why)
+        else:
+            await _media_release()
+            _open_call(title, await _call_media())
+            out.update(started=True, recording=CALLS["rec_id"])
+    _calls_save()
+    return web.json_response(out)
+
+
+async def calls_briefs_set(req):
+    """POST /calls/briefs {"briefs": [{"id"|"event_id", "title"?, "markdown"?, ...}]} (display API auth, like /calls/arm): the calendar's briefs,
+    stored by calendar event id. A brief with no "markdown" is rendered from its fields (goal, profile, history, ...). Never starts a call."""
+    b = await body(req)
+    items = b.get("briefs")
+    if not isinstance(items, list):
+        return bad('"briefs" must be a list')
+    store, n = CALLS.setdefault("briefs", {}), 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        eid = _calls_text(it.get("event_id") or it.get("id"), 200)
+        md = str(it.get("markdown") or _brief_markdown(it)).strip()[:20000]
+        if eid and md:
+            store[eid] = md
+            n += 1
+    for k in list(store)[:-200]:   # bounded
+        store.pop(k, None)
+    _calls_save()
+    return web.json_response({"ok": True, "stored": n, "events": len(store)})
+
+
+def _brief_markdown(b: dict) -> str:
+    p = b.get("person") or {}
+    who = ", ".join(x for x in (p.get("name"), p.get("role"), b.get("company")) if x)
+    out = [f"# {b.get('title', '')}"] + ([who] if who else [])
+    for head, key in (("Goal", "goal"), ("Profile", "profile"), ("History", "history"), ("Last call", "last_call"), ("Ask", "ask")):
+        v = b.get(key)
+        if v:
+            out += ["", f"## {head}"] + ([str(v)] if isinstance(v, str) else [f"- {x}" for x in v])
+    if b.get("questions"):
+        out += ["", "## Likely questions"] + [f"- **{q.get('q')}** {q.get('a')}" for q in b["questions"] if isinstance(q, dict)]
+    return "\n".join(out) if len(out) > 1 else ""
 
 
 async def calls_brief_set(req):
@@ -3056,6 +3270,7 @@ async def calls_postcall_set(req):
         new["followup"] = {**cur.get("followup", {"status": "none", "draft": ""}),
                            **({"draft": new["followup"]["draft"]} if new["followup"]["draft"] else {})}
     new["call_id"], new["title"], new["lines"] = cur.get("call_id"), cur.get("title", ""), cur.get("lines", 0)
+    new["completed"] = b["completed"] if isinstance(b.get("completed"), bool) else bool(cur.get("completed", cur.get("lines", 0)))
     new["ended_at"] = cur.get("ended_at", new["ended_at"])
     CALLS["postcall"] = new
     _calls_save()
@@ -3064,7 +3279,7 @@ async def calls_postcall_set(req):
 
 # ---------- SESSION: the day's plan as a checklist (Eagle's session-plan.json) ----------
 # GET /api/vizier/session. The plan is a small JSON Eagle writes ($VIZIER_SESSION_PLAN, default ~eagle/.claude/state/session-plan.json):
-#   {"title", "since": <epoch s>, "items": [{"id", "title", "detail"?, "signal"?: "<key>", "done"?: bool}]}
+#   {"title", "goal"?: "<what Tyler and Eagle are working on, one sentence>", "since": <epoch s>, "items": [{"id", "title", "detail"?, "signal"?: "<key>", "done"?: bool}]}
 # An item is checked when its own `done` is true or its `signal` key is truthy in session-signals.json (beside the plan; the fleet's signal
 # writers put the calendar booking, the Terac completion email, send ledgers and cards there). Videos recorded = distinct scripts in
 # take_log.jsonl since `since`; calls booked and paid work started come from signals.counts. The first unchecked item is `current`.
@@ -3078,10 +3293,15 @@ def _json_file(p: Path):
         return None
 
 
+# Who the session is between, shown at the top of the Session tab so it says plainly whose session it is (UTO-13900, Tyler 12-11:
+# "for what Agent Eagle and I are on the session ... the session in itself is not clear at all").
+SESSION_WITH = os.environ.get("VIZIER_SESSION_WITH") or "You and Agent Eagle"
+
+
 def session_view() -> dict:
     plan = _json_file(SESSION_PLAN)
     if not isinstance(plan, dict) or not isinstance(plan.get("items"), list):
-        return {"ok": True, "plan": False}
+        return {"ok": True, "plan": False, "with": SESSION_WITH}
     sig = _json_file(SESSION_PLAN.with_name("session-signals.json")) or {}
     since = float(plan.get("since") or 0)
     items, cur = [], None
@@ -3094,7 +3314,9 @@ def session_view() -> dict:
         items.append({"id": str(it.get("id") or i), "title": str(it.get("title") or ""), "detail": str(it.get("detail") or ""), "done": done})
     takes = {str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")}
     counts = sig.get("counts") if isinstance(sig.get("counts"), dict) else {}
-    return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "items": items, "current": cur,
+    return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "goal": str(plan.get("goal") or ""),
+            "since": since or None, "with": SESSION_WITH, "items": items, "current": cur,
+            "now": items[cur]["title"] if cur is not None else "",
             "end": {"calls_booked": int(counts.get("calls_booked") or 0), "paid_started": int(counts.get("paid_started") or 0),
                     "videos_recorded": max(len(takes), int(counts.get("videos_recorded") or 0))}}
 
@@ -3139,8 +3361,31 @@ async def session_note_post(req):
     return web.json_response({"ok": True, "note": n, "notes": len(notes)})
 
 
+async def session_status_post(req):
+    """POST /session/status {"doing": "text"|{text,ref?,link?}, "next": [..], "blocked": [..]}: the Session tab's DOING NOW / NEXT / BLOCKED strip
+    (MCP set_session_status). Auth: the X-Vizier-Write secret, or the display token like /session/note. Each line's UTO-N / PR #N becomes its link.
+    The strip shows this for STATUS_FRESH (10 min), then falls back to what session.md says."""
+    if write_allowed(req):
+        try:
+            b = await req.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return bad("body is not JSON")
+        if not isinstance(b, dict):
+            return bad("body must be a JSON object")
+    else:
+        b = await body(req)
+    st = session_data.status_norm(b)
+    if not st["doing"] and not st["next"] and not st["blocked"]:
+        return bad('give at least one of "doing", "next", "blocked"')
+    try:
+        atomic_write(session_data.STATUS_PATH, json.dumps({**st, "t": time.time()}))
+    except OSError as e:
+        return bad(f"cannot write the status: {e.strerror}", 500)
+    return web.json_response({"ok": True, "doing": bool(st["doing"]), "next": len(st["next"]), "blocked": len(st["blocked"])})
+
+
 async def session_plan_post(req):
-    """POST /session/plan {"title"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
+    """POST /session/plan {"title"?, "goal"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
     (MCP set_session_plan). It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
     b = await body(req)
     items = b.get("items")
@@ -3154,7 +3399,8 @@ async def session_plan_post(req):
         norm.append({"id": str(x.get("id") or f"i{i + 1}"), "title": _calls_text(x["title"], 200), "detail": _calls_text(x.get("detail"), 300),
                      **({"signal": str(x["signal"])[:60]} if x.get("signal") else {}), "done": bool(x.get("done"))})
     old = _json_file(SESSION_PLAN) if isinstance(_json_file(SESSION_PLAN), dict) else {}
-    plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120),
+    goal = b.get("goal") if b.get("goal") is not None else old.get("goal")
+    plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120), "goal": _calls_text(goal, 300),
             "since": float(b.get("since") or old.get("since") or time.time()), "items": norm}
     try:
         SESSION_PLAN.parent.mkdir(parents=True, exist_ok=True)
@@ -3164,9 +3410,64 @@ async def session_plan_post(req):
     return web.json_response({"ok": True, "items": len(norm)})
 
 
+async def rundown_build() -> dict:
+    """The Session tab's run-of-show (UTO-13842): fleet feed + prompter queue + today's calendar + Eagle's plan, ranked by money, with now / next."""
+    now = dt.datetime.now(dt.timezone.utc)
+    raw, errors = [], {}
+    sources = (("fleet", lambda: session_rundown.src_fleet(DATA)), ("prompter", lambda: session_rundown.src_prompter(queue_load())),
+               ("plan", lambda: session_rundown.src_plan(_json_file(SESSION_PLAN))))
+    for name, fn in sources:
+        try:
+            raw.append((name, await asyncio.to_thread(fn)))
+        except Exception as e:   # one failed source never blanks the list
+            errors[name] = str(e)[:160]
+    try:
+        up = await calendar_view.upcoming({"days": "1"}, wrap=practice_live._full_speed)
+        raw.append(("calendar", session_rundown.src_calendar(up.get("events", []), now)))
+    except Exception as e:
+        errors["calendar"] = str(e)[:160]
+    since = dt.datetime.now(session_rundown.CAIRO).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    videos = len({str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")})
+    return session_rundown.build(raw, session_rundown.state_load(DATA / "session-rundown.json"), now, videos, errors)
+
+
+async def session_rundown_get(req):
+    """GET /api/vizier/session/rundown: today's blocks in order, each with why / minutes / ready material / state, plus now, next and the end-of-session summary."""
+    return web.json_response({"ok": True, **await rundown_build()})
+
+
+async def session_block_post(req):
+    """POST /session/block {"id", "state": "done"|"skip"|"open", "outcome"?}: Done / Skip on one block with the outcome recorded (Tyler's tap, or Eagle for him).
+    Auth: the X-Vizier-Write secret, or the display token like /session/note."""
+    if write_allowed(req):
+        try:
+            b = await req.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return bad("body is not JSON")
+        if not isinstance(b, dict):
+            return bad("body must be a JSON object")
+    else:
+        b = await body(req)
+    bid = str(b.get("id") or "").strip()
+    if not bid:
+        return bad('"id" is required')
+    path = DATA / "session-rundown.json"
+    try:
+        st = session_rundown.state_set(session_rundown.state_load(path), dt.datetime.now(dt.timezone.utc), bid, str(b.get("state") or ""), str(b.get("outcome") or ""))
+        atomic_write(path, json.dumps(st))
+    except ValueError as e:
+        return bad(str(e))
+    except OSError as e:
+        return bad(f"cannot write the rundown: {e.strerror}", 500)
+    return web.json_response({"ok": True, **await rundown_build()})
+
+
 async def session_get(req):
+    """GET /api/vizier/session: the Session tab. "data" = session_data.build(): ONE header line + the newest-first log, computed from the
+    ledger, take hub, fleet-whatchanged and cards (never a hand-written title). plan/notes stay for old clients; the tab no longer shows them."""
     v = session_view()
-    return web.json_response({**v, "notes": sorted(session_notes(), key=lambda n: -n.get("t", 0))[:60]})
+    data = await asyncio.to_thread(session_data.build)
+    return web.json_response({**v, "data": data, "notes": sorted(session_notes(), key=lambda n: -n.get("t", 0))[:60]})
 
 
 # ---------- PRACTICE: the mock AI interviewer (before an interview, never during) ----------
@@ -3319,6 +3620,7 @@ def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
     app.on_shutdown.append(close_feeds)
+    app.cleanup_ctx.append(push_ui_changes)
     r = app.router
     r.add_get("/", page)
     r.add_get("/health", health)
@@ -3344,6 +3646,7 @@ def make_app() -> web.Application:
     r.add_get("/prompter/goto", prompter_goto)
     r.add_get("/qc", qc)
     practice_live.register(r, set_mode=_practice_set_mode, app=app)
+    calendar_view.register(r, wrap=practice_live._full_speed)   # the Calendar tab (UTO-13896): GET /calendar, /api/vizier/calendar
     r.add_get("/practice", practice_page)
     r.add_get("/api/vizier/practice", practice_page)
     r.add_get("/calls/state", calls_state)
@@ -3353,6 +3656,8 @@ def make_app() -> web.Application:
     r.add_post("/calls/transcript", calls_transcript)
     r.add_post("/calls/card", calls_card)
     r.add_post("/calls/start", calls_start)
+    for _pre in ("", "/api/vizier"):
+        r.add_post(_pre + "/calendar/join", calendar_join)   # the Calendar tab's one-click Join (UTO-13840)
     r.add_post("/calls/reset", calls_reset)
     r.add_post("/calls/clear", calls_clear)
     r.add_post("/calls/heartbeat", calls_heartbeat)
@@ -3362,6 +3667,7 @@ def make_app() -> web.Application:
     r.add_get("/calls/policy", calls_policy_settings)
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
+    r.add_post("/calls/briefs", calls_briefs_set)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
     r.add_get("/calls/recordings", rec_list)
@@ -3397,6 +3703,10 @@ def make_app() -> web.Application:
     r.add_get("/session", session_get)
     r.add_post("/session/note", session_note_post)
     r.add_post("/session/plan", session_plan_post)
+    r.add_post("/session/status", session_status_post)
+    r.add_get("/api/vizier/session/rundown", session_rundown_get)
+    r.add_get("/session/rundown", session_rundown_get)
+    r.add_post("/session/block", session_block_post)
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)

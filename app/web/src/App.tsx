@@ -25,6 +25,7 @@ const Header = memo(function Header() {
     <header data-tauri-drag-region="">
       <span id="dot" title="link to the Eagle Live server"></span>
       <b data-tauri-drag-region="" title="drag to move Eagle Live; its edges resize it">Eagle Live</b>
+      <button className="tab cal" id="tab-cal" title="Calendar: coming up in the next 7 days with a Join button, and your past calls">Calendar</button>
       <span className="tab ts" id="tab-tscript" title="VSLs: the VSL being recorded, its spoken beats, read-only; nothing highlights or scrolls by itself">VSLs</span>
       <span className="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
       <span className="tab set" id="tab-settings" title="SETTINGS: every Eagle setting; arrows change them">SETTINGS</span>
@@ -82,6 +83,8 @@ const Panes = memo(function Panes() {
         <div id="callsbrief" className="callspanel" hidden></div>
         <div id="callspost" className="callspanel" hidden></div>
       </section>
+      <section className="mode" id="m-cal"><div className="panel" id="p-cal"></div>
+        <div className="keylegend"><Kbd>Tab</Kbd> next panel <Kbd>↑ ↓</Kbd> scroll <Kbd>Enter</Kbd> join the next meeting <span className="note">Join opens the meeting, its Prep and starts listening · read only, your calendar is never edited</span></div></section>
       <section className="mode" id="m-settings"><div className="panel" id="p-settings"></div>
         <div id="keylegend-s" className="keylegend"><Kbd>Tab</Kbd> next panel <Kbd>↑ ↓</Kbd> pick a setting <Kbd>← →</Kbd> change it <Kbd>Alt+V</Kbd> show / hide</div></section>
       <section className="mode" id="m-tscript"><div className="panel" id="p-tscript"></div>
@@ -101,6 +104,7 @@ export default function App() {
       <Header />
       <ModeBar />
       <div id="clipbanner" hidden style={{ flex: "0 0 auto", padding: "6px 10px", background: "var(--destructive)", color: "var(--foreground)", font: "700 14px var(--font-sans)" }}></div>
+      <div id="calalert" hidden></div>
       <div id="jobhdr" title="the job, niche, one-shot system and take number (from the script's title line)"></div>
       <div id="cfg"><span>server</span><input id="srv" spellCheck={false} /><Button id="srv-save">save</Button></div>
       <audio id="callaudio" autoPlay></audio>
