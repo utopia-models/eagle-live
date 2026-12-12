@@ -46,7 +46,7 @@ def component(d: dict) -> dict:
     a = (d.get("metadata") or {}).get("annotations") or {}
     tool = a.get(A + "main-tool") or a.get(A + "tool") or a.get(A + "tech") or a.get(A + "source-path") or (_split(a.get(A + "runs")) or [""])[0]
     return {"name": d["metadata"]["name"], "type": (d.get("spec") or {}).get("type", ""), "tool": str(tool),
-            "kit": _split(a.get(A + "kit") or a.get(A + "resource-kit")), "prior_art": str(a.get(A + "prior-art") or ""),
+            "kit": _split(a.get(A + "kit") or a.get(A + "resource-kit") or a.get(A + "kit-ids")), "prior_art": str(a.get(A + "prior-art") or ""),
             "description": str(d["metadata"].get("description") or "")[:200]}
 
 
@@ -77,4 +77,25 @@ def build(item: dict, spoken_sections) -> dict:
     out["domain"] = {"name": dom, "title": (dd or {}).get("metadata", {}).get("title") or dom}
     out["system"] = {"name": name, "title": sysdoc["metadata"].get("title") or name, "description": str(sysdoc["metadata"].get("description") or "")[:300]}
     out["components"] = [component(d) for d in ds if d.get("kind") == "Component" and (d.get("spec") or {}).get("system") == name]
+    return with_header(out, meta.get("header"))
+
+
+def with_header(out: dict, h) -> dict:
+    """The producer's generated header (fleet eagle/video/video_header.py, meta.header, schema video-header-v1; fleet UTO-16087): the tools it detected in each
+    component's code fill that component's tool, its resource-kit entries (with what each one is) fill the kit, and the template, the tool list and the
+    script's own facts (sections, look, sources, diagram, spec verdict) ride along as `header`. No header = the catalog alone, as before."""
+    if not isinstance(h, dict) or h.get("schema") != "video-header-v1":
+        return out
+    by = {c.get("name"): c for c in h.get("components") or [] if isinstance(c, dict)}
+    for c in out["components"]:
+        g = by.get(c["name"])
+        if not g:
+            continue
+        if g.get("tools"):
+            c["tool"] = ", ".join(g["tools"])
+            c["tools"] = list(g["tools"])
+        if g.get("kit"):
+            c["kit"] = [k["id"] + (f" ({k['target']})" if k.get("target") else "") for k in g["kit"]]
+        c["stage"], c["verdict"] = g.get("stage", ""), g.get("verdict")
+    out["header"] = {k: h.get(k) for k in ("template", "tools", "kit", "script", "generated_from")}
     return out

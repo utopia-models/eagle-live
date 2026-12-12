@@ -20,8 +20,13 @@ const flat = (d: any): View_ => ({
   lines: (d?.sections ?? []).flatMap((s: any) => (s.lines ?? []).map((l: any) => String(l.text ?? l))), pos: d?.queue?.pos ?? 0, count: d?.queue?.count ?? 0,
 });
 
-type Ctx = { error?: string; domain?: { title: string } | null; system?: { title: string; description?: string } | null; components: { name: string; tool: string; kit: string[]; prior_art: string }[];
-  script_version?: number | null; words: number; seconds: number; spec?: string | null; script_file?: string | null };
+// header: the producer's generated top section (fleet eagle/video/video_header.py, meta.header; fleet UTO-16087), passed through by GET /queue/item-context.
+type Hdr = { template?: { title?: string; video_types?: string; kit?: Record<string, string> } | null; tools?: string[]; kit?: { id: string; target?: string | null }[];
+  script?: { title?: string; sections?: { heading: string; seconds: number }[]; spec?: string; spec_ok?: boolean; problems?: string[]; look?: { letter: string; render?: string; face?: string; subtitles?: boolean };
+    sources?: string[]; diagram?: string | null }; generated_from?: { catalog?: string[]; catalog_sha?: string; kit_map?: string | null; code?: string } };
+type Ctx = { error?: string; domain?: { title: string } | null; system?: { title: string; description?: string } | null;
+  components: { name: string; tool: string; tools?: string[]; kit: string[]; prior_art: string; stage?: string; verdict?: string }[];
+  script_version?: number | null; words: number; seconds: number; spec?: string | null; script_file?: string | null; header?: Hdr };
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // One collapsed line under the title (Domain > System > components); a click opens the full panel OVER the script (absolute, so the cue never moves). The data is
@@ -54,6 +59,7 @@ function ContextPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [c, setC] = useState<Ctx | null>(null);
   useEffect(() => { call("/queue/item-context?id=" + encodeURIComponent(id), undefined, 8000).then(setC).catch(() => {}); }, [id]);
   if (!c) return null;
+  const h = c.header, sc = h?.script;
   const row = (k: string, v: string) => <View className="flex-row gap-2"><Text className="w-28 text-[13px] text-muted-foreground">{k}</Text><Text className="min-w-0 flex-1 text-[13px]">{v}</Text></View>;
   return (
     <View {...({ dataSet: { hit: "1" } } as any)} className="absolute left-0 right-0 top-0 z-10 max-h-[70%] border-b border-border bg-background px-4 py-3" style={{ overflow: "scroll" } as any}>
@@ -61,7 +67,15 @@ function ContextPanel({ id, onClose }: { id: string; onClose: () => void }) {
       {row("Domain", c.domain?.title || "none")}
       {row("System", c.system ? c.system.title + (c.system.description ? " · " + c.system.description : "") : c.error || "none")}
       {row("Script", `${c.script_version ? "version " + c.script_version : "version none listed"} · ${c.words} words · ~${mmss(c.seconds)} at 2.5 words/s${c.spec ? " · spec " + c.spec : ""}${c.script_file ? " · " + c.script_file : ""}`)}
-      {c.components.map(x => <View key={x.name} className="mt-2"><Text className="text-[13px] font-semibold">{x.name}</Text>{row("Main tool", x.tool || "none listed")}{row("Kit", x.kit.length ? x.kit.join(", ") : "kit: none listed")}{!!x.prior_art && row("Prior art", x.prior_art)}</View>)}
+      {!!h?.template && row("Template", `${h.template.title || ""}${h.template.kit ? " · kit " + Object.entries(h.template.kit).map(([k, v]) => `${k} ${v}`).join(", ") : ""}`)}
+      {!!sc?.sections?.length && row("Sections", sc.sections.map(x => `${x.heading} ${mmss(x.seconds)}`).join(" > "))}
+      {!!sc?.look && row("Look", `${sc.look.letter} · ${sc.look.render || ""}${sc.look.face ? " · face " + sc.look.face : ""}${sc.look.subtitles === false ? " · no subtitles" : ""}`)}
+      {!!sc?.spec && row("Spec", sc.spec_ok ? `${sc.spec} ok` : `${sc.spec}: ${(sc.problems || []).join("; ")}`)}
+      {!!sc?.diagram && row("Diagram", sc.diagram)}
+      {!!sc?.sources?.length && row("Sources", sc.sources.join(", "))}
+      {!!h?.tools?.length && row("Tools", h.tools.join(", "))}
+      {c.components.map(x => <View key={x.name} className="mt-2"><Text className="text-[13px] font-semibold">{x.name}{x.stage ? ` · ${x.stage}` : ""}{x.verdict ? ` · ${x.verdict}` : ""}</Text>{row(x.tools ? "Tools" : "Main tool", x.tool || "none listed")}{row("Kit", x.kit.length ? x.kit.join(", ") : "kit: none listed")}{!!x.prior_art && row("Prior art", x.prior_art)}</View>)}
+      {!!h?.generated_from && <Text className="mt-2 text-[11px] text-muted-foreground">Generated from {(h.generated_from.catalog || []).join(", ")} @{h.generated_from.catalog_sha} · kit {h.generated_from.kit_map ? "resource-kit/map.yaml" : "map not readable"} · {h.generated_from.code}</Text>}
     </View>
   );
 }
