@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop app: **focus steal and WebView freeze** (UTO-15593, research/eagle-live-1212 sections 3-4). Re-asserting topmost on blur is one
+  `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE)` instead of dropping and re-setting TOPMOST (which could activate the
+  window and take the browser's caret mid-call); only the interact key (Alt+C, or the tray item) calls `set_focus`, the page's Interact
+  button does not; the 2 s keeper calls `keep_rendering` only when the window comes back on screen (plus a 30 s backstop) and
+  `exclude_all` reads the capture affinity off the UI thread and queues a write only when a window drifted.
+
 ### Added
 
 - **Persona packs and session-driver MCP tools** (Part of utopia-models/fleet#12795, step 12). `persona/eagle/` (PERSONA.md plus the skills session-driver, take-keep-redo, call-listen-notes) is loaded by the MCP server with `VIZIER_PERSONA=eagle` as its `instructions` and as MCP prompts; `VIZIER_PERSONA_DIR` loads your own pack and `VIZIER_PERSONA_OVERLAY` adds a private one on top. New tools over endpoints that already existed: `session_rundown`, `queue_list`, `queue_go`, `queue_mark` (take keep/redo), `prompter_position`, `prompter_goto`, `take_start`, `take_stop`, `calls_state`. MCP server 0.3.0.
