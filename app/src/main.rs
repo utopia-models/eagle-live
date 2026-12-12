@@ -305,7 +305,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state])
+        .invoke_handler(tauri::generate_handler![selftest_report, win_ctl, config, smoke_key, hit_rects, ui_state, open_url])
         .run(tauri::generate_context!())
         .expect("error while running Eagle Live");
 }
@@ -708,6 +708,26 @@ fn hit_rects(rects: Vec<serde_json::Value>) -> Result<(), String> {
     }).collect();
     *HIT.lock().map_err(|e| e.to_string())? = Some(v);
     Ok(())
+}
+
+/// The Calendar tab's Join (UTO-13840): open a meeting address in the default browser. Only https:// addresses, passed to the shell
+/// as one argument (rundll32 url.dll,FileProtocolHandler), never through a command line parser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.len() > 2000 || url.chars().any(|c| c.is_control() || c == ' ') {
+        return Err("only an https address is opened".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).creation_flags(0x0800_0000)
+            .spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
 }
 
 /// The window state for the page: {"interact": bool}.
