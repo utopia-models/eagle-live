@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop app: **focus steal and WebView freeze** (UTO-15593, research/eagle-live-1212 sections 3-4). Re-asserting topmost on blur is one
+  `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE)` instead of dropping and re-setting TOPMOST (which could activate the
+  window and take the browser's caret mid-call); only the interact key (Alt+C, or the tray item) calls `set_focus`, the page's Interact
+  button does not; the 2 s keeper calls `keep_rendering` only when the window comes back on screen (plus a 30 s backstop) and
+  `exclude_all` reads the capture affinity off the UI thread and queues a write only when a window drifted.
+
 ### Added
 
 - **Session tab = a run-of-show** (UTO-13842, Tyler 12-11: "it's not just freeballed"). Today's money work as an ordered list of blocks (Terac, Handshake, VSLs, lead / account / network videos, loans, signings, calls): each with what it is, why it makes money, est. minutes, the ready material (script on the prompter, link, desk) and Done / Skip with the outcome recorded. Built from the fleet feed (`$VIZIER_DATA/session-sources.json`), the prompter queue, today's calendar and Eagle's plan; timed blocks that are due come first, the rest by money per minute; NOW / NEXT lit; an end-of-session summary (blocks done, videos recorded, earned). `GET /api/vizier/session/rundown`, `POST /session/block`. Prior art: Rundown Studio / Cuez.
