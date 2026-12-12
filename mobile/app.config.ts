@@ -42,8 +42,8 @@ const config: ExpoConfig = {
   extra: {
     buildSha: process.env.VIZIER_BUILD_SHA || "dev",   // build-apk.sh and the web build set it to the git sha: Settings shows it on every surface
     builtAt: process.env.VIZIER_BUILT_AT || "",
-    api: process.env.VIZIER_API_URL || "http://100.127.249.81:8798",
-    fallback: process.env.VIZIER_FALLBACK_URL || "https://eagle.utopiamodels.ai",
+    api: process.env.VIZIER_API_URL || "http://100.127.249.81:8794",
+    fallback: process.env.VIZIER_FALLBACK_URL || "https://console.utopiamodels.ai",
     access: { id: process.env.EAGLE_ACCESS_ID || "", secret: process.env.EAGLE_ACCESS_SECRET || "" },
   },
 };
