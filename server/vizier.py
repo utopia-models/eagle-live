@@ -3228,6 +3228,35 @@ async def calls_briefs_set(req):
     return web.json_response({"ok": True, "stored": n, "events": len(store)})
 
 
+_INTERVIEW_RE = re.compile(r"\b(interview|screen(ing)?|onsite|on-site|technical|hiring manager|recruiter|assessment|phone screen)\b", re.I)
+
+
+async def calls_briefs_get(req):
+    """GET /calls/briefs[?days=14]: the Prep sheet (UTO-15594). One row per real calendar event in the next `days` (default 14, max 30):
+    {event_id, title, start, time, day_label, interview, join_url, has_brief, markdown}. Briefs stored for ids not on the calendar come
+    back after, under "other". Listening stays manual: this reads, never arms or starts a call."""
+    try:
+        days = max(1, min(30, int(req.query.get("days", "14"))))
+    except ValueError:
+        days = 14
+    store = CALLS.get("briefs") or {}
+    rows, seen, err = [], set(), ""
+    try:
+        up = await calendar_view.upcoming({"days": str(days)}, wrap=practice_live._full_speed)
+        for e in up.get("events", []):
+            if e.get("all_day") or e["id"] in seen:
+                continue
+            seen.add(e["id"])
+            md = store.get(e["id"], "")
+            rows.append({"event_id": e["id"], "title": e.get("summary", ""), "start": e.get("start"), "time": e.get("time"),
+                         "day_label": e.get("day_label"), "interview": bool(_INTERVIEW_RE.search(e.get("summary", ""))),
+                         "join_url": e.get("join_url", ""), "has_brief": bool(md), "markdown": md})
+    except Exception as ex:   # calendar unreadable: still list what is stored
+        err = str(ex)[:200]
+    other = [{"event_id": k, "markdown": v} for k, v in store.items() if k not in seen]
+    return web.json_response({"ok": not err, "days": days, "briefs": rows, "other": other, "calendar_error": err})
+
+
 def _brief_markdown(b: dict) -> str:
     p = b.get("person") or {}
     who = ", ".join(x for x in (p.get("name"), p.get("role"), b.get("company")) if x)
@@ -3677,6 +3706,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/ask", calls_ask)
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/briefs", calls_briefs_set)
+    r.add_get("/calls/briefs", calls_briefs_get)
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
     r.add_get("/calls/recordings", rec_list)

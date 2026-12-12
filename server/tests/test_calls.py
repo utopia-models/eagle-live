@@ -203,3 +203,14 @@ def test_each_armed_call_has_its_own_brief(vz):
     out, none, three = run(v, f)
     assert out[0] == ("# Acme\n## Goal\nsell A",) * 2 + ("ev1",) and out[1][1].endswith("sell B") and out[1][2] == "ev2"
     assert none == "" and "sell C" in three
+
+
+def test_get_briefs_lists_stored_by_event_id(vz):
+    """UTO-15594: GET /calls/briefs is the Prep sheet read; a stored brief for an id not on the calendar comes back under "other"."""
+    v, *_ = vz
+    async def f(c):
+        await c.post("/calls/briefs", json={"briefs": [{"id": "evX", "title": "X", "goal": "sell X"}]}, headers=H)
+        return await (await c.get("/calls/briefs")).json()
+    d = run(v, f)
+    assert "briefs" in d and d["days"] == 14
+    assert any(o["event_id"] == "evX" and "sell X" in o["markdown"] for o in d["other"]) or any(b["event_id"] == "evX" for b in d["briefs"])

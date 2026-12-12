@@ -233,7 +233,8 @@ let callsCut = Number(store.get("calls.cut")) || 0, callsKey = "";
 function setCallsView(v) {
   callsView = v;
   $("callsbody").style.display = v === "live" ? "" : "none"; $("callsbrief").hidden = v !== "brief"; $("callspost").hidden = v !== "post";
-  for (const k of ["live", "brief", "post"]) $("vw-" + k).classList.toggle("on", k === v);
+  $("callsprep").hidden = v !== "prep"; if (v === "prep") loadPrep();
+  for (const k of ["live", "prep", "brief", "post"]) $("vw-" + k).classList.toggle("on", k === v);
 }
 async function pollCalls() {
   let st; try { st = await getJSON("calls/state"); } catch { return; }
@@ -268,7 +269,23 @@ $("callsmode").onclick = async () => {   // the badge cycles the mode
   try { await callsPost("mode", { mode: order[(order.indexOf(cur) + 1) % order.length] }); } catch {}
   callsKey = ""; pollCalls();
 };
-for (const k of ["live", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
+// The Prep sheet (UTO-15594): GET /calls/briefs, every calendar event of the next 14 days with its brief, interviews tagged. Read only.
+function prepHtml(d) {
+  const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const rows = (d && d.briefs) || []; let day = "", out = "<h1>Prep, next 14 days</h1>";
+  if (!rows.length) return out + '<p class="none">No calendar events in the next 14 days.' + (d && d.calendar_error ? " Calendar: " + esc(d.calendar_error) : "") + "</p>";
+  for (const e of rows) {
+    if (e.day_label !== day) { day = e.day_label; out += "<h3>" + esc(day) + "</h3>"; }
+    out += "<p><b>" + esc(e.time) + "</b> " + esc(e.title) + (e.interview ? ' <span class="fu">interview</span>' : "") + (e.has_brief ? "" : " <i>(no brief yet)</i>") + "</p>";
+    if (e.has_brief) out += "<details><summary>Brief</summary>" + callsMd(e.markdown) + "</details>";
+  }
+  return out;
+}
+async function loadPrep() {
+  try { $("callsprep").innerHTML = prepHtml(await getJSON("calls/briefs?days=14")); }
+  catch { $("callsprep").innerHTML = '<p class="none">Prep sheet unavailable.</p>'; }
+}
+for (const k of ["live", "prep", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
 // Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
 // needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
 // cannot be reached does the screen fall back to hiding what arrived before now (the local cut).
