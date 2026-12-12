@@ -60,6 +60,7 @@ import session_data
 import session_rundown
 import livecoach
 import practice_live
+import item_context
 from prepgen import profile as prof, generate as pgen
 
 HERE = Path(__file__).resolve().parent
@@ -1750,6 +1751,14 @@ async def queue_get(req):
     r = queue_json(head, req.query.get("lite") == "1")
     r.headers["ETag"] = tag; r.headers["Cache-Control"] = "no-cache"
     return r
+
+
+async def queue_item_context(req):
+    """GET /queue/item-context?id=<queue id>: Domain > System > Components (tool, kit), script version, words and length of one queue item (item_context.py)."""
+    it = next((x for x in queue_load()["items"] if x["id"] == req.query.get("id", "")), None)
+    if not it:
+        return bad("no such script in the queue", 404)
+    return web.json_response(item_context.build(it, spoken_sections))
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -3726,6 +3735,7 @@ def make_app() -> web.Application:
     r.add_post("/speaker-script", write_script)
     r.add_get("/queue", queue_get)
     r.add_get("/api/vizier/queue", queue_get)
+    r.add_get("/queue/item-context", queue_item_context)
     r.add_post("/api/vizier/sync", api_sync)
     r.add_get("/api/vizier/take-log", api_take_log)
     r.add_post("/queue", queue_put)
