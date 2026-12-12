@@ -57,6 +57,7 @@ import callrec
 import callrooms
 import calendar_view
 import session_data
+import session_rundown
 import livecoach
 import practice_live
 from prepgen import profile as prof, generate as pgen
@@ -3409,6 +3410,58 @@ async def session_plan_post(req):
     return web.json_response({"ok": True, "items": len(norm)})
 
 
+async def rundown_build() -> dict:
+    """The Session tab's run-of-show (UTO-13842): fleet feed + prompter queue + today's calendar + Eagle's plan, ranked by money, with now / next."""
+    now = dt.datetime.now(dt.timezone.utc)
+    raw, errors = [], {}
+    sources = (("fleet", lambda: session_rundown.src_fleet(DATA)), ("prompter", lambda: session_rundown.src_prompter(queue_load())),
+               ("plan", lambda: session_rundown.src_plan(_json_file(SESSION_PLAN))))
+    for name, fn in sources:
+        try:
+            raw.append((name, await asyncio.to_thread(fn)))
+        except Exception as e:   # one failed source never blanks the list
+            errors[name] = str(e)[:160]
+    try:
+        up = await calendar_view.upcoming({"days": "1"}, wrap=practice_live._full_speed)
+        raw.append(("calendar", session_rundown.src_calendar(up.get("events", []), now)))
+    except Exception as e:
+        errors["calendar"] = str(e)[:160]
+    since = dt.datetime.now(session_rundown.CAIRO).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    videos = len({str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")})
+    return session_rundown.build(raw, session_rundown.state_load(DATA / "session-rundown.json"), now, videos, errors)
+
+
+async def session_rundown_get(req):
+    """GET /api/vizier/session/rundown: today's blocks in order, each with why / minutes / ready material / state, plus now, next and the end-of-session summary."""
+    return web.json_response({"ok": True, **await rundown_build()})
+
+
+async def session_block_post(req):
+    """POST /session/block {"id", "state": "done"|"skip"|"open", "outcome"?}: Done / Skip on one block with the outcome recorded (Tyler's tap, or Eagle for him).
+    Auth: the X-Vizier-Write secret, or the display token like /session/note."""
+    if write_allowed(req):
+        try:
+            b = await req.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return bad("body is not JSON")
+        if not isinstance(b, dict):
+            return bad("body must be a JSON object")
+    else:
+        b = await body(req)
+    bid = str(b.get("id") or "").strip()
+    if not bid:
+        return bad('"id" is required')
+    path = DATA / "session-rundown.json"
+    try:
+        st = session_rundown.state_set(session_rundown.state_load(path), dt.datetime.now(dt.timezone.utc), bid, str(b.get("state") or ""), str(b.get("outcome") or ""))
+        atomic_write(path, json.dumps(st))
+    except ValueError as e:
+        return bad(str(e))
+    except OSError as e:
+        return bad(f"cannot write the rundown: {e.strerror}", 500)
+    return web.json_response({"ok": True, **await rundown_build()})
+
+
 async def session_get(req):
     """GET /api/vizier/session: the Session tab. "data" = session_data.build(): ONE header line + the newest-first log, computed from the
     ledger, take hub, fleet-whatchanged and cards (never a hand-written title). plan/notes stay for old clients; the tab no longer shows them."""
@@ -3651,6 +3704,9 @@ def make_app() -> web.Application:
     r.add_post("/session/note", session_note_post)
     r.add_post("/session/plan", session_plan_post)
     r.add_post("/session/status", session_status_post)
+    r.add_get("/api/vizier/session/rundown", session_rundown_get)
+    r.add_get("/session/rundown", session_rundown_get)
+    r.add_post("/session/block", session_block_post)
     r.add_get("/api/vizier/prep", prep_list)
     r.add_get("/api/vizier/prep/next", practice_live.prep_next)
     r.add_get("/api/vizier/prep/{venue}", prep_pack)
