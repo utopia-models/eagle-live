@@ -45,7 +45,9 @@ jobs:
         env:
           VIZIER_GIT_SHA: ${{ env.SHA }}
         run: |
-          cargo build --release --locked
+          # no --locked: app/Cargo.lock is behind app/Cargo.toml (the updater plugin); cargo refreshes it here (a follow-up commits the refreshed lock)
+          cargo build --release
+          if ($LASTEXITCODE) { throw 'cargo build failed' }
           New-Item -ItemType Directory -Force ../dist | Out-Null
           Copy-Item target/release/vizier.exe ../dist/eagle-live.exe
       - name: Build the installer (NSIS)
@@ -54,6 +56,7 @@ jobs:
         working-directory: app
         run: |
           npx --yes @tauri-apps/cli@2 build --bundles nsis --ci
+          if ($LASTEXITCODE) { throw 'tauri build failed' }
           $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           Copy-Item $setup.FullName ../dist/eagle-live-setup.exe
       - name: Authenticode
@@ -77,6 +80,7 @@ jobs:
         if: steps.sign.outputs.signed == 'true' && env.TAURI_SIGNING_PRIVATE_KEY != ''
         run: |
           npx --yes @tauri-apps/cli@2 signer sign dist/eagle-live.exe
+          if ($LASTEXITCODE) { throw 'updater signing failed' }
           $sig = (Get-Content dist/eagle-live.exe.sig -Raw).Trim()
           $feed = "https://github.com/${{ github.repository }}/releases/download/updater"
           @{ version = $env:VER; notes = "Eagle Live $env:VER ($env:SHA)"; pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
