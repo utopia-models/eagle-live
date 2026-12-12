@@ -40,7 +40,7 @@ and speech-to-text and model providers you configure with **your own keys** or l
 ```bash
 cd server
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python vizier.py                       # http://127.0.0.1:8786
+.venv/bin/python eagle_live.py                       # http://127.0.0.1:8786
 ```
 
 Open <http://127.0.0.1:8786/> in a browser (or the desktop app), then post to it:
