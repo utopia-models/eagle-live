@@ -7,6 +7,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Desktop app: a **Calendar** tab (UTO-13840), copied from Granola's "Coming up". The next 7 days grouped Today / Tomorrow / This week
+  (`GET /calendar/upcoming`, read only; declined events, focus time, out of office, working location and birthdays hidden), a **Join**
+  button on every event that has a video link (Meet, Zoom, Teams, Webex, Whereby; from `conferenceData`, `hangoutLink`, the location or the
+  description), and your past calls below with summary and transcript. Join (`POST /calendar/join`) arms that event's call with its Prep
+  (a brief made from the event unless one exists), starts listening unless the AI-interview policy bars it, and the app opens the meeting
+  address in the browser (new `open_url` command, https only). A bar on every tab offers Join 1 minute before a meeting. The page re-reads
+  every 5 minutes. New: `server/tests/test_calendar_join.py`.
 - Desktop app: signed self-updates (UTO-14403). `tauri-plugin-updater` reads
   `https://github.com/utopia-models/eagle-live/releases/download/updater/latest.json` 20 s after start and every 30 min,
   checks the minisign signature against the key baked in at build time, swaps the exe in place and restarts into it once the
