@@ -23,3 +23,9 @@ test("demo_url is the demo link; non-http values are ignored", () => {
   assert.equal(itemLinks("fd-1", { demo_url: "javascript:x" }, B).demo, "");
   assert.equal(itemLinks("fd-1", undefined, B).demo, "");
 });
+test("universe flag: id, meta.touch or a universe/teardown source; nothing for others", () => {
+  assert.equal(itemLinks("universe:v01", {}, B).universe, true);
+  assert.equal(itemLinks("x", { touch: "universe" }, B).universe, true);
+  assert.equal(itemLinks("x", { source: "teardown-1212" }, B).universe, true);
+  assert.equal(itemLinks("fd-1", { touch: "hunt", source: "hunts" }, B).universe, false);
+});
