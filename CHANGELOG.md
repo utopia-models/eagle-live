@@ -7,9 +7,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Eagle Live opens on the Calendar (UTO-16472, ask 10470).** The laptop and phone app's Calendar tab is now the first tab and the home screen (Granola's shape: meetings coming up on top, past calls under them). The next meeting sits on top with a countdown ("in 4 min", "now"); every meeting with a video link has a **Join** button that calls `POST /calendar/join` (arms the call with the event's Prep, starts capture unless the no-AI policy bars it), opens the meeting (the desktop's `open_url`, the phone's Linking) and brings the Calls tab to the front. Who is in each meeting shows under its title. Web build `app/expo-web` rebuilt.
+- **Eagle can shape the Session tab's run-of-show and close its blocks (UTO-16488, ask 10458).** `set_session_plan` items take a
+  block's fields (kind, usd, minutes, at / end as "HH:MM" Cairo, ISO or epoch, ready), so "afternoon block 13:14 to 15:15" or "the
+  Terac $44 study" become a timed or paid block instead of an untimed $0 task. New MCP tool `session_block` (POST /session/block) marks a
+  block done / skip / open with its outcome; `session_rundown` now prints each block's $ and start. MCP server 0.4.0.
+- `AGENTS.md` and the Eagle persona now name where the Session tab lives (`mobile/src/screens/Session.tsx`, `Rundown.tsx`,
+  `server/session_rundown.py`), not the legacy Eagle Eye page, so Eagle can change Eagle Live itself with the person.
 
 ### Fixed
 - Past calls inside the Calendar tab answered "HTTP 404" on the laptop: the web build reads `/api/vizier/calls/recordings` from the same origin, and the server registered the recordings reads only at the bare path. They now answer at both (UTO-16472).
+- **Session tab: Up / Down scroll again, and the page says what it is (ask 10469, UTO-16476).** On the Session tab Up / Down always moved the log's selected row, so once a row was picked (or the log was reached) the session card, the status strip and the run-of-show above it could not be reached by keys (8x Down then 8x Up left the page at 644 px, not 0). Up / Down now scroll the page until a row is clicked; past either end of the log, or after Escape, they scroll again (`rowStep`, `Rows.move` returning false). The tab now opens on the session card (who, goal, started, steps done, Now), then "What Eagle is doing", "Today's plan" and "What happened", each under a heading with one line on what it is. app/expo-web rebuilt.
 - **Plain arrows and Tab work whenever Vizier is open and not minimized (ask 8824).** `sync_plain_keys` marked the keys registered even when the OS refused one, and treated a minimized window as visible. It now checks each key, counts only a successful register, retries on the 2 s keeper tick, and releases the keys while minimized. Not compiled here (no cargo on the seat); needs a build on the Windows runner.
 
 - Call STT: a phone on speaker into the laptop mic no longer puts the far end's words on Tyler's side (UTO-16353; the 12-11 Kyle

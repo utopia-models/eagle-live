@@ -3416,8 +3416,9 @@ async def session_status_post(req):
 
 
 async def session_plan_post(req):
-    """POST /session/plan {"title"?, "goal"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?}], "since"?}: Eagle sets the day's plan
-    (MCP set_session_plan). It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
+    """POST /session/plan {"title"?, "goal"?, "items": [{"id"?, "title", "detail"?, "signal"?, "done"?, "kind"?, "usd"?, "minutes"?, "at"?, "end"?,
+    "ready"?}], "since"?}: Eagle sets the day's plan (MCP set_session_plan); an item's block fields put it on the run-of-show as that kind of block,
+    at / end as epoch s or "HH:MM" Cairo. It writes the same file GET /api/vizier/session reads ($VIZIER_SESSION_PLAN): one source of truth."""
     b = await body(req)
     items = b.get("items")
     if not isinstance(items, list) or not items or not all(isinstance(x, (dict, str)) for x in items):
@@ -3428,7 +3429,8 @@ async def session_plan_post(req):
         if not str(x.get("title") or "").strip():
             return bad("every item needs a title")
         norm.append({"id": str(x.get("id") or f"i{i + 1}"), "title": _calls_text(x["title"], 200), "detail": _calls_text(x.get("detail"), 300),
-                     **({"signal": str(x["signal"])[:60]} if x.get("signal") else {}), "done": bool(x.get("done"))})
+                     **({"signal": str(x["signal"])[:60]} if x.get("signal") else {}), "done": bool(x.get("done")),
+                     **session_rundown.plan_block_fields(x, dt.datetime.now(dt.timezone.utc))})   # kind, usd, minutes, at/end, ready (UTO-16488)
     old = _json_file(SESSION_PLAN) if isinstance(_json_file(SESSION_PLAN), dict) else {}
     goal = b.get("goal") if b.get("goal") is not None else old.get("goal")
     plan = {"title": _calls_text(b.get("title") or old.get("title") or "Session", 120), "goal": _calls_text(goal, 300),

@@ -28,3 +28,12 @@ export function rowAction(key: string, mods: { ctrl?: boolean; alt?: boolean; me
 
 /** The selected row stays inside the list: past either end stays put. -1 (none yet) + Down lands on row 0. */
 export const clampRow = (cur: number, d: number, n: number) => (n <= 0 ? -1 : Math.max(0, Math.min(n - 1, cur + d)));
+
+/** The Session log's Up / Down (ask 10469, Tyler 12-11: "I'm not able to scroll up and down"): the row to select next, or null = scroll the page.
+ *  Nothing selected (-1), Up past the first row or Down past the last one, or an empty list: the key scrolls the page, so the session card,
+ *  the status strip and the run-of-show above the log stay reachable. A clicked row is the only way into row mode. */
+export const rowStep = (cur: number, d: number, n: number): number | null => {
+  if (cur < 0 || n <= 0) return null;
+  const i = cur + d;
+  return i < 0 || i >= n ? null : i;
+};

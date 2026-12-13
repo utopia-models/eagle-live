@@ -4,7 +4,7 @@ import { Text } from "../components/ui/text";
 import { call } from "../api";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../arrowScroll";
-import { clampRow } from "../arrowScrollKeys";
+import { rowStep } from "../arrowScrollKeys";
 import Rundown from "./Rundown";
 
 type Ev = { t: number; hm: string; day?: string; kind: string; text: string; full?: string; ref?: string; link?: string };
@@ -40,6 +40,15 @@ function SessionCard({ v, done, total }: { v: View_; done: number; total: number
   );
 }
 
+
+function Section({ title, note }: { title: string; note?: string }) {
+  return (
+    <View className="mt-3 gap-0.5 border-b border-border pb-1">
+      <Text className="text-[13px] font-bold uppercase tracking-wider">{title}</Text>
+      {!!note && <Text className="text-[11px] text-muted-foreground">{note}</Text>}
+    </View>
+  );
+}
 
 // The live status strip (Tyler 12-11 card): DOING NOW / NEXT / BLOCKED, each line with its UTO or PR number. Eagle sets it on every action
 // (MCP set_session_status); with nothing set for 10 min it reads Eagle's session file, and says so. Prior art: the GitHub Actions run-status header.
@@ -83,9 +92,14 @@ export default function Session() {
   const evs = d?.events ?? [], kids = useRef<Record<string, any>>({});
   const idx = evs.findIndex(e => evKey(e) === sel);
   const sc = useArrowScroll({
-    move: dir => { const e = evs[clampRow(idx, dir, evs.length)]; if (!e) return; setSel(evKey(e)); setTimeout(() => kids.current[evKey(e)]?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 0); },
+    // ask 10469: Up / Down scroll the page; only after a click on a row do they move between rows, and past either end they scroll again
+    move: dir => {
+      const i = rowStep(idx, dir, evs.length);
+      if (i === null) { if (sel) { setSel(""); setShown(""); } return false; }
+      const e = evs[i]; setSel(evKey(e)); setTimeout(() => kids.current[evKey(e)]?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 0); return true;
+    },
     open: () => { if (idx >= 0) setShown(h => (h === sel ? "" : sel)); },
-    close: () => setShown(""),
+    close: () => { if (shown) setShown(""); else setSel(""); },   // Escape: close the detail, then leave row mode
   });
   useEffect(() => {
     let dead = false;
@@ -98,10 +112,14 @@ export default function Session() {
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1"
       contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 8 }}>
-      <Rundown />
-      {d.status && <StatusStrip s={d.status} />}
+      {/* ask 10469 (Tyler 12-11: "the session in itself is not clear at all"): who and what first, then what Eagle is doing, then the day's plan, then the log, each under a heading that says what it is */}
       {v && <SessionCard v={v} done={(v.items ?? []).filter(i => i.done).length} total={(v.items ?? []).length} />}
-      <Text className="text-[15px] font-semibold">{d.header}</Text>
+      {d.status && <Section title="What Eagle is doing" note="live, from Eagle's last action" />}
+      {d.status && <StatusStrip s={d.status} />}
+      <Section title="Today's plan" note="the money blocks in order; Done / Skip records the outcome" />
+      <Rundown />
+      <Section title="What happened" note={"newest first · " + d.header} />
+      <Text className="text-[11px] text-muted-foreground">↑ ↓ scroll · click a row to open it, then ↑ ↓ move between rows · Esc back to scrolling</Text>
       {Object.keys(d.errors ?? {}).length > 0 && <Text className="text-[12px] text-destructive">Not readable now: {Object.keys(d.errors!).join(", ")}</Text>}
       {d.events.length === 0 && <Text className="text-muted-foreground">Nothing has happened in this session yet.</Text>}
       {d.events.map(e => {
