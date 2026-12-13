@@ -1,16 +1,16 @@
 # Eagle Live MCP server
 
-`vizier_mcp.py` lets any MCP client drive a Eagle Live server. Standard library only (Python 3.9+), stdio transport.
+`eagle_live_mcp.py` lets any MCP client drive a Eagle Live server. Standard library only (Python 3.9+), stdio transport.
 
 ```bash
-claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/connectors/mcp/vizier_mcp.py
+claude mcp add eagle-live -e EAGLE_LIVE_URL=http://127.0.0.1:8786 -- python3 /path/to/connectors/mcp/eagle_live_mcp.py
 ```
 
 Or in any client's JSON config:
 
 ```json
-{ "mcpServers": { "vizier": { "command": "python3", "args": ["/path/to/connectors/mcp/vizier_mcp.py"],
-                              "env": { "VIZIER_URL": "http://127.0.0.1:8786" } } } }
+{ "mcpServers": { "eagle-live": { "command": "python3", "args": ["/path/to/connectors/mcp/eagle_live_mcp.py"],
+                              "env": { "EAGLE_LIVE_URL": "http://127.0.0.1:8786" } } } }
 ```
 
 | tool | does |
@@ -35,15 +35,15 @@ Or in any client's JSON config:
 ### Personas: a prompt and skills for the session
 
 `../../persona/eagle/` is a pack for an agent that drives a live session next to you: `PERSONA.md` and `skills/*.md` (session-driver,
-take-keep-redo, call-listen-notes). Start the MCP server with `VIZIER_PERSONA=eagle` and the persona is the server's
-`instructions` and each skill an MCP prompt (`prompts/list`; Claude Code shows them as `/mcp__vizier__session-driver`).
-`VIZIER_PERSONA_DIR` loads a pack of your own; `VIZIER_PERSONA_OVERLAY` adds a second, private directory on top (its
+take-keep-redo, call-listen-notes). Start the MCP server with `EAGLE_LIVE_PERSONA=eagle` and the persona is the server's
+`instructions` and each skill an MCP prompt (`prompts/list`; Claude Code shows them as `/mcp__eagle_live__session-driver`).
+`EAGLE_LIVE_PERSONA_DIR` loads a pack of your own; `EAGLE_LIVE_PERSONA_OVERLAY` adds a second, private directory on top (its
 `PERSONA.md` is appended, a skill of the same name replaces the pack's), so a deployment keeps its accounts, devices and house
 rules out of this repo. See [`../../persona/README.md`](../../persona/README.md).
 
 | env | meaning |
 |---|---|
-| `VIZIER_URL` | the server (default `http://127.0.0.1:8786`) |
-| `VIZIER_TOKEN` | bearer token, if the server has `VIZIER_TOKEN` set |
-| `VIZIER_PERSONA` · `VIZIER_PERSONA_DIR` · `VIZIER_PERSONA_OVERLAY` | load a persona pack, a pack of your own, a private overlay on top |
-| `VIZIER_MCP_PUSH=1` | also push each new final line as a Claude Code channel event (`notifications/claude/channel`, content `ME: …` / `THEM: …`, meta `ch`, `seq`, `call`). Start Claude Code with the channel enabled to receive them; other hosts ignore it. |
+| `EAGLE_LIVE_URL` | the server (default `http://127.0.0.1:8786`) |
+| `EAGLE_LIVE_TOKEN` | bearer token, if the server has `EAGLE_LIVE_TOKEN` set |
+| `EAGLE_LIVE_PERSONA` · `EAGLE_LIVE_PERSONA_DIR` · `EAGLE_LIVE_PERSONA_OVERLAY` | load a persona pack, a pack of your own, a private overlay on top |
+| `EAGLE_LIVE_MCP_PUSH=1` | also push each new final line as a Claude Code channel event (`notifications/claude/channel`, content `ME: …` / `THEM: …`, meta `ch`, `seq`, `call`). Start Claude Code with the channel enabled to receive them; other hosts ignore it. |

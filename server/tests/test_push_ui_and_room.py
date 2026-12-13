@@ -13,9 +13,9 @@ def vz(tmp_path, monkeypatch):
     web = tmp_path / "web"
     web.mkdir()
     (web / "index.html").write_text('<script src="/app/_expo/static/js/web/index-aaaa1111.js"></script>')
-    monkeypatch.setenv("VIZIER_WEB_DIST", str(web))
+    monkeypatch.setenv("EAGLE_LIVE_WEB_DIST", str(web))
     v = load(tmp_path, monkeypatch)
-    monkeypatch.setenv("VIZIER_WEB_DIST", str(web))
+    monkeypatch.setenv("EAGLE_LIVE_WEB_DIST", str(web))
     v.WEB_DIST = web
     return v, web
 

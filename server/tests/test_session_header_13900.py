@@ -17,13 +17,13 @@ def free_port():
 
 def test_session_view_carries_who_goal_since_and_now(tmp_path):
     port = free_port()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
 
     def get():
-        return json.loads(urllib.request.urlopen(url + "/api/vizier/session", timeout=5).read())
+        return json.loads(urllib.request.urlopen(url + "/api/eagle-live/session", timeout=5).read())
 
     def post(body):
         req = urllib.request.Request(url + "/session/plan", data=json.dumps(body).encode(), method="POST",
@@ -57,9 +57,9 @@ def test_session_status_strip_set_then_derived(tmp_path):
                                       "- [ ] UTO-222 vsl-take due Fri 18:30 Cairo, medium, ~10 min: Warm videos\n"
                                       "\n## Open Feature and UTO numbers\n- UTO-333 build is blocked on nova access, asked the Architect\n\n## Done\n- x\n")
     secret = tmp_path / "secret"; secret.write_text("s3cret")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "EAGLE_STATE": str(state), "VIZIER_WRITE_SECRET_FILE": str(secret)})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_STATE": str(state), "EAGLE_LIVE_WRITE_SECRET_FILE": str(secret)})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -75,7 +75,7 @@ def test_session_status_strip_set_then_derived(tmp_path):
         d = session_data.status_view(time.time())
         assert d["source"] == "from the session file" and d["doing"]["ref"] == "UTO-111" and d["next"][0]["ref"] == "UTO-222"
         assert d["blocked"][0]["ref"] == "UTO-333"
-        req = urllib.request.Request(url + "/session/status", method="POST", headers={"Content-Type": "application/json", "X-Vizier-Write": "s3cret"},
+        req = urllib.request.Request(url + "/session/status", method="POST", headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "s3cret"},
                                      data=json.dumps({"doing": "Building the strip, PR #13999", "next": ["UTO-14100 deploy"], "blocked": []}).encode())
         assert json.loads(urllib.request.urlopen(req, timeout=5).read())["ok"]
         j = json.loads((tmp_path / "session-status.json").read_text())

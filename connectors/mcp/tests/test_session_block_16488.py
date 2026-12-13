@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def test_plan_blocks_and_session_block_through_mcp(tmp_path):
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -23,8 +23,8 @@ def test_plan_blocks_and_session_block_through_mcp(tmp_path):
                 urllib.request.urlopen(url + "/health", timeout=1); break
             except OSError:
                 time.sleep(0.1)
-        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/vizier_mcp.py")], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True, env={**env, "VIZIER_URL": url, "VIZIER_PERSONA": "eagle"})
+        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True, env={**env, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_PERSONA": "eagle"})
         n = 0
 
         def rpc(method, params=None):

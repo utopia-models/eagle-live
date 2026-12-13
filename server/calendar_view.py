@@ -1,11 +1,11 @@
 """The Calendar tab (UTO-13896): the user's own calendar inside Eagle Live, so he never opens a separate calendar app.
 
-GET /calendar (and /api/vizier/calendar, the phone's prefix) reads the calendar Eagle Live already knows (VIZIER_CALENDAR, or
-VIZIER_CAL_CMD / VIZIER_CAL_EVENTS_FILE; see providers.py) and answers the days ahead, grouped by day in the asker's zone:
+GET /calendar (and /api/eagle-live/calendar, the phone's prefix) reads the calendar Eagle Live already knows (EAGLE_LIVE_CALENDAR, or
+EAGLE_LIVE_CAL_CMD / EAGLE_LIVE_CAL_EVENTS_FILE; see providers.py) and answers the days ahead, grouped by day in the asker's zone:
 
   ?days=7          how many days from the start (1..31, default 7)
   ?from=YYYY-MM-DD the first day (default today in the zone)
-  ?tz=<IANA zone>  the zone the days and times are in (default VIZIER_TZ, else this machine's zone)
+  ?tz=<IANA zone>  the zone the days and times are in (default EAGLE_LIVE_TZ, else this machine's zone)
 
   {ok, calendar: "ok"|"none"|"unreadable", source: ics|json|cmd|module|none, tz, from, to,
    days: [{date: "YYYY-MM-DD", label: "Thu 11 Dec", today: bool, events: [{summary, start, end, all_day, status, time,
@@ -83,7 +83,7 @@ def _people(e: dict) -> list[str]:
 
 
 def _zone(name: str | None) -> dt.tzinfo:
-    name = (name or os.environ.get("VIZIER_TZ") or "").strip()
+    name = (name or os.environ.get("EAGLE_LIVE_TZ") or "").strip()
     if name:
         try:
             from zoneinfo import ZoneInfo
@@ -185,9 +185,9 @@ async def read_body(q, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> d
     body["source"] = kind
     events: list[dict] = []
     if kind == "none":
-        body.update(calendar="none", error="no calendar source on this Eagle Live (set VIZIER_CALENDAR)")
+        body.update(calendar="none", error="no calendar source on this Eagle Live (set EAGLE_LIVE_CALENDAR)")
     elif kind == "invalid":
-        body.update(calendar="unreadable", error="VIZIER_CALENDAR is not ics:, json:, cmd: or module:")
+        body.update(calendar="unreadable", error="EAGLE_LIVE_CALENDAR is not ics:, json:, cmd: or module:")
     else:
         try:
             events = await providers.read_calendar(lo, hi, wrap=wrap)
@@ -254,6 +254,6 @@ def make_upcoming(wrap: Callable[..., list[str]] = lambda *c: list(c)):
 
 def register(r: web.UrlDispatcher, wrap: Callable[..., list[str]] = lambda *c: list(c)) -> None:
     h, u = make_handler(wrap), make_upcoming(wrap)
-    for pre in ("", "/api/vizier"):
+    for pre in ("", "/api/eagle-live"):
         r.add_get(pre + "/calendar", h)
         r.add_get(pre + "/calendar/upcoming", u)

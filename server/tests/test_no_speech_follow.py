@@ -16,13 +16,13 @@ LINES = ["Hello there.", "Second line.", "Third line.", "Fourth line."]
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\n" + "\n".join(LINES) + "\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    import vizier
-    return importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def run(v, fn):
@@ -78,11 +78,11 @@ def test_down_and_up_key_reports_still_move_it(vz):
 
 def test_no_follow_surface_is_left():
     """The server has no follow switch and the page has no recognizer, tracker or follow toggle."""
-    srv = (ROOT / "server" / "vizier.py").read_text()
+    srv = (ROOT / "server" / "eagle_live.py").read_text()
     html = (ROOT / "app" / "ui" / "app.html").read_text()
     main = (ROOT / "app" / "src" / "main.rs").read_text()
     assert "prompter/follow" not in srv and "FOLLOW" not in srv
-    for needle in ("vosk", "follow.js", "VoiceFollow", "vizierFollow", "prompter/follow", "kfollow", "byHand"):
+    for needle in ("vosk", "follow.js", "VoiceFollow", "eagleLiveFollow", "prompter/follow", "kfollow", "byHand"):
         assert needle not in html, needle
     assert "KeyF" not in main and "alt+f" not in main
     assert not (ROOT / "app" / "ui" / "follow.js").exists()

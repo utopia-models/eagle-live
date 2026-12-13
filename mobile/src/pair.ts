@@ -1,5 +1,5 @@
 // Device pairing for the Start listening tap. The server holds DATA/listen.token; a device stores it once (app-private storage: localStorage on the web,
-// the app's own SQLite on the phone) and sends it as X-Vizier-Listen. Pair by opening /app/?pair=<token> or vizier://pair?t=<token>.
+// the app's own SQLite on the phone) and sends it as X-Eagle-Live-Listen. Pair by opening /app/?pair=<token> or eagle-live://pair?t=<token>.
 import { useEffect } from "react";
 import { Linking, Platform } from "react-native";
 import { getKv, setKv } from "./db";

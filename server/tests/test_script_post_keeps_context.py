@@ -16,16 +16,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     s = tmp_path / "pinned" / "eagle-script.md"
     s.parent.mkdir()
     s.write_text("# Eagle\n## 1 · Hook\nfirst\n")
     (s.parent / "eagle-context.md").write_text("- job key abc\n- budget $500\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SCRIPTS", str(s))
-    import vizier
-    return importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SCRIPTS", str(s))
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def run(app, fn):

@@ -21,10 +21,10 @@ export function useHitRects() {
   }, []);
 }
 
-/** Interact mode (Alt+C): the shell calls window.vizierInteract(bool) when it changes; the pill shows it. */
+/** Interact mode (Alt+C): the shell calls window.eagleLiveInteract(bool) when it changes; the pill shows it. */
 export function useInteract() {
   const [on, setOn] = useState<boolean | null>(null);   // null until the shell reports (an older exe never does)
-  useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.vizierInteract = (v: boolean) => setOn(!!v); return () => { delete w.vizierInteract; }; }, []);
+  useEffect(() => { if (Platform.OS !== "web") return; const w = window as any; w.eagleLiveInteract = (v: boolean) => setOn(!!v); return () => { delete w.eagleLiveInteract; }; }, []);
   return on;
 }
 export const winCtl = (action: "close" | "interact" | "quit" | "minimize" | "maximize" | "hide") => tauri()?.invoke("win_ctl", { action }).catch(() => {});

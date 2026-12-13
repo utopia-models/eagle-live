@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Seed a Vizier profile from a resume bank YAML (candidate block + roles + bullets + skills), one way. Generic: any user with such a bank.
+"""Seed a Eagle Live profile from a resume bank YAML (candidate block + roles + bullets + skills), one way. Generic: any user with such a bank.
 
   python3 profile-from-bank.py BANK.yaml --user NAME [--put URL --secret-file F]   (default: print the profile JSON)
 
-Writes no secrets: it reads the bank and either prints the profile or PUTs it to a Vizier /profile (the write secret is read from a file
+Writes no secrets: it reads the bank and either prints the profile or PUTs it to a Eagle Live /profile (the write secret is read from a file
 and sent as a header, never printed). Bullets and skills become NOTES (what the user says about their own work), roles keep org/title/dates."""
 import argparse
 import json
@@ -45,7 +45,7 @@ def main():
     if not a.put:
         json.dump(prof, sys.stdout, indent=1, ensure_ascii=False)
         return
-    h = {"Content-Type": "application/json", "X-Vizier-Write": Path(a.secret_file).read_text().strip()}
+    h = {"Content-Type": "application/json", "X-Eagle-Live-Write": Path(a.secret_file).read_text().strip()}
     r = urllib.request.urlopen(urllib.request.Request(f"{a.put.rstrip('/')}/profile?user={a.user}", json.dumps(prof).encode(), h, method="PUT"))
     print(r.status, f"{len(prof['notes'])} notes, {len(prof['roles'])} roles")
 

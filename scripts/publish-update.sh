@@ -14,7 +14,7 @@
 #   exit 1 = build/sign failed · 2 = usage · 6 = a key is missing (never published unsigned) · 7 = GitHub refused
 #
 # The feed: one GitHub release of this public repo, tag `updater` (a prerelease, never "latest", so the public
-# vizier.exe download of release-windows.sh is untouched), with two assets replaced on every publish:
+# eagle-live.exe download of release-windows.sh is untouched), with two assets replaced on every publish:
 #   eagle-live.exe   the Authenticode-signed exe
 #   latest.json      {"version", "notes", "pub_date", "platforms": {"windows-x86_64": {"signature", "url"}}}
 # The app reads https://github.com/utopia-models/eagle-live/releases/download/updater/latest.json: plain https, so it
@@ -24,7 +24,7 @@
 # Run as user eagle on Ra (deploy-app.sh's toolchain: ~/.cargo, cargo-xwin, ~/.local/llvm-shim with osslsigncode).
 # Keys (Infisical fleet-infra through ~/.claude/scripts/infisical-get.sh, or the same names in the environment; never
 # printed, never in a file outside a mktemp dir removed on exit):
-#   VIZIER_CODESIGN_PFX_B64 / VIZIER_CODESIGN_PFX_PASSWORD     the Authenticode key (signing/README.md)
+#   EAGLE_LIVE_CODESIGN_PFX_B64 / EAGLE_LIVE_CODESIGN_PFX_PASSWORD     the Authenticode key (signing/README.md)
 #   EAGLE_LIVE_UPDATER_KEY / EAGLE_LIVE_UPDATER_KEY_PASSWORD   the updater's minisign secret key (tauri signer format)
 #   EAGLE_LIVE_UPDATER_PUBKEY                                  its public key, baked into the exe
 # GitHub: GH_TOKEN (contents:write on utopia-models/eagle-live) or `gh auth token`.
@@ -81,10 +81,10 @@ b=$(date +%s.%N)
 pub=$(getk EAGLE_LIVE_UPDATER_PUBKEY)
 [ -n "$pub" ] || { git -C "$SRC" checkout -q -- app/tauri.conf.json; echo "FAIL: no EAGLE_LIVE_UPDATER_PUBKEY in the vault (run: bash $0 --init-key)"; exit 6; }
 log=$(mktemp)
-( cd "$SRC/app" && VIZIER_GIT_SHA="$sha" EAGLE_LIVE_UPDATER_PUBKEY="$pub" VIZIER_PROFILE=release bash ./build.sh ) >"$log" 2>&1; rc=$?
-grep -E '^error|Compiling vizier|Finished' "$log"; [ "$rc" = 0 ] || tail -8 "$log"; rm -f "$log"
+( cd "$SRC/app" && EAGLE_LIVE_GIT_SHA="$sha" EAGLE_LIVE_UPDATER_PUBKEY="$pub" EAGLE_LIVE_PROFILE=release bash ./build.sh ) >"$log" 2>&1; rc=$?
+grep -E '^error|Compiling eagle-live|Finished' "$log"; [ "$rc" = 0 ] || tail -8 "$log"; rm -f "$log"
 git -C "$SRC" checkout -q -- app/tauri.conf.json
-EXE="$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/vizier.exe"
+EXE="$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/eagle-live.exe"
 [ "$rc" = 0 ] && [ -f "$EXE" ] || { echo "FAIL: build (exit $rc)"; exit 1; }
 lap build "$b"
 
@@ -92,12 +92,12 @@ lap build "$b"
 g=$(date +%s.%N)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 out="$work/eagle-live.exe"
-pfx=$(getk VIZIER_CODESIGN_PFX_B64); pw=$(getk VIZIER_CODESIGN_PFX_PASSWORD)
+pfx=$(getk EAGLE_LIVE_CODESIGN_PFX_B64); pw=$(getk EAGLE_LIVE_CODESIGN_PFX_PASSWORD)
 if [ ${#pfx} -gt 100 ] && [ -n "$pw" ] && command -v osslsigncode >/dev/null; then
-  VIZIER_CODESIGN_PFX_B64="$pfx" VIZIER_CODESIGN_PFX_PASSWORD="$pw" bash "$SRC/scripts/sign.sh" "$EXE" "$out" >/dev/null 2>&1 \
+  EAGLE_LIVE_CODESIGN_PFX_B64="$pfx" EAGLE_LIVE_CODESIGN_PFX_PASSWORD="$pw" bash "$SRC/scripts/sign.sh" "$EXE" "$out" >/dev/null 2>&1 \
     || { echo "FAIL: Authenticode signing (scripts/sign.sh)"; exit 1; }
 else
-  echo "FAIL: no Authenticode key or osslsigncode (VIZIER_CODESIGN_PFX_B64); an update is never published unsigned"; exit 6
+  echo "FAIL: no Authenticode key or osslsigncode (EAGLE_LIVE_CODESIGN_PFX_B64); an update is never published unsigned"; exit 6
 fi
 unset pfx pw
 key=$(getk EAGLE_LIVE_UPDATER_KEY); kpw=$(getk EAGLE_LIVE_UPDATER_KEY_PASSWORD)

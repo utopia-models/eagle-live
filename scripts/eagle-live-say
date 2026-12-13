@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""eagle-live-say: write Eagle Live's script tabs, or read everything it shows. Local only.
+
+  eagle-live-say                      GET /state (one JSON: his script, the take, the front tab)
+  eagle-live-say FILE | -             replace the Speaker Script with FILE (or stdin)
+  cat s.md | eagle-live-say           same, from a pipe
+  eagle-live-say --undo     restore the previous version (last 20 are kept)
+
+Env: EAGLE_LIVE_URL (default http://127.0.0.1:18787); the write token from EAGLE_LIVE_WRITE_TOKEN, EAGLE_LIVE_TOKEN_FILE,
+the legacy EAGLE_LIVE_WRITE_SECRET_FILE, or $EAGLE_LIVE_DATA/owner.token (see server/auth.py).
+Prints the server's JSON; exit 1 on an error."""
+import json, os, sys, urllib.error, urllib.request
+
+URL = os.environ.get("EAGLE_LIVE_URL", "http://127.0.0.1:18787").rstrip("/")
+def credential() -> str:
+    """The write credential: EAGLE_LIVE_WRITE_TOKEN, else the file EAGLE_LIVE_TOKEN_FILE, else the legacy shared secret file
+    EAGLE_LIVE_WRITE_SECRET_FILE, else the owner token a standalone server made ($EAGLE_LIVE_DATA/owner.token, ~/.eagle-live by default).
+    No unix group is involved: the file only has to be readable by you."""
+    t = os.environ.get("EAGLE_LIVE_WRITE_TOKEN", "").strip()
+    if t:
+        return t
+    for var, what in (("EAGLE_LIVE_TOKEN_FILE", "token file"), ("EAGLE_LIVE_WRITE_SECRET_FILE", "write secret")):
+        f = os.environ.get(var)
+        if f:
+            try:
+                return open(os.path.expanduser(f)).read().strip()
+            except OSError as e:
+                raise OSError(f"cannot read the {what} {f} ({e.strerror})")
+    f = os.path.join(os.path.expanduser(os.environ.get("EAGLE_LIVE_DATA") or "~/.eagle-live"), "owner.token")
+    try:
+        return open(f).read().strip()
+    except OSError as e:
+        raise OSError(f"no write token: set EAGLE_LIVE_WRITE_TOKEN or EAGLE_LIVE_TOKEN_FILE, or run the server once to make {f} "
+                      f"({e.strerror}); make one with `python3 server/auth.py add <user>`")
+
+
+
+def call(path, data=None):
+    h = {"X-Eagle-Live-Who": os.environ.get("USER") or str(os.getuid())}
+    if data is not None:
+        try:
+            h["X-Eagle-Live-Write"] = credential()
+        except OSError as e:
+            sys.exit(f"eagle-live-say: {e}")
+        h["Content-Type"] = "text/markdown; charset=utf-8"
+    req = urllib.request.Request(URL + path, data=data, headers=h, method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.read().decode()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"eagle-live-say: {e.code} {e.read().decode()}")
+    except OSError as e:
+        sys.exit(f"eagle-live-say: cannot reach {URL}: {e}")
+
+
+def main(argv):
+    undo = "--undo" in argv
+    args = [a for a in argv if a != "--undo"]
+    kind = "/speaker-script"
+    if undo:
+        print(call(kind + "/undo", b"")); return
+    if not args and sys.stdin.isatty():
+        print(call("/state")); return
+    src = args[0] if args else "-"
+    data = sys.stdin.buffer.read() if src == "-" else open(src, "rb").read()
+    print(call(kind, data))
+
+
+main(sys.argv[1:])

@@ -17,7 +17,7 @@ UTC = dt.timezone.utc
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     v = load(tmp_path, monkeypatch)
-    monkeypatch.setenv("VIZIER_NO_SYSTEMD_RUN", "1")
+    monkeypatch.setenv("EAGLE_LIVE_NO_SYSTEMD_RUN", "1")
     return v, tmp_path, monkeypatch
 
 
@@ -31,7 +31,7 @@ def _get(v, path):
 def test_no_source_says_none_and_still_lays_out_the_days(vz):
     v, *_ = vz
     st, j = _get(v, "/calendar?days=3&tz=UTC")
-    assert st == 200 and j["calendar"] == "none" and j["source"] == "none" and "VIZIER_CALENDAR" in j["error"]
+    assert st == 200 and j["calendar"] == "none" and j["source"] == "none" and "EAGLE_LIVE_CALENDAR" in j["error"]
     assert [d["events"] for d in j["days"]] == [[], [], []] and j["days"][0]["today"] is True
 
 
@@ -48,8 +48,8 @@ def test_json_calendar_grouped_by_day_in_the_asked_zone(vz):
         {"summary": "Far away", "start": t(20, 9), "end": t(20, 10)},
     ]
     (tmp / "cal.json").write_text(json.dumps(ev))
-    mp.setenv("VIZIER_CALENDAR", f"json:{tmp / 'cal.json'}")
-    st, j = _get(v, f"/api/vizier/calendar?days=5&tz=UTC&from={today.isoformat()}")
+    mp.setenv("EAGLE_LIVE_CALENDAR", f"json:{tmp / 'cal.json'}")
+    st, j = _get(v, f"/api/eagle-live/calendar?days=5&tz=UTC&from={today.isoformat()}")
     assert st == 200 and j["calendar"] == "ok" and j["source"] == "json" and j["tz"] == "UTC" and len(j["days"]) == 5
     d1 = j["days"][1]["events"]
     assert [e["summary"] for e in d1] == ["Dentist", "Coffee with Sam"]          # sorted by time, cancelled left out
@@ -61,7 +61,7 @@ def test_json_calendar_grouped_by_day_in_the_asked_zone(vz):
 
 def test_unreadable_source_says_so_never_guesses(vz):
     v, tmp, mp = vz
-    mp.setenv("VIZIER_CALENDAR", f"json:{tmp / 'missing.json'}")
+    mp.setenv("EAGLE_LIVE_CALENDAR", f"json:{tmp / 'missing.json'}")
     st, j = _get(v, "/calendar?days=2")
     assert st == 200 and j["calendar"] == "unreadable" and "FileNotFoundError" in j["error"] and len(j["days"]) == 2
 

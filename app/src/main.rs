@@ -1,7 +1,7 @@
-// Vizier desktop app. One always-on-top window that opens where the reader last left it (window.json beside the
+// Eagle Live desktop app. One always-on-top window that opens where the reader last left it (window.json beside the
 // exe), the first time in the bottom-left quarter of the primary display (clipped to the work area, so above the
 // taskbar). The reader drags it by its header and resizes it by its edges; a minimize sticks. The UI is served by the
-// Vizier server (GET <ui>/ui/app.html, from the server's checkout of main): the bundled ui/index.html (the ONLY page in the
+// Eagle Live server (GET <ui>/ui/app.html, from the server's checkout of main): the bundled ui/index.html (the ONLY page in the
 // exe, tauri.conf.json frontendDist) is a loader that sends the window there, and while Ra does not answer shows a
 // "Can't reach Ra, reconnecting" screen that retries every 4 s (UTO-14403: no bundled copy of the UI ships any more), so
 // a UI change needs no rebuild. An app change reaches the laptop through the signed update feed (update() below). The served page calls this app's commands through capabilities/remote.json (Tauri v2 remote API access). This
@@ -12,11 +12,11 @@
 // SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) through Tauri's content protection, set in tauri.conf.json, again
 // at setup, and checked every 2 s with topmost and shown (never the place or the size, never a minimize).
 // There is no switch to turn it off. On top of the main window's content protection, exclude_all() sets
-// WDA_EXCLUDEFROMCAPTURE on EVERY top-level window this process owns (issue 14720, the user 2026-11-17: "Vizier is
+// WDA_EXCLUDEFROMCAPTURE on EVERY top-level window this process owns (issue 14720, the user 2026-11-17: "Eagle Live is
 // supposed to be invisible no matter what, only to me"), on the UI thread, at setup, after every re-show (Alt+V, the
 // keeper's show), on focus and resize, and on the 2 s check, so no window of ours is ever on screen un-excluded.
 //
-// The 2 s check READS first and writes only what drifted (#12581, "the cursor is very slow on the Vizier app"): it
+// The 2 s check READS first and writes only what drifted (#12581, "the cursor is very slow on the Eagle Live app"): it
 // used to call SetWindowDisplayAffinity and SetWindowPos(HWND_TOPMOST) unconditionally every tick, each one a
 // synchronous round trip onto the UI thread plus a DWM recomposition of a capture-excluded window, the thread that
 // also answers the cursor's hit-testing (WM_NCHITTEST / WM_SETCURSOR) over this window.
@@ -42,9 +42,9 @@ fn slot(w: &WebviewWindow) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>
 }
 
 /// Where the reader left the window, {"x","y","w","h"} in physical pixels: `window.json` beside the executable (on ETH
-/// C:\Users\Public\vizier\window.json, the file default-view and vizier-pin.ps1 read and write as well). Written on
-/// every move and resize while the window is on screen, read once at launch, so Vizier opens where it was left (the
-/// reader, 2026-11-17: "I would like to be able to move Vizier around... and change the size of it"). A rect that
+/// C:\Users\Public\eagle-live\window.json, the file default-view and eagle-live-pin.ps1 read and write as well). Written on
+/// every move and resize while the window is on screen, read once at launch, so Eagle Live opens where it was left (the
+/// reader, 2026-11-17: "I would like to be able to move Eagle Live around... and change the size of it"). A rect that
 /// meets no monitor (a display change) or is implausibly small falls back to the slot.
 fn rect_file() -> Option<std::path::PathBuf> {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("window.json")))
@@ -69,8 +69,8 @@ fn saved_rect(w: &WebviewWindow) -> Option<(PhysicalPosition<i32>, PhysicalSize<
     on_screen.then(|| (PhysicalPosition::new(x, y), PhysicalSize::new(wd, ht)))
 }
 
-/// Always-on-top is ALWAYS on while Vizier is up (the reader 2026-12-07: "it is not at the front of the screen anymore ...
-/// whenever I click on the browser, it just goes behind the browser, which defeats the point of Vizier"). It used to be
+/// Always-on-top is ALWAYS on while Eagle Live is up (the reader 2026-12-07: "it is not at the front of the screen anymore ...
+/// whenever I click on the browser, it just goes behind the browser, which defeats the point of Eagle Live"). It used to be
 /// the pin button's choice (`ontop.flag` beside the exe, off by default), and one stray click turned it off. The flag is
 /// now only a way to switch it OFF on purpose: it must hold "0" (hand-written; the pin button no longer writes it).
 fn pin_file() -> Option<std::path::PathBuf> {
@@ -91,7 +91,7 @@ fn win_ctl(app: tauri::AppHandle, action: String) -> Result<bool, String> {
             if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() }.map_err(|e| e.to_string())?;
             Ok(false)
         }
-        // The pill's close button exits the app; the login task (Startup shortcut, vizier-pin) starts it again. Alt+V / the tray still hide and show.
+        // The pill's close button exits the app; the login task (Startup shortcut, eagle-live-pin) starts it again. Alt+V / the tray still hide and show.
         "close" => { app.exit(0); Ok(false) }
         "hide" => { hide_window(&app); Ok(false) }
         "quit" => { app.exit(0); Ok(false) }
@@ -205,9 +205,9 @@ fn uncollapse(w: &WebviewWindow) {
 }
 
 /// Put the window back at the top of the topmost band (HWND_TOPMOST): another topmost window, or a click on the browser,
-/// must never leave Vizier behind it. One SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE) re-stacks it
+/// must never leave Eagle Live behind it. One SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE) re-stacks it
 /// above the others in the band WITHOUT activating it (UTO-15593). It used to drop TOPMOST and set it again
-/// (set_always_on_top(false) then (true)) on every blur: that re-stack could activate Vizier, so the browser lost the
+/// (set_always_on_top(false) then (true)) on every blur: that re-stack could activate Eagle Live, so the browser lost the
 /// caret to it in the middle of a call (the focus steal), and each pair was two synchronous UI-thread round trips.
 fn reassert_top(w: &WebviewWindow) {
     if SHARE_QUIET.load(Ordering::SeqCst) || !want_top() || w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true) {
@@ -263,9 +263,9 @@ fn place(w: &WebviewWindow) {
     }
 }
 
-/// `vizier.exe --smoke [--smoke-port=N] [--config=<file>]`: the app as the smoke test drives it (scripts/smoke/smoke.py).
+/// `eagle-live.exe --smoke [--smoke-port=N] [--config=<file>]`: the app as the smoke test drives it (scripts/smoke/smoke.py).
 /// WebView2 opens a DevTools port (default 9339) so the harness drives the real page with real key and wheel events, in a
-/// profile of its own (%PUBLIC%\\vizier\\smoke\\webview), and no global shortcut is registered (the user's running Vizier
+/// profile of its own (%PUBLIC%\\eagle-live\\smoke\\webview), and no global shortcut is registered (the user's running Eagle Live
 /// holds them; the harness presses Alt+V / Alt+R through `smoke_key`, the same code the shortcuts run).
 fn smoke() -> bool {
     std::env::args().any(|a| a == "--smoke")
@@ -276,10 +276,10 @@ fn arg(name: &str) -> Option<String> {
 
 fn main() {
     // DevTools (CDP) on loopback: the smoke test drives its own window on --smoke-port (9339); the live window serves it
-    // on VIZIER_CDP_PORT (9340, "0" = off) so an agent reads what the user sees over `ssh -L 9340:127.0.0.1:9340`
-    // (issue 14087: "a CDP read of the live window"; S5, Scout sees Vizier). WebView2 binds it to 127.0.0.1 only.
+    // on EAGLE_LIVE_CDP_PORT (9340, "0" = off) so an agent reads what the user sees over `ssh -L 9340:127.0.0.1:9340`
+    // (issue 14087: "a CDP read of the live window"; S5, Scout sees Eagle Live). WebView2 binds it to 127.0.0.1 only.
     let port = if smoke() { arg("smoke-port").unwrap_or_else(|| "9339".into()) }
-               else { std::env::var("VIZIER_CDP_PORT").unwrap_or_else(|_| "9340".into()) };
+               else { std::env::var("EAGLE_LIVE_CDP_PORT").unwrap_or_else(|_| "9340".into()) };
     if port != "0" {
         // The env var replaces the window's additionalBrowserArgs, so it carries them too (tauri.conf.json is the source).
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap_or_default();
@@ -287,8 +287,8 @@ fn main() {
         std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("{base} --remote-debugging-port={port}"));
     }
     if smoke() {
-        let dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("vizier").join("smoke").join("webview"))
-            .unwrap_or_else(|_| std::env::temp_dir().join("vizier-smoke-webview"));
+        let dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("eagle-live").join("smoke").join("webview"))
+            .unwrap_or_else(|_| std::env::temp_dir().join("eagle-live-smoke-webview"));
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
     }
     // An update restart taken while the window was minimized comes back minimized (restart_if_update_ready).
@@ -449,7 +449,7 @@ fn main() {
                     remember_rect(&pin)
                 }
                 WindowEvent::Focused(true) => { sync_plain_keys(&sync_app); exclude_all(&pin) }
-                // Another app took the focus (the browser): Vizier stays in front of it, re-asserted on every blur.
+                // Another app took the focus (the browser): Eagle Live stays in front of it, re-asserted on every blur.
                 WindowEvent::Focused(false) => reassert_top(&pin),
                 WindowEvent::ScaleFactorChanged { .. } => {
                     if !pin.is_minimized().unwrap_or(false) && !SHARE_COLLAPSED.load(Ordering::SeqCst) {
@@ -465,20 +465,20 @@ fn main() {
         .expect("error while running Eagle Live");
 }
 
-/// Alt+V (V for Vizier) pops the window up where it was, and the next Alt+V minimizes it again (park.rs;
-/// the deployment's issue 13798, the user's card 2026-11-15 2:09 PM: "Alt+V pops Vizier bottom-left, small"). Was Alt+V Alt+V.
+/// Alt+V (V for Eagle Live) pops the window up where it was, and the next Alt+V minimizes it again (park.rs;
+/// the deployment's issue 13798, the user's card 2026-11-15 2:09 PM: "Alt+V pops Eagle Live bottom-left, small"). Was Alt+V Alt+V.
 fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
     // Prompter lines from any app (a remote-desktop client in front swallows plain arrows): Alt+Down next line, Alt+Up previous.
     let down = Shortcut::new(Some(Modifiers::ALT), Code::ArrowDown);
     let up = Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp);
-    // Plain Tab / arrows are global WHILE VIZIER IS VISIBLE and released while minimized (issue 17206, replacing #17021;
-    // plain_keys / sync_plain_keys). Alt+T is back (the reader 2026-11-24): it clicks Top. Alt+Up / Alt+Down stay global; Alt+V pops Vizier up / hides it, always.
-    let vizier = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Vizier up / hide it
+    // Plain Tab / arrows are global WHILE EAGLE_LIVE IS VISIBLE and released while minimized (issue 17206, replacing #17021;
+    // plain_keys / sync_plain_keys). Alt+T is back (the reader 2026-11-24): it clicks Top. Alt+Up / Alt+Down stay global; Alt+V pops Eagle Live up / hides it, always.
+    let eagle-live = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Eagle Live up / hide it
     let interact = Shortcut::new(Some(Modifiers::ALT), Code::KeyC);   // Alt+C: Interact (click-through off / on)
     let top = Shortcut::new(Some(Modifiers::ALT), Code::KeyT);      // Alt+T: exactly the Top button (the reader 2026-11-24, brought back)
         tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts([down, up, vizier, top, interact])
+        .with_shortcuts([down, up, eagle-live, top, interact])
         .expect("Alt+Up / Alt+Down / Alt+V / Alt+T")
         .with_handler(move |app, sc, ev| {
             if ev.state() != ShortcutState::Pressed {
@@ -486,7 +486,7 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             }
             let plain = plain_keys().into_iter().find(|(k, _)| k == sc).map(|(_, n)| n);
             let name = if let Some(n) = plain { n }
-                else if sc == &vizier { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
+                else if sc == &eagle-live { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
                 else if sc == &down { "down" } else if sc == &up { "up" }
                 else { "" };
             hotkey(app, name);
@@ -494,8 +494,8 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// The plain keys (issue 17206, the reader 11-22: "If vizier is NOT minimized, all arrows and tabs and alt+keys works"):
-/// global while Vizier is visible, even with Chrome focused mid-demo; released to the OS while it is minimized.
+/// The plain keys (issue 17206, the reader 11-22: "If eagle-live is NOT minimized, all arrows and tabs and alt+keys works"):
+/// global while Eagle Live is visible, even with Chrome focused mid-demo; released to the OS while it is minimized.
 /// Alt+V (and Alt+Up/Down) stay registered always.
 fn plain_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
@@ -526,7 +526,7 @@ fn sync_plain_keys(app: &tauri::AppHandle) {
     let want = w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
     let gs = app.global_shortcut();
     // Per key, not per flag: a register that failed (another process held the key, the OS was busy) used to be
-    // recorded as done, so the arrows stayed dead while Vizier was open until a restart (ask 8824). Now only a
+    // recorded as done, so the arrows stayed dead while Eagle Live was open until a restart (ask 8824). Now only a
     // successful register counts, and the 2 s keeper retries the rest.
     let mut all = true;
     for (k, _) in plain_keys() {
@@ -554,11 +554,11 @@ fn hotkey(app: &tauri::AppHandle, name: &str) {
         "mv-right" => nudge(&w, 80, 0),
         "mv-up" => nudge(&w, 0, -80),
         "mv-down" => nudge(&w, 0, 80),
-        "left" | "right" => { let _ = w.eval(&format!("window.vizierPart&&window.vizierPart({})", if name == "right" { 1 } else { -1 })); }
-        "tab" => { let _ = w.eval("window.vizierTab&&window.vizierTab()"); }
+        "left" | "right" => { let _ = w.eval(&format!("window.eagleLivePart&&window.eagleLivePart({})", if name == "right" { 1 } else { -1 })); }
+        "tab" => { let _ = w.eval("window.eagleLiveTab&&window.eagleLiveTab()"); }
         // Alt+T = a click on the Top button (line 1 lit, panel to the top), from any app.
         "alt+t" => { let _ = w.eval("var b=document.getElementById('topbtn');b&&b.click()"); }
-        "down" | "up" => { let _ = w.eval(&format!("window.vizierStep&&window.vizierStep({})", if name == "down" { 1 } else { -1 })); }
+        "down" | "up" => { let _ = w.eval(&format!("window.eagleLiveStep&&window.eagleLiveStep({})", if name == "down" { 1 } else { -1 })); }
         _ => {}
     }
 }
@@ -593,8 +593,8 @@ fn keep_rendering(w: &WebviewWindow) {
     });
 }
 
-/// The UI's configuration, merged from (lowest first): `<app config dir>/config.json`, `vizier.json` beside the
-/// executable, then the environment (VIZIER_SERVER, VIZIER_MEDIA, VIZIER_CAM_PATH, VIZIER_CALL_PATH).
+/// The UI's configuration, merged from (lowest first): `<app config dir>/config.json`, `eagle-live.json` beside the
+/// executable, then the environment (EAGLE_LIVE_SERVER, EAGLE_LIVE_MEDIA, EAGLE_LIVE_CAM_PATH, EAGLE_LIVE_CALL_PATH).
 /// Keys: server, media, camPath, callPath. Unknown keys pass through untouched.
 #[tauri::command]
 fn config(app: tauri::AppHandle) -> serde_json::Value {
@@ -604,9 +604,9 @@ fn config(app: tauri::AppHandle) -> serde_json::Value {
         files.push(d.join("config.json"));
     }
     if let Some(f) = arg("config") {
-        files.push(std::path::PathBuf::from(f));   // `--config=<file>` (the smoke test): instead of vizier.json
+        files.push(std::path::PathBuf::from(f));   // `--config=<file>` (the smoke test): instead of eagle-live.json
     } else if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-        files.push(d.join("vizier.json"));
+        files.push(d.join("eagle-live.json"));
     }
     for f in files {
         if let Some(serde_json::Value::Object(m)) =
@@ -615,7 +615,7 @@ fn config(app: tauri::AppHandle) -> serde_json::Value {
             out.extend(m);
         }
     }
-    for (env, key) in [("VIZIER_SERVER", "server"), ("VIZIER_MEDIA", "media"), ("VIZIER_CAM_PATH", "camPath"), ("VIZIER_CALL_PATH", "callPath")] {
+    for (env, key) in [("EAGLE_LIVE_SERVER", "server"), ("EAGLE_LIVE_MEDIA", "media"), ("EAGLE_LIVE_CAM_PATH", "camPath"), ("EAGLE_LIVE_CALL_PATH", "callPath")] {
         if let Ok(v) = std::env::var(env) {
             if !v.is_empty() {
                 out.insert(key.into(), v.into());
@@ -623,24 +623,24 @@ fn config(app: tauri::AppHandle) -> serde_json::Value {
         }
     }
     // which commit this exe is (build.rs): the page reports it to the server (POST /state/front), GET /state shows it
-    // `--selftest`: the page (app.html, after the loader's navigation) runs window.vizierSelftest once it has this config
+    // `--selftest`: the page (app.html, after the loader's navigation) runs window.eagleLiveSelftest once it has this config
     if std::env::args().any(|a| a == "--selftest") {
         out.insert("selftest".into(), true.into());
     }
-    out.insert("build".into(), serde_json::json!({"sha": env!("VIZIER_GIT_SHA"), "version": env!("CARGO_PKG_VERSION"),
-                                                  "built_at": env!("VIZIER_BUILT_AT").parse::<u64>().unwrap_or(0)}));
+    out.insert("build".into(), serde_json::json!({"sha": env!("EAGLE_LIVE_GIT_SHA"), "version": env!("CARGO_PKG_VERSION"),
+                                                  "built_at": env!("EAGLE_LIVE_BUILT_AT").parse::<u64>().unwrap_or(0)}));
     serde_json::Value::Object(out)
 }
 
-/// `vizier.exe --selftest`: the page drives the prompter keys (key -> painted frame latency) and opens the mic once
+/// `eagle-live.exe --selftest`: the page drives the prompter keys (key -> painted frame latency) and opens the mic once
 /// (proving the permission handler), and reports here, with the window's real display affinity read back from
-/// Windows; written to %PUBLIC%\\vizier\\selftest.txt, plus selftest.png (what the page shows), so a check can read
+/// Windows; written to %PUBLIC%\\eagle-live\\selftest.txt, plus selftest.png (what the page shows), so a check can read
 /// both over ssh without touching the screen.
 #[tauri::command]
 fn selftest_report(w: WebviewWindow, text: String) -> Result<(), String> {
     let geo = format!("window {:?} {:?} on_top={:?} affinity={}", w.outer_position().ok(), w.outer_size().ok(),
                       w.is_always_on_top().ok(), affinity(&w));
-    let dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("vizier")).unwrap_or_else(|_| std::env::temp_dir());
+    let dir = std::env::var("PUBLIC").map(|p| std::path::PathBuf::from(p).join("eagle-live")).unwrap_or_else(|_| std::env::temp_dir());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     capture_preview(&w, dir.join("selftest.png"));
@@ -799,7 +799,7 @@ fn hide_window(app: &tauri::AppHandle) {
 
 /// ShowWindow(SW_SHOW) straight on the HWND. A process started hidden (the login task, conhost --headless, ssh) has its FIRST
 /// show call swallowed by Windows (STARTUPINFO wShowWindow), and tao then believes the window is shown: the window stayed
-/// invisible for good (2026-12-11, "Vizier not on screen"). The keeper calls this whenever IsWindowVisible says no.
+/// invisible for good (2026-12-11, "Eagle Live not on screen"). The keeper calls this whenever IsWindowVisible says no.
 #[cfg(windows)]
 fn force_show(w: &WebviewWindow) {
     #[link(name = "user32")]
@@ -836,14 +836,14 @@ fn nudge(w: &WebviewWindow, dx: i32, dy: i32) {
     }
 }
 
-/// Interact mode: the whole window is clickable. Tells the page through window.vizierInteract(bool).
-/// `key` = the user pressed the interact key (Alt+C): only then does Vizier take the keyboard focus; nothing else in
+/// Interact mode: the whole window is clickable. Tells the page through window.eagleLiveInteract(bool).
+/// `key` = the user pressed the interact key (Alt+C): only then does Eagle Live take the keyboard focus; nothing else in
 /// this app calls set_focus, so a live call's browser keeps its caret (UTO-15593).
 fn set_interact(app: &tauri::AppHandle, on: bool, key: bool) {
     let was = INTERACT.swap(on, Ordering::SeqCst);
     if let Some(w) = app.get_webview_window("main") {
         if on && key { let _ = w.set_focus(); }
-        let _ = w.eval(&format!("window.vizierInteract&&window.vizierInteract({on})"));
+        let _ = w.eval(&format!("window.eagleLiveInteract&&window.eagleLiveInteract({on})"));
     }
     if was != on { hit_tick(app); }
 }
@@ -949,7 +949,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let check = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Eagle Live", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&toggle, &interact, &check, &quit])?;
-    let mut b = TrayIconBuilder::with_id("vizier").tooltip("Eagle Live").menu(&menu).show_menu_on_left_click(false)
+    let mut b = TrayIconBuilder::with_id("eagle-live").tooltip("Eagle Live").menu(&menu).show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "toggle" => hotkey(app, "alt+v"),
             "interact" => hotkey(app, "alt+c"),
@@ -958,7 +958,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 tauri::async_runtime::spawn(async move {
                     if let Err(e) = update(&h, true).await {
                         eprintln!("update: {e}");
-                        if let Some(t) = h.tray_by_id("vizier") {
+                        if let Some(t) = h.tray_by_id("eagle-live") {
                             let _ = t.set_tooltip(Some(format!("Eagle Live {}: update check failed ({e})", h.package_info().version)));
                         }
                     }
@@ -982,7 +982,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 // this public repo, reachable without Tailscale) and verifies the download's minisign signature against the public key
 // baked in at build time (build.rs, EAGLE_LIVE_UPDATER_PUBKEY); an unsigned or wrongly signed exe is refused. Eagle Live
 // ships one exe (no installer), so the verified bytes replace the running exe in place (self-replace, which keeps the
-// path, so the logon task, the shortcuts and vizier.json beside it are untouched). The app restarts into the new build
+// path, so the logon task, the shortcuts and eagle-live.json beside it are untouched). The app restarts into the new build
 // once the window has been out of sight (minimized or hidden) for a minute, or at once from the tray's "Check for updates":
 // never in the middle of a read.
 
@@ -1009,7 +1009,7 @@ async fn update(app: &tauri::AppHandle, now: bool) -> Result<(), String> {
     }
     let updater = app.updater_builder().pubkey(UPDATER_PUBKEY).build().map_err(|e| e.to_string())?;
     let Some(up) = updater.check().await.map_err(|e| e.to_string())? else {
-        if let Some(t) = app.tray_by_id("vizier") {
+        if let Some(t) = app.tray_by_id("eagle-live") {
             let _ = t.set_tooltip(Some(format!("Eagle Live {} (up to date)", app.package_info().version)));
         }
         return Ok(());
@@ -1023,7 +1023,7 @@ async fn update(app: &tauri::AppHandle, now: bool) -> Result<(), String> {
     swapped?;
     UPDATE_READY.store(true, Ordering::SeqCst);
     eprintln!("update: {} -> {} installed", app.package_info().version, up.version);
-    if let Some(t) = app.tray_by_id("vizier") {
+    if let Some(t) = app.tray_by_id("eagle-live") {
         let _ = t.set_tooltip(Some(format!("Eagle Live {} ready: minimize, or pick Check for updates to restart", up.version)));
     }
     if now {

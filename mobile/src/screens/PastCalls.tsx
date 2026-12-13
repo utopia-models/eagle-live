@@ -11,7 +11,7 @@ const when = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString(undef
 /** Past calls inside the Calendar tab: a search box, newest first; a tap opens the call on its Summary, with Transcript one tap away. */
 export default function PastCalls() {
   const [rs, setRs] = useState<Rec[] | null>(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState<string | null>(null);
-  const read = useCallback(() => call("/api/vizier/calls/recordings", undefined, 15000).then(d => { setRs(newestFirst(d.recordings ?? [])); setErr(""); }).catch(e => setErr(String(e?.message || e))), []);
+  const read = useCallback(() => call("/api/eagle-live/calls/recordings", undefined, 15000).then(d => { setRs(newestFirst(d.recordings ?? [])); setErr(""); }).catch(e => setErr(String(e?.message || e))), []);
   useEffect(() => { read(); const iv = setInterval(read, 60000); return () => clearInterval(iv); }, [read]);
   const shown = useMemo(() => search(rs ?? [], q), [rs, q]);
   return (
@@ -41,7 +41,7 @@ export default function PastCalls() {
 
 function CallOpen({ id }: { id: string }) {
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [tab, setTab] = useState<"summary" | "transcript">("summary"), [note, setNote] = useState("");
-  useEffect(() => { call("/api/vizier/calls/recordings/" + encodeURIComponent(id), undefined, 15000).then(setD).catch(e => setErr(String(e?.message || e))); }, [id]);
+  useEffect(() => { call("/api/eagle-live/calls/recordings/" + encodeURIComponent(id), undefined, 15000).then(setD).catch(e => setErr(String(e?.message || e))); }, [id]);
   if (err) return <Text className="px-3 pb-2 text-destructive">Cannot open this call: {err}</Text>;
   if (!d) return <Text className="px-3 pb-2 text-muted-foreground">Opening…</Text>;
   const pc = d.postcall ?? {}, copy = async () => { try { await (navigator as any).clipboard.writeText(transcriptText(d.lines)); setNote("Copied"); } catch { setNote("Cannot copy here"); } setTimeout(() => setNote(""), 2000); };

@@ -2,8 +2,8 @@
 
 **A live call copilot and teleprompter that any agent can drive over HTTP or MCP.**
 
-Formerly **Vizier** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file
-`server/vizier.py`, the `VIZIER_*` variables, the `X-Vizier-*` headers and the Android id `com.utopia.vizier` keep the
+Formerly **Eagle Live** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file
+`server/eagle_live.py`, the `EAGLE_LIVE_*` variables, the `X-Eagle Live-*` headers and the Android id `com.utopia.eagle-live` keep the
 old name; everything a user sees says Eagle Live.
 
 Eagle Live is one always-on-top window, hidden from screen capture, for people who talk to clients, interviewers or a
@@ -17,7 +17,7 @@ own media plane (one private LiveKit room per call, [below](#call-rooms-one-live
 and speech-to-text and model providers you configure with **your own keys** or local models
 ([Models and speech-to-text](#models-and-speech-to-text-bring-your-own-key)). No outside agent is needed.
 
-![Eagle Live showing a live call: two bullets to say next, the transcript below](docs/vizier-call.png)
+![Eagle Live showing a live call: two bullets to say next, the transcript below](docs/eagle-live-call.png)
 
 ```
  your call ─▶ (any transcriber) ─▶ POST /lines ───────┐
@@ -57,11 +57,11 @@ curl -s '127.0.0.1:8786/transcript?format=text'
 
 ## Let an agent drive it (MCP)
 
-[`connectors/mcp/vizier_mcp.py`](connectors/mcp/vizier_mcp.py) is a standard-library-only MCP server (stdio). Add it
+[`connectors/mcp/eagle_live_mcp.py`](connectors/mcp/eagle_live_mcp.py) is a standard-library-only MCP server (stdio). Add it
 to any MCP client. For Claude Code:
 
 ```bash
-claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/vizier/connectors/mcp/vizier_mcp.py
+claude mcp add eagle-live -e EAGLE_LIVE_URL=http://127.0.0.1:8786 -- python3 /path/to/eagle-live/connectors/mcp/eagle_live_mcp.py
 ```
 
 | tool | does |
@@ -83,15 +83,15 @@ claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/vi
 | `take_start` · `take_stop` | start and stop the connected recorder (OBS); records for real |
 | `calls_state` | the Calls tab now: open call, mode, brief, post-call panel, last lines |
 
-With `VIZIER_MCP_PUSH=1` it also pushes each new transcript line into a Claude Code session as a channel event, so
+With `EAGLE_LIVE_MCP_PUSH=1` it also pushes each new transcript line into a Claude Code session as a channel event, so
 the agent hears the call as it happens instead of polling `read_transcript`.
 
 ### Personas: a prompt and skills for the session
 
 `persona/eagle/` is a pack for an agent that drives a live session next to you: `PERSONA.md` and `skills/*.md` (session-driver,
-take-keep-redo, call-listen-notes). Start the MCP server with `VIZIER_PERSONA=eagle` and the persona is the server's
-`instructions` and each skill an MCP prompt (`prompts/list`; Claude Code shows them as `/mcp__vizier__session-driver`).
-`VIZIER_PERSONA_DIR` loads a pack of your own; `VIZIER_PERSONA_OVERLAY` adds a second, private directory on top (its
+take-keep-redo, call-listen-notes). Start the MCP server with `EAGLE_LIVE_PERSONA=eagle` and the persona is the server's
+`instructions` and each skill an MCP prompt (`prompts/list`; Claude Code shows them as `/mcp__eagle_live__session-driver`).
+`EAGLE_LIVE_PERSONA_DIR` loads a pack of your own; `EAGLE_LIVE_PERSONA_OVERLAY` adds a second, private directory on top (its
 `PERSONA.md` is appended, a skill of the same name replaces the pack's), so a deployment keeps its accounts, devices and house
 rules out of this repo. See [`persona/README.md`](persona/README.md).
 
@@ -102,16 +102,16 @@ The window reports where the reader is, and an agent that hears them keeps the s
 | endpoint | does |
 |---|---|
 | `GET /prompter/position` | the current part, line and its text, with its age in seconds |
-| `POST /handoff` | `{"section","line"}`: the reader's Down key reached an `[AI voice]` section; runs `VIZIER_HANDOFF_CMD` once per take. `{"done": true}`: the voice agent finished; stops the take |
+| `POST /handoff` | `{"section","line"}`: the reader's Down key reached an `[AI voice]` section; runs `EAGLE_LIVE_HANDOFF_CMD` once per take. `{"done": true}`: the voice agent finished; stops the take |
 | `GET /handoff` | whether the hand-off fired this take, when, at which line, and the command's exit code |
 | `POST /prompter/goto {"part", "line"}` | jumps the prompter there (1-based) |
 | `POST /prompter/note {"text"}` | the one-line note under the script |
 
 ## Who may write
 
-Reads are open; every write needs a token. Vizier keeps its own per-user tokens in `$VIZIER_DATA/tokens.json` (only
+Reads are open; every write needs a token. Eagle Live keeps its own per-user tokens in `$EAGLE_LIVE_DATA/tokens.json` (only
 their sha256). On its first start with nothing configured the server makes an owner token for you in
-`$VIZIER_DATA/owner.token` (0600); `scripts/vizier-say` and `scripts/vizier-load` pick it up. More users:
+`$EAGLE_LIVE_DATA/owner.token` (0600); `scripts/eagle-live-say` and `scripts/eagle-live-load` pick it up. More users:
 
 ```bash
 python3 server/auth.py add sam --role write     # prints the token once; roles: write, approve, owner
@@ -119,9 +119,9 @@ python3 server/auth.py list
 python3 server/auth.py revoke sam
 ```
 
-Send a token as `Authorization: Bearer <token>` (or `X-Vizier-Write: <token>`). A team with its own identity system
-sets `VIZIER_AUTH=module:/path/to/pack.py` with `authenticate(headers) -> {"user", "roles"}`
-(`examples/auth-pack/`). The older shared secret file (`VIZIER_WRITE_SECRET_FILE`) still works.
+Send a token as `Authorization: Bearer <token>` (or `X-Eagle-Live-Write: <token>`). A team with its own identity system
+sets `EAGLE_LIVE_AUTH=module:/path/to/pack.py` with `authenticate(headers) -> {"user", "roles"}`
+(`examples/auth-pack/`). The older shared secret file (`EAGLE_LIVE_WRITE_SECRET_FILE`) still works.
 
 ## Load many scripts ahead and click through them
 
@@ -131,7 +131,7 @@ producer: measured with 200 scripts loaded, 40 presses in the real page, input t
 (`scripts/queue-e2e.py`).
 
 ```bash
-curl -s 127.0.0.1:8786/queue -H "Authorization: Bearer $(cat ~/.vizier/owner.token)" -H 'Content-Type: application/json' \
+curl -s 127.0.0.1:8786/queue -H "Authorization: Bearer $(cat ~/.eagle-live/owner.token)" -H 'Content-Type: application/json' \
   -d '{"source":"jobs","replace":true,"items":[{"id":"job-1","title":"Acme","text":"## [Me] Intro\nHi Sam,"}]}'
 curl -s 127.0.0.1:8786/queue/go -H 'Content-Type: application/json' -d '{"step":1}'
 curl -s 127.0.0.1:8786/queue            # "showing": the script on screen now (what a recorder ties a take to)
@@ -146,12 +146,12 @@ See [`docs/architecture.md`](docs/architecture.md).
 
 ### Load script files: real scripts, never read-only drafts
 
-`scripts/vizier-load` puts markdown script files into the same queue as ordinary items: ready, counted in "N of M",
+`scripts/eagle-live-load` puts markdown script files into the same queue as ordinary items: ready, counted in "N of M",
 reached by Next, shown line by line on the VSLs tab and recorded with R. Eagle Live has no draft or preview state: a script
 that is loaded is a script to record now.
 
 ```bash
-scripts/vizier-load hunt-vsl-upwork-v1.md roost-teardown-v1.md --source stacks --go
+scripts/eagle-live-load hunt-vsl-upwork-v1.md roost-teardown-v1.md --source stacks --go
 # {"loaded": [{"id": "hunt-vsl-upwork-v1", "state": "ready", "spoken_lines": 2, "copied_from": "kit/..."}, ...], "ready": 2, "showing": "hunt-vsl-upwork-v1"}
 ```
 
@@ -162,24 +162,24 @@ source's scripts. A file with no spoken line is refused with the server's reason
 
 ## Configuration
 
-Everything is an environment variable; `--config <file>` (or `$VIZIER_CONFIG`, or `./vizier.env`) loads a
-`KEY=VALUE` file first, and a variable already set in the environment wins. See [`vizier.env.example`](vizier.env.example).
+Everything is an environment variable; `--config <file>` (or `$EAGLE_LIVE_CONFIG`, or `./eagle-live.env`) loads a
+`KEY=VALUE` file first, and a variable already set in the environment wins. See [`eagle-live.env.example`](eagle-live.env.example).
 
 | variable | meaning | default |
 |---|---|---|
-| `VIZIER_HOST` / `VIZIER_PORT` | listen address | `127.0.0.1` / `8786` |
-| `VIZIER_TOKEN` | when set, every POST needs `Authorization: Bearer <token>` | — (open) |
-| `VIZIER_DATA` | data directory: posted script, takes, event log | `~/.vizier` |
-| `VIZIER_SCRIPTS` | the prompter's script before any `POST /script` (markdown, one `## ` block per take); the last posted script, or a `{"clear": true}`, survives a restart | `$VIZIER_DATA/scripts.md` |
-| `VIZIER_CAM` | an RTSP camera stream the prompter's **R** key records takes from (needs ffmpeg) | — (off) |
-| `VIZIER_CAM_WANTED_CMD` | a shell command whose exit 0 means a call wants your camera now; `/health` reports it as `cam_wanted` and the app joins (camera + mic out, call audio in) by itself while it is true, and leaves when it goes false | — (never) |
-| `VIZIER_ALLOWED_ORIGINS` | extra CORS origins (comma-separated) besides the desktop app's | — |
+| `EAGLE_LIVE_HOST` / `EAGLE_LIVE_PORT` | listen address | `127.0.0.1` / `8786` |
+| `EAGLE_LIVE_TOKEN` | when set, every POST needs `Authorization: Bearer <token>` | — (open) |
+| `EAGLE_LIVE_DATA` | data directory: posted script, takes, event log | `~/.eagle-live` |
+| `EAGLE_LIVE_SCRIPTS` | the prompter's script before any `POST /script` (markdown, one `## ` block per take); the last posted script, or a `{"clear": true}`, survives a restart | `$EAGLE_LIVE_DATA/scripts.md` |
+| `EAGLE_LIVE_CAM` | an RTSP camera stream the prompter's **R** key records takes from (needs ffmpeg) | — (off) |
+| `EAGLE_LIVE_CAM_WANTED_CMD` | a shell command whose exit 0 means a call wants your camera now; `/health` reports it as `cam_wanted` and the app joins (camera + mic out, call audio in) by itself while it is true, and leaves when it goes false | — (never) |
+| `EAGLE_LIVE_ALLOWED_ORIGINS` | extra CORS origins (comma-separated) besides the desktop app's | — |
 
-The desktop app finds the server, in order: `?server=` · the ⚙ field (saved locally) · `VIZIER_SERVER` env ·
-`vizier.json` beside `vizier.exe` · `config.json` in the app's config directory · `http://127.0.0.1:8786`.
+The desktop app finds the server, in order: `?server=` · the ⚙ field (saved locally) · `EAGLE_LIVE_SERVER` env ·
+`eagle-live.json` beside `eagle-live.exe` · `config.json` in the app's config directory · `http://127.0.0.1:8786`.
 
 ```json
-{ "server": "https://vizier.example.com", "media": "https://media.example.com", "camPath": "cam", "callPath": "call-out" }
+{ "server": "https://eagle-live.example.com", "media": "https://media.example.com", "camPath": "cam", "callPath": "call-out" }
 ```
 
 `hideLabels` (optional) lists author names whose labels the prompter drops from a script: `"(name, date)"` in a
@@ -187,7 +187,7 @@ part title and `"name:"` before a line.
 
 `media` is an optional WebRTC server (for example MediaMTX) for **Join call**: it takes your camera over WHIP at
 `<media>/<camPath>/whip` and plays the call's audio over WHEP from `<media>/<callPath>/whep`. With
-`VIZIER_CAM_WANTED_CMD` set on the server the app joins and leaves on its own; nobody clicks.
+`EAGLE_LIVE_CAM_WANTED_CMD` set on the server the app joins and leaves on its own; nobody clicks.
 
 ## Call rooms: one LiveKit room per call
 
@@ -200,20 +200,20 @@ for the open call's room and only for a room named `call-<uuid>`: no shared room
 
 | variable | meaning | default |
 |---|---|---|
-| `VIZIER_MEDIA` | `local`: single user, no media server, capture posts lines to `/calls/transcript`; `livekit`: one room per call on your LiveKit; `off`: no calls API | `local` |
-| `VIZIER_LIVEKIT_URL` | the `ws(s)://` URL clients connect to (self-hosted LiveKit, Apache-2.0, or LiveKit Cloud: same code) | — |
-| `VIZIER_LIVEKIT_API_URL` | the `http(s)://` URL this server reaches RoomService on | from `VIZIER_LIVEKIT_URL` |
-| `VIZIER_LIVEKIT_API_KEY` / `VIZIER_LIVEKIT_API_SECRET` (or `_SECRET_FILE`) | your own LiveKit key pair (BYOK) | — |
-| `VIZIER_LIVEKIT_TOKEN_TTL` | token lifetime, seconds | `21600` |
+| `EAGLE_LIVE_MEDIA` | `local`: single user, no media server, capture posts lines to `/calls/transcript`; `livekit`: one room per call on your LiveKit; `off`: no calls API | `local` |
+| `EAGLE_LIVE_LIVEKIT_URL` | the `ws(s)://` URL clients connect to (self-hosted LiveKit, Apache-2.0, or LiveKit Cloud: same code) | — |
+| `EAGLE_LIVE_LIVEKIT_API_URL` | the `http(s)://` URL this server reaches RoomService on | from `EAGLE_LIVE_LIVEKIT_URL` |
+| `EAGLE_LIVE_LIVEKIT_API_KEY` / `EAGLE_LIVE_LIVEKIT_API_SECRET` (or `_SECRET_FILE`) | your own LiveKit key pair (BYOK) | — |
+| `EAGLE_LIVE_LIVEKIT_TOKEN_TTL` | token lifetime, seconds | `21600` |
 
-The capture agent, [`capture/vizier_capture.py`](capture/vizier_capture.py) (`pip install -r capture/requirements.txt`),
-asks the server for the room: `VIZIER_URL` (default `http://127.0.0.1:8786`) and `VIZIER_WRITE` (the write secret), then
-`python capture/vizier_capture.py --title "Call with Ann"` opens a call and publishes what the computer plays (WASAPI
+The capture agent, [`capture/eagle_live_capture.py`](capture/eagle_live_capture.py) (`pip install -r capture/requirements.txt`),
+asks the server for the room: `EAGLE_LIVE_URL` (default `http://127.0.0.1:8786`) and `EAGLE_LIVE_WRITE` (the write secret), then
+`python capture/eagle_live_capture.py --title "Call with Ann"` opens a call and publishes what the computer plays (WASAPI
 loopback on Windows, the monitor source on Linux) as track `them`; `--mic` adds `me`; `--join c_<uuid>` joins an open
 call; `--wav file --end` is the headless test. It refuses a fixed `LIVEKIT_TOKEN` and any token whose room is not
-`call-<uuid>`, and it exits when the call ends. `VIZIER_LIVEKIT_CLIENT_URL` overrides the LiveKit URL when the capture
+`call-<uuid>`, and it exits when the call ends. `EAGLE_LIVE_LIVEKIT_CLIENT_URL` overrides the LiveKit URL when the capture
 machine reaches it another way (a tunnel). A team or company running its own LiveKit is a tenant like any other: its
-`vizier.env` sets `VIZIER_MEDIA=livekit` and its key pair, kept in its private config repo.
+`eagle-live.env` sets `EAGLE_LIVE_MEDIA=livekit` and its key pair, kept in its private config repo.
 
 ## Models and speech-to-text: bring your own key
 
@@ -221,11 +221,11 @@ Nothing calls a vendor's account by default; you pick the provider and give your
 
 | variable | meaning | default |
 |---|---|---|
-| `VIZIER_LLM` | `cli` (a local command: `VIZIER_LLM_CMD`, else the `claude -p` CLI), `anthropic`, `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama), `off` | `cli` |
-| `VIZIER_LLM_API_KEY` | your key (else `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`); a `localhost` URL (Ollama) needs none | — |
-| `VIZIER_LLM_MODEL` / `VIZIER_LLM_URL` | model and endpoint | `claude-sonnet-5-5` / `gpt-4o-mini`; the vendor's API |
-| `VIZIER_STT` | `local` (bundled faster-whisper, `scripts/setup-stt.sh`), `openai` (any OpenAI-compatible transcription endpoint, BYOK: `VIZIER_STT_API_KEY`, `VIZIER_STT_URL`), `off` | `local` |
-| `VIZIER_CALENDAR` | `ics:<url or file>`, `json:<file>`, `cmd:<command>`, `module:<pack.py>` | — (none) |
+| `EAGLE_LIVE_LLM` | `cli` (a local command: `EAGLE_LIVE_LLM_CMD`, else the `claude -p` CLI), `anthropic`, `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama), `off` | `cli` |
+| `EAGLE_LIVE_LLM_API_KEY` | your key (else `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`); a `localhost` URL (Ollama) needs none | — |
+| `EAGLE_LIVE_LLM_MODEL` / `EAGLE_LIVE_LLM_URL` | model and endpoint | `claude-sonnet-5-5` / `gpt-4o-mini`; the vendor's API |
+| `EAGLE_LIVE_STT` | `local` (bundled faster-whisper, `scripts/setup-stt.sh`), `openai` (any OpenAI-compatible transcription endpoint, BYOK: `EAGLE_LIVE_STT_API_KEY`, `EAGLE_LIVE_STT_URL`), `off` | `local` |
+| `EAGLE_LIVE_CALENDAR` | `ics:<url or file>`, `json:<file>`, `cmd:<command>`, `module:<pack.py>` | — (none) |
 
 `GET /llm` shows the model provider in force and whether a key is set, never the key. With no model the server says so
 (rules fallback, "model unavailable"); it never invents a score or an answer.
@@ -234,35 +234,35 @@ Nothing calls a vendor's account by default; you pick the provider and give your
 
 Eagle Live has no accounts. A tenant is one person's server and desktop app, kept apart by where each points:
 
-1. Run one server per person (own `VIZIER_DATA`, own `VIZIER_TOKEN`), for example behind Cloudflare Access with that
+1. Run one server per person (own `EAGLE_LIVE_DATA`, own `EAGLE_LIVE_TOKEN`), for example behind Cloudflare Access with that
    person's email as the only allowed identity.
-2. Give that person's desktop app a `vizier.json` beside `vizier.exe` (the shape is under Configuration above) whose
-   `server` is their server URL. Their scripts, takes and queue live in their `VIZIER_DATA`, so nothing is shared.
-3. Keep each person's `vizier.json`, token and script in a private config repo, never in a fork of this one.
+2. Give that person's desktop app a `eagle-live.json` beside `eagle-live.exe` (the shape is under Configuration above) whose
+   `server` is their server URL. Their scripts, takes and queue live in their `EAGLE_LIVE_DATA`, so nothing is shared.
+3. Keep each person's `eagle-live.json`, token and script in a private config repo, never in a fork of this one.
 
 ### Many people on one host: the gateway
 
 [`server/gateway.py`](server/gateway.py) hosts any number of tenants behind one port, copied from JupyterHub: each
-tenant gets its own `vizier.py` process (started on its first request), its own data directory and a port on
+tenant gets its own `eagle_live.py` process (started on its first request), its own data directory and a port on
 127.0.0.1, so scripts, queue, calls, transcripts and takes are never in the same process or directory. Only a hash of
 each token is stored; the tenant process never sees the token (the gateway forwards with that process's own internal
-one), and none of the operator's `VIZIER_*` settings reach a tenant unless listed in `VIZIER_GATEWAY_PASS_ENV`.
+one), and none of the operator's `EAGLE_LIVE_*` settings reach a tenant unless listed in `EAGLE_LIVE_GATEWAY_PASS_ENV`.
 
 ```bash
-export VIZIER_GATEWAY_ADMIN_TOKEN=...            # or VIZIER_GATEWAY_ADMIN_TOKEN_FILE
+export EAGLE_LIVE_GATEWAY_ADMIN_TOKEN=...            # or EAGLE_LIVE_GATEWAY_ADMIN_TOKEN_FILE
 python3 server/gateway.py serve                   # http://127.0.0.1:8780
-curl -s 127.0.0.1:8780/hub/api/tenants -H "Authorization: Bearer $VIZIER_GATEWAY_ADMIN_TOKEN" -d '{"id":"ann"}'
+curl -s 127.0.0.1:8780/hub/api/tenants -H "Authorization: Bearer $EAGLE_LIVE_GATEWAY_ADMIN_TOKEN" -d '{"id":"ann"}'
 # {"id":"ann","token":"vzt_...","write_secret":"vzw_...","url":".../t/ann","server_url":".../k/vzt_...","browser_url":"..."}
 curl -s 127.0.0.1:8780/t/ann/health -H "Authorization: Bearer vzt_..."
 ```
 
 Every Eagle Live path (HTTP, SSE, the `/feed` WebSocket) works under `/t/<id>` with `Authorization: Bearer <token>` (agents,
-curl, the MCP connector's `VIZIER_URL`), under `/t/<id>/?token=<token>` once in a browser (an HttpOnly cookie for that
+curl, the MCP connector's `EAGLE_LIVE_URL`), under `/t/<id>/?token=<token>` once in a browser (an HttpOnly cookie for that
 prefix), or under the capability URL `/k/<token>` for a client that cannot send a header (the desktop app's `server`).
 Admin: `GET|POST /hub/api/tenants`, `POST /hub/api/tenants/<id>/rotate|stop`, `DELETE /hub/api/tenants/<id>[?purge=1]`,
-open `GET /hub/health`; the same from the shell: `gateway.py add|list|rotate|remove`. `VIZIER_GATEWAY_IDLE` stops an
-idle tenant's process (its data stays), `VIZIER_GATEWAY_MAX_RUNNING` caps how many run at once, and a tenant's own
-settings go in `<root>/tenants/<id>/vizier.env`. Put TLS and your login (Cloudflare Access, an OAuth proxy) in front.
+open `GET /hub/health`; the same from the shell: `gateway.py add|list|rotate|remove`. `EAGLE_LIVE_GATEWAY_IDLE` stops an
+idle tenant's process (its data stays), `EAGLE_LIVE_GATEWAY_MAX_RUNNING` caps how many run at once, and a tenant's own
+settings go in `<root>/tenants/<id>/eagle-live.env`. Put TLS and your login (Cloudflare Access, an OAuth proxy) in front.
 
 Releases are Authenticode-signed (see [`signing/`](signing/)); verify before you run one.
 
@@ -291,12 +291,12 @@ live in Infisical, never in this tree.
 ## Fork it and pull upstream
 
 ```bash
-gh repo fork utopia-models/vizier --clone && cd vizier
-git remote add upstream https://github.com/utopia-models/vizier.git   # gh adds it for you on a fork
+gh repo fork utopia-models/eagle-live --clone && cd eagle-live
+git remote add upstream https://github.com/utopia-models/eagle-live.git   # gh adds it for you on a fork
 git fetch upstream && git merge upstream/main                         # or: git rebase upstream/main
 ```
 
-Keep your own changes small and your configuration out of the tree (`vizier.env`, `vizier.json` are yours, untracked).
+Keep your own changes small and your configuration out of the tree (`eagle-live.env`, `eagle-live.json` are yours, untracked).
 CI runs on GitHub-hosted runners in a fork with no setup, and includes the `private-data` check. A fork builds unsigned
 binaries unless you add your own signing certificate (see [`signing/`](signing/)).
 
@@ -314,21 +314,21 @@ To build it yourself:
 
 ```bash
 scripts/setup-xwin.sh      # Debian/Ubuntu: clang/lld/llvm, the MSVC Rust target, cargo-xwin
-app/build.sh               # -> app/target/x86_64-pc-windows-msvc/release/vizier.exe
-VIZIER_PROFILE=fast app/build.sh   # a quick rebuild: no LTO, only the app crate recompiles (-> .../fast/vizier.exe)
+app/build.sh               # -> app/target/x86_64-pc-windows-msvc/release/eagle-live.exe
+EAGLE_LIVE_PROFILE=fast app/build.sh   # a quick rebuild: no LTO, only the app crate recompiles (-> .../fast/eagle-live.exe)
 ```
 
-On macOS or Windows, `cargo build --release` in `app/`. `vizier.exe --selftest` presses the prompter keys and times
-each one (keydown to painted frame), opens the mic once, and writes `%PUBLIC%\vizier\selftest.txt` (with the window's
+On macOS or Windows, `cargo build --release` in `app/`. `eagle-live.exe --selftest` presses the prompter keys and times
+each one (keydown to painted frame), opens the mic once, and writes `%PUBLIC%\eagle-live\selftest.txt` (with the window's
 display affinity, `0x11` = hidden from capture) and `selftest.png` (what the page shows, from WebView2 itself, since
 the window is excluded from screen capture). `scripts/windows/` has a launcher and a window pinner for a machine you
 drive over SSH.
 
-**Read the live window.** The running app serves DevTools (CDP) on `127.0.0.1:9340` (`VIZIER_CDP_PORT`, `0` = off;
+**Read the live window.** The running app serves DevTools (CDP) on `127.0.0.1:9340` (`EAGLE_LIVE_CDP_PORT`, `0` = off;
 `--smoke` uses its own `--smoke-port`, 9339). From another box: `ssh -N -L 9340:127.0.0.1:9340 <windows host>`, then
 `curl -s 127.0.0.1:9340/json` lists the page and any CDP client reads the DOM, the computed type size and the window's size.
 
-**Smoke test (every build, before it is staged):** `python3 scripts/smoke/smoke.py --exe <vizier.exe> --host <windows
+**Smoke test (every build, before it is staged):** `python3 scripts/smoke/smoke.py --exe <eagle-live.exe> --host <windows
 ssh host> [--script FILE]`. It starts a throwaway server here
 (dry VSL switch: Alt+R never reaches OBS), runs the built exe on the Windows box with `--smoke` (WebView2 DevTools
 port, its own profile, no global shortcuts, so the user's running Eagle Live is untouched), and drives the real page with
@@ -372,8 +372,8 @@ panel from any window.
 | panel | what it shows | what the keys change | server config |
 |---|---|---|---|
 | SETTINGS | whether a call is live (read-only) | nothing | none |
-| DESKS | the desks the agent can put on this screen | → / Enter: the agent opens the picked desk | `VIZIER_DESKS_CMD` prints `[{"id","name","agent"?,"detail"?}]`; `VIZIER_DESK_OPEN_CMD` opens one (`{id}` is replaced; only a listed id ever reaches it) |
-| AGENTS | each agent's health, what it is doing, how fresh | ↑ ↓ scroll | `VIZIER_AGENTS_DIR`: one `<agent>.json` per agent; read from its `liveness` block (`health`, `healthAt`, `healthReasons`, `task`/`externalEvent`) |
+| DESKS | the desks the agent can put on this screen | → / Enter: the agent opens the picked desk | `EAGLE_LIVE_DESKS_CMD` prints `[{"id","name","agent"?,"detail"?}]`; `EAGLE_LIVE_DESK_OPEN_CMD` opens one (`{id}` is replaced; only a listed id ever reaches it) |
+| AGENTS | each agent's health, what it is doing, how fresh | ↑ ↓ scroll | `EAGLE_LIVE_AGENTS_DIR`: one `<agent>.json` per agent; read from its `liveness` block (`health`, `healthAt`, `healthReasons`, `task`/`externalEvent`) |
 
 Nothing configured = the panel says so; it never shows a value it did not read.
 
@@ -397,17 +397,17 @@ Eagle Live and Utopia Models are names of Utopia Models, Inc.; the license grant
 
 ## Android APK
 
-`mobile/scripts/vizier-apk [REF] [DEVICE | --no-install]` builds the APK from a vizier ref (default main) and keeps it in
-`~/.local/share/vizier/apk/out`. With no config it signs with a local key it makes once (keep it: Android only upgrades an app
+`mobile/scripts/eagle-live-apk [REF] [DEVICE | --no-install]` builds the APK from a eagle-live ref (default main) and keeps it in
+`~/.local/share/eagle-live/apk/out`. With no config it signs with a local key it makes once (keep it: Android only upgrades an app
 signed by the same key) and installs nothing. DEVICE is an adb serial or `usb`; the install is `adb install -r` only, never a
 launch. Needs git, JDK 17, Node and the Android SDK (`$ANDROID_HOME`). Your own upload key, a default device, a shared build user
-and a team's vault and device registry are settings (`vizier.env.example`, "Android APK build"); the vault and registry plug in as
-a connector pack (`VIZIER_APK_PACK`, template `examples/connector-pack/apk_vault.sh`). The last output line is JSON with the build
+and a team's vault and device registry are settings (`eagle-live.env.example`, "Android APK build"); the vault and registry plug in as
+a connector pack (`EAGLE_LIVE_APK_PACK`, template `examples/connector-pack/apk_vault.sh`). The last output line is JSON with the build
 id, versionCode, the APK path and whether it was installed.
 
 ## Live call analysis
 
-`GET /calls/analysis` (also under `/api/vizier/`, and as the `analysis` block of `/calls/state` and `/calls/wait`) recomputes, on every
+`GET /calls/analysis` (also under `/api/eagle-live/`, and as the `analysis` block of `/calls/state` and `/calls/wait`) recomputes, on every
 read, metrics for the call in progress from its transcript: talk ratio (whole call and last 2 minutes), pace, the running monologue,
 silence, questions (open, unanswered), filler rate, signals from the other side (buying, objection, pricing, competitor, timeline, next
 step, stakeholder), a rolling tone, an engagement score, and short `alerts` with stable codes. No model call, no stored state

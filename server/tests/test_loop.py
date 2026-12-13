@@ -1,4 +1,4 @@
-"""issue 17374: Vizier owns the loop. Keys, clips, one state, and OBS start/stop as one request each (fake obs-websocket)."""
+"""issue 17374: Eagle Live owns the loop. Keys, clips, one state, and OBS start/stop as one request each (fake obs-websocket)."""
 import asyncio, importlib, os, sys
 from pathlib import Path
 
@@ -13,19 +13,19 @@ import fake_obs
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\n" + "\n".join(f"l{i}" for i in range(10)) + "\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    monkeypatch.setenv("VIZIER_CLIPS", str(tmp_path / "clips"))
-    monkeypatch.setenv("VIZIER_CLIP_SLUG", "t")
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    monkeypatch.setenv("EAGLE_LIVE_CLIPS", str(tmp_path / "clips"))
+    monkeypatch.setenv("EAGLE_LIVE_CLIP_SLUG", "t")
     d = tmp_path / "clips" / "t"; d.mkdir(parents=True)
     for i in range(10):
         (d / f"row-{i}.webm").write_bytes(b"x")
-    import player, vizier
+    import player, eagle_live
     importlib.reload(player)
-    return importlib.reload(vizier), tmp_path
+    return importlib.reload(eagle_live), tmp_path
 
 
 def run(coro):

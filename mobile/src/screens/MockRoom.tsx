@@ -14,7 +14,7 @@ const J = (body: unknown): RequestInit => ({ method: "POST", headers: { "content
 
 async function speak(text: string) {
   try {
-    const r = await fetch(`${TAILNET}/api/vizier/practice/tts?text=${encodeURIComponent(text)}`);
+    const r = await fetch(`${TAILNET}/api/eagle-live/practice/tts?text=${encodeURIComponent(text)}`);
     if (!r.ok) throw 0;
     const a = new Audio(URL.createObjectURL(await r.blob()));
     await new Promise((ok, no) => { a.onended = ok; a.onerror = no; a.play().catch(no); });
@@ -62,7 +62,7 @@ export default function MockRoom({ venue, title, themes, onClose }: { venue: str
     if (!alive.current || !run.current) return;
     setPhase("thinking");
     try {
-      const r = await fetch(`${TAILNET}/api/vizier/practice/${run.current.id}/answer?q=${run.current.qid}`, { method: "POST", headers: { "content-type": "audio/pcm", "x-duration": String(seconds) }, body: pcm.buffer as ArrayBuffer });
+      const r = await fetch(`${TAILNET}/api/eagle-live/practice/${run.current.id}/answer?q=${run.current.qid}`, { method: "POST", headers: { "content-type": "audio/pcm", "x-duration": String(seconds) }, body: pcm.buffer as ArrayBuffer });
       const j: Turn & { error?: string } = await r.json().catch(() => ({} as any));
       if (!r.ok) { setErr(j.error ?? "HTTP " + r.status); setPhase("listening"); return; }
       step(j);
@@ -78,13 +78,13 @@ export default function MockRoom({ venue, title, themes, onClose }: { venue: str
     setErr("");
     try { stream.current = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e: any) { setErr("Mic not available: " + (e?.message ?? e)); return; }
     try {
-      const j = await call("/api/vizier/practice/start", J({ venue, mock: true, minutes, mode, themes }), 15000);
+      const j = await call("/api/eagle-live/practice/start", J({ venue, mock: true, minutes, mode, themes }), 15000);
       run.current = { id: j.id, qid: j.asked.qid, qs: j.questions.length }; setNum({ i: 1, of: j.questions.length });
       ask(j.asked.text, "question");
     } catch (e: any) { stream.current.getTracks().forEach(t => t.stop()); setErr(String(e?.message ?? e)); }
   };
-  const skip = async () => { if (!run.current) return; stopRef.current = true; try { step(await call(`/api/vizier/practice/${run.current.id}/skip`, J({}))); } catch (e: any) { setErr(String(e?.message ?? e)); } };
-  const end = async () => { const id = run.current?.id; stopRef.current = true; alive.current = false; stream.current?.getTracks().forEach(t => t.stop()); if (id) await call(`/api/vizier/practice/${id}/end`, J({})).catch(() => {}); setPhase("done"); };
+  const skip = async () => { if (!run.current) return; stopRef.current = true; try { step(await call(`/api/eagle-live/practice/${run.current.id}/skip`, J({}))); } catch (e: any) { setErr(String(e?.message ?? e)); } };
+  const end = async () => { const id = run.current?.id; stopRef.current = true; alive.current = false; stream.current?.getTracks().forEach(t => t.stop()); if (id) await call(`/api/eagle-live/practice/${id}/end`, J({})).catch(() => {}); setPhase("done"); };
 
   const b = bandPct();
   return (

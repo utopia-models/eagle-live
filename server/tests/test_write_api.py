@@ -7,21 +7,21 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SECRET = "s3cret-for-tests"
-H = {"X-Vizier-Write": SECRET, "X-Vizier-Who": "horus"}
+H = {"X-Eagle-Live-Write": SECRET, "X-Eagle-Live-Who": "horus"}
 
 
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "secret").write_text(SECRET + "\n")
     (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\nHello there.\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_WRITE_SECRET_FILE", str(tmp_path / "secret"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    import vizier
-    return importlib.reload(vizier), tmp_path
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(tmp_path / "secret"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    import eagle_live
+    return importlib.reload(eagle_live), tmp_path
 
 
 def run(v, fn):
@@ -35,7 +35,7 @@ def test_write_needs_the_secret(vz):
     v, d = vz
     async def f(c):
         assert (await c.post("/speaker-script", data="x")).status == 403
-        assert (await c.post("/speaker-script", data="x", headers={"X-Vizier-Write": "nope"})).status == 403
+        assert (await c.post("/speaker-script", data="x", headers={"X-Eagle-Live-Write": "nope"})).status == 403
         return (await c.get("/speaker-script")).status
     assert run(v, f) == 200
     assert "Hello there" in (d / "speaker-script.md").read_text()
@@ -110,11 +110,11 @@ def test_state_is_one_json(vz):
 
 def test_state_unconfigured_is_honest(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    import vizier
-    v = importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    import eagle_live
+    v = importlib.reload(eagle_live)
     async def f(c):
         return await (await c.get("/state")).json()
     j = run(v, f)

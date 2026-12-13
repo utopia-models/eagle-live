@@ -1,5 +1,5 @@
-"""Ask 8504 (the reader 2026-12-09): "I don't want read-only drafts in Vizier. I want to see the actual script so that like I can read it
-and then just start ripping videos whenever." scripts/vizier-load puts script files (a copy-draft v1 with `copied_from:` front matter, plain
+"""Ask 8504 (the reader 2026-12-09): "I don't want read-only drafts in Eagle Live. I want to see the actual script so that like I can read it
+and then just start ripping videos whenever." scripts/eagle-live-load puts script files (a copy-draft v1 with `copied_from:` front matter, plain
 prose) into the record queue as ordinary items: ready, counted, reached by Next, shown with every spoken line, recordable. End to end: the
 real server in a subprocess and the real CLI."""
 import json
@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-VIZIER = ROOT / "server" / "vizier.py"
-LOAD = ROOT / "scripts" / "vizier-load"
+EAGLE_LIVE = ROOT / "server" / "eagle_live.py"
+LOAD = ROOT / "scripts" / "eagle-live-load"
 
 UPWORK = """---
 title: Hunt VSL · Upwork v1
@@ -50,10 +50,10 @@ def free_port() -> int:
 def server(tmp_path):
     port = free_port()
     (tmp_path / "secret").write_text("s3cret\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    env.update(VIZIER_DATA=str(tmp_path / "data"), VIZIER_SPEAKER_SCRIPT=str(tmp_path / "speaker-script.md"),
-               VIZIER_WRITE_SECRET_FILE=str(tmp_path / "secret"))
-    p = subprocess.Popen([sys.executable, str(VIZIER), "--host", "127.0.0.1", "--port", str(port)], env=env,
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    env.update(EAGLE_LIVE_DATA=str(tmp_path / "data"), EAGLE_LIVE_SPEAKER_SCRIPT=str(tmp_path / "speaker-script.md"),
+               EAGLE_LIVE_WRITE_SECRET_FILE=str(tmp_path / "secret"))
+    p = subprocess.Popen([sys.executable, str(EAGLE_LIVE), "--host", "127.0.0.1", "--port", str(port)], env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = f"http://127.0.0.1:{port}"
     for _ in range(100):
@@ -68,7 +68,7 @@ def server(tmp_path):
 
 
 def run_load(url, tmp_path, *args):
-    env = {**os.environ, "VIZIER_URL": url, "VIZIER_WRITE_SECRET_FILE": str(tmp_path / "secret")}
+    env = {**os.environ, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_WRITE_SECRET_FILE": str(tmp_path / "secret")}
     return subprocess.run([sys.executable, str(LOAD), *args], env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -117,7 +117,7 @@ def test_a_load_never_drops_another_sources_scripts(server):
     (tmp / "a.md").write_text(PROSE)
     other = {"source": "oneshot", "items": [{"id": "upwork:x", "title": "X", "text": "## [Tyler] Intro\nhello there\n"}]}
     urllib.request.urlopen(urllib.request.Request(url + "/queue", data=json.dumps(other).encode(),
-                                                  headers={"Content-Type": "application/json", "X-Vizier-Write": "s3cret"}), timeout=5)
+                                                  headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "s3cret"}), timeout=5)
     assert run_load(url, tmp, str(tmp / "a.md")).returncode == 0
     assert {i["id"] for i in get(url, "/queue")["items"]} == {"upwork:x", "a"}
 
@@ -129,7 +129,7 @@ def test_refusals_are_reported_not_swallowed(server):
     assert r.returncode == 1 and "refused" in r.stderr and "spoken line" in r.stderr
     (tmp / "ok.md").write_text(PROSE)
     r = subprocess.run([sys.executable, str(LOAD), str(tmp / "ok.md")], capture_output=True, text=True, timeout=60,
-                       env={**os.environ, "VIZIER_URL": url, "VIZIER_WRITE_SECRET_FILE": str(tmp / "no-such-secret")})
+                       env={**os.environ, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_WRITE_SECRET_FILE": str(tmp / "no-such-secret")})
     assert r.returncode == 1 and "write secret" in r.stderr
     assert get(url, "/queue")["count"] == 0
     assert run_load(url, tmp).returncode == 2

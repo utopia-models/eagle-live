@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """call_stt.py: the call's STT worker. Follows the open call, joins that call's own LiveKit room, transcribes the `me` and
-`them` tracks and posts the lines to the Vizier server.
+`them` tracks and posts the lines to the Eagle Live server.
 
   capture agent (laptop)  --publishes me / them-->  room call-<uuid>  --subscribes-->  this worker  --POST /calls/transcript-->  Eagle Live
 
@@ -20,20 +20,20 @@ room does not. When the call ends (or a new call opens) it leaves the room; betw
 Prior art: LiveKit Agents transcription (per-room tracks to STT) | https://docs.livekit.io/agents/ | copy
 
 env (or stt.json beside this file):
-  VIZIER_URL                 the Vizier server (default http://127.0.0.1:18787)
-  VIZIER_WRITE / VIZIER_WRITE_FILE   the server's write secret (X-Vizier-Write)
-  VIZIER_LIVEKIT_CLIENT_URL  the LiveKit URL as THIS machine reaches it (default: the URL the server returns)
-  VIZIER_STT_MODEL           sherpa-onnx streaming transducer directory (tokens.txt, encoder/decoder/joiner .onnx)
-  VIZIER_STT_THREADS (2) · VIZIER_STT_RMS (450: PCM16 RMS that opens an utterance) · VIZIER_STT_MAX_S (8: a segment never runs longer)
-  VIZIER_STT_QUIET_S (0.5: how long below the track's noise floor x VIZIER_STT_FLOOR_MULT (1.5) closes a segment; the floor is the 20th
+  EAGLE_LIVE_URL                 the Eagle Live server (default http://127.0.0.1:18787)
+  EAGLE_LIVE_WRITE / EAGLE_LIVE_WRITE_FILE   the server's write secret (X-Eagle-Live-Write)
+  EAGLE_LIVE_LIVEKIT_CLIENT_URL  the LiveKit URL as THIS machine reaches it (default: the URL the server returns)
+  EAGLE_LIVE_STT_MODEL           sherpa-onnx streaming transducer directory (tokens.txt, encoder/decoder/joiner .onnx)
+  EAGLE_LIVE_STT_THREADS (2) · EAGLE_LIVE_STT_RMS (450: PCM16 RMS that opens an utterance) · EAGLE_LIVE_STT_MAX_S (8: a segment never runs longer)
+  EAGLE_LIVE_STT_QUIET_S (0.5: how long below the track's noise floor x EAGLE_LIVE_STT_FLOOR_MULT (1.5) closes a segment; the floor is the 20th
   percentile of the track's RMS over the last 10 s, so a noisy speakerphone room closes on its own pauses, not on the fixed RMS)
-  VIZIER_STT_ECHO_S (12: a `me` line whose words are >= VIZIER_STT_ECHO_OVERLAP (0.7) found in one `them` line of the last this-many seconds is the
+  EAGLE_LIVE_STT_ECHO_S (12: a `me` line whose words are >= EAGLE_LIVE_STT_ECHO_OVERLAP (0.7) found in one `them` line of the last this-many seconds is the
   far end coming back through the room mic: it is dropped, never shown as ME)
-  VIZIER_STT_SPEAKERPHONE (auto: judge `me` segments by band while the `them` track has had no speech for VIZIER_STT_THEM_QUIET_S (60) s;
-  off: the track's name only; on: always judge). VIZIER_STT_PHONE_DB (-20: a segment whose 80-250 Hz energy is under this many dB
-  below its 300-3400 Hz energy is the phone; once both kinds have been heard, at least VIZIER_STT_PHONE_GAP_DB (6) dB apart, the cut
+  EAGLE_LIVE_STT_SPEAKERPHONE (auto: judge `me` segments by band while the `them` track has had no speech for EAGLE_LIVE_STT_THEM_QUIET_S (60) s;
+  off: the track's name only; on: always judge). EAGLE_LIVE_STT_PHONE_DB (-20: a segment whose 80-250 Hz energy is under this many dB
+  below its 300-3400 Hz energy is the phone; once both kinds have been heard, at least EAGLE_LIVE_STT_PHONE_GAP_DB (6) dB apart, the cut
   is the midpoint between them, learned from the call). Every score is logged ("band -9.1 dB -> ME"), so the cut is tuned from the journal.
-  VIZIER_STT_LAG_LIGHT_S (5: when the decode queue is this far behind, skip interims and decode finals only)
+  EAGLE_LIVE_STT_LAG_LIGHT_S (5: when the decode queue is this far behind, skip interims and decode finals only)
   Every final logs its decode lag (now minus the segment's end). The unit is Type=notify with WatchdogSec: the main loop pings systemd.
 deps: pip install livekit numpy sherpa-onnx
 """
@@ -53,7 +53,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-log = logging.getLogger("vizier-stt")
+log = logging.getLogger("eagle-live-stt")
 ROOM_RE = re.compile(r"^call-[0-9a-f]{32}$")
 SIDES = {"me": "ME", "them": "THEM"}
 HB_SOURCE = {"me": "ME:mic", "them": "THEM:loop"}
@@ -68,28 +68,28 @@ def cfg() -> dict:
     except (OSError, ValueError):
         pass
     e = os.environ.get
-    write = e("VIZIER_WRITE") or c.get("write") or ""
-    wf = e("VIZIER_WRITE_FILE") or c.get("write_file") or ""
+    write = e("EAGLE_LIVE_WRITE") or c.get("write") or ""
+    wf = e("EAGLE_LIVE_WRITE_FILE") or c.get("write_file") or ""
     if not write and wf:
         write = Path(wf).expanduser().read_text().strip()
-    return {"url": (e("VIZIER_URL") or c.get("url") or "http://127.0.0.1:18787").rstrip("/"), "write": write,
-            "livekit_url": e("VIZIER_LIVEKIT_CLIENT_URL") or c.get("livekit_url") or "",
-            "model": Path(e("VIZIER_STT_MODEL") or c.get("model") or Path.home() / ".cache/eagle-ears/nemo-streaming-fast-conformer-en-80ms"),
-            "dump_dir": e("VIZIER_STT_DUMP_DIR"),
-            "echo_s": float(e("VIZIER_STT_ECHO_S", "12")), "echo_overlap": float(e("VIZIER_STT_ECHO_OVERLAP", "0.7")),
-            "lag_light_s": float(e("VIZIER_STT_LAG_LIGHT_S", "5")),
-            "speakerphone": (e("VIZIER_STT_SPEAKERPHONE") or c.get("speakerphone") or "auto").lower(),
-            "them_quiet_s": float(e("VIZIER_STT_THEM_QUIET_S", "60")),
-            "phone_db": float(e("VIZIER_STT_PHONE_DB", "-20")), "phone_gap_db": float(e("VIZIER_STT_PHONE_GAP_DB", "6")),
-            "floor_mult": float(e("VIZIER_STT_FLOOR_MULT", "1.5")),
-            "threads": int(e("VIZIER_STT_THREADS", "2")), "rms": float(e("VIZIER_STT_RMS", "450")),
-            "quiet": float(e("VIZIER_STT_QUIET_S", "0.5")), "max_s": float(e("VIZIER_STT_MAX_S", "8"))}
+    return {"url": (e("EAGLE_LIVE_URL") or c.get("url") or "http://127.0.0.1:18787").rstrip("/"), "write": write,
+            "livekit_url": e("EAGLE_LIVE_LIVEKIT_CLIENT_URL") or c.get("livekit_url") or "",
+            "model": Path(e("EAGLE_LIVE_STT_MODEL") or c.get("model") or Path.home() / ".cache/eagle-ears/nemo-streaming-fast-conformer-en-80ms"),
+            "dump_dir": e("EAGLE_LIVE_STT_DUMP_DIR"),
+            "echo_s": float(e("EAGLE_LIVE_STT_ECHO_S", "12")), "echo_overlap": float(e("EAGLE_LIVE_STT_ECHO_OVERLAP", "0.7")),
+            "lag_light_s": float(e("EAGLE_LIVE_STT_LAG_LIGHT_S", "5")),
+            "speakerphone": (e("EAGLE_LIVE_STT_SPEAKERPHONE") or c.get("speakerphone") or "auto").lower(),
+            "them_quiet_s": float(e("EAGLE_LIVE_STT_THEM_QUIET_S", "60")),
+            "phone_db": float(e("EAGLE_LIVE_STT_PHONE_DB", "-20")), "phone_gap_db": float(e("EAGLE_LIVE_STT_PHONE_GAP_DB", "6")),
+            "floor_mult": float(e("EAGLE_LIVE_STT_FLOOR_MULT", "1.5")),
+            "threads": int(e("EAGLE_LIVE_STT_THREADS", "2")), "rms": float(e("EAGLE_LIVE_STT_RMS", "450")),
+            "quiet": float(e("EAGLE_LIVE_STT_QUIET_S", "0.5")), "max_s": float(e("EAGLE_LIVE_STT_MAX_S", "8"))}
 
 
 def api(c: dict, path: str, body: dict | None = None, timeout: float = 8.0) -> tuple[int, dict]:
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(c["url"] + path, data=data, method="GET" if body is None else "POST",
-                                 headers={"Content-Type": "application/json", "X-Vizier-Write": c["write"]})
+                                 headers={"Content-Type": "application/json", "X-Eagle-Live-Write": c["write"]})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read() or b"{}")
@@ -453,7 +453,7 @@ class Poster:
         log.warning("unposted final kept in the spill file: %s %s", side.upper(), text[:60])
         d = self.c.get("dump_dir")
         try:
-            with open(Path(d).parent / "unposted.jsonl" if d else Path.home() / ".local/state/vizier-call-stt/unposted.jsonl", "a") as fh:
+            with open(Path(d).parent / "unposted.jsonl" if d else Path.home() / ".local/state/eagle-live-call-stt/unposted.jsonl", "a") as fh:
                 fh.write(json.dumps({"t": time.time(), "speaker": SIDES[side], "text": text}) + "\n")
         except OSError:
             pass
@@ -653,7 +653,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     c = cfg()
     if not c["write"]:
-        raise SystemExit("no VIZIER_WRITE / VIZIER_WRITE_FILE: the worker needs the server's write secret")
+        raise SystemExit("no EAGLE_LIVE_WRITE / EAGLE_LIVE_WRITE_FILE: the worker needs the server's write secret")
     shared: dict = {}
     wd = Watchdog()
 
@@ -666,7 +666,7 @@ async def main() -> None:
         e.phone.them_t = None   # a new call: speakerphone until its `them` track carries speech
         return e
 
-    log.info("vizier call STT: server %s, model %s, max segment %.0f s, quiet %.1f s", c["url"], c["model"].name, c["max_s"], c["quiet"])
+    log.info("eagle-live call STT: server %s, model %s, max segment %.0f s, quiet %.1f s", c["url"], c["model"].name, c["max_s"], c["quiet"])
     loop = asyncio.get_running_loop()
     factory(loop, lambda *a: None)   # load the model now, not when the first call opens (it took ~10 s and lost the start of the call)
     wd.ears = shared["ears"]

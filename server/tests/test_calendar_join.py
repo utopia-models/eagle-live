@@ -17,7 +17,7 @@ UTC = dt.timezone.utc
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     v = load(tmp_path, monkeypatch)
-    monkeypatch.setenv("VIZIER_NO_SYSTEMD_RUN", "1")
+    monkeypatch.setenv("EAGLE_LIVE_NO_SYSTEMD_RUN", "1")
     return v, tmp_path, monkeypatch
 
 
@@ -42,7 +42,7 @@ def _events():
 def _src(vz):
     v, tmp, mp = vz
     (tmp / "cal.json").write_text(json.dumps(_events()))
-    mp.setenv("VIZIER_CALENDAR", f"json:{tmp / 'cal.json'}")
+    mp.setenv("EAGLE_LIVE_CALENDAR", f"json:{tmp / 'cal.json'}")
     return v
 
 

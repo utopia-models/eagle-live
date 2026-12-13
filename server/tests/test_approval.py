@@ -6,24 +6,24 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-W = {"X-Vizier-Write": "w-secret", "X-Vizier-Who": "horus"}
-A = {"X-Vizier-Approve": "a-secret", "X-Vizier-Who": "architect"}
+W = {"X-Eagle-Live-Write": "w-secret", "X-Eagle-Live-Who": "horus"}
+A = {"X-Eagle Live-Approve": "a-secret", "X-Eagle-Live-Who": "architect"}
 
 
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "w").write_text("w-secret\n"); (tmp_path / "a").write_text("a-secret\n")
     (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\nHello there.\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_WRITE_SECRET_FILE", str(tmp_path / "w"))
-    monkeypatch.setenv("VIZIER_APPROVE_SECRET_FILE", str(tmp_path / "a"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    monkeypatch.setenv("VIZIER_GATE_REPORT", str(tmp_path / "gates.json"))
-    import vizier
-    return importlib.reload(vizier), tmp_path
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(tmp_path / "w"))
+    monkeypatch.setenv("EAGLE_LIVE_APPROVE_SECRET_FILE", str(tmp_path / "a"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    monkeypatch.setenv("EAGLE_LIVE_GATE_REPORT", str(tmp_path / "gates.json"))
+    import eagle_live
+    return importlib.reload(eagle_live), tmp_path
 
 
 def run(v, fn):
@@ -61,8 +61,8 @@ def test_ready_needs_gates_and_approval_then_edit_revokes(vz):
         report(d, sha)
         r0 = await (await c.get("/approval")).json()
         assert r0["ready"]["refusals"] == ["approval: this script version is not approved"]
-        assert (await c.post("/approve", headers={"X-Vizier-Approve": "no", "X-Vizier-Who": "architect"})).status == 403
-        assert (await c.post("/approve", headers={**A, "X-Vizier-Who": "horus"})).status == 403
+        assert (await c.post("/approve", headers={"X-Eagle Live-Approve": "no", "X-Eagle-Live-Who": "architect"})).status == 403
+        assert (await c.post("/approve", headers={**A, "X-Eagle-Live-Who": "horus"})).status == 403
         assert (await c.post("/approve", json={"sha": "stale"}, headers=A)).status == 409
         ok = await c.post("/approve", json={"sha": sha}, headers=A)
         assert ok.status == 200

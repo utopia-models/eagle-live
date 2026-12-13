@@ -7,7 +7,7 @@ from test_calls import H, run, vz  # noqa: F401
 
 
 def test_record_analyse_practise(vz, monkeypatch):
-    monkeypatch.setenv('VIZIER_RECORD_CALLS', '1')
+    monkeypatch.setenv('EAGLE_LIVE_RECORD_CALLS', '1')
     v, tmp, _ = vz
     async def f(c):
         st = await (await c.post("/calls/start", json={"title": "Client call"}, headers=H)).json()

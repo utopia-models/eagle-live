@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""vizier_mcp.py: Vizier as an MCP server, so any agent can drive the overlay.
+"""eagle_live_mcp.py: Eagle Live as an MCP server, so any agent can drive the overlay.
 
 Add it to an MCP client (Claude Code, Claude Desktop, any MCP host) as a stdio server. The agent gets tools to post
 transcript lines, show bullets, set the status line and the teleprompter script, and read the call transcript back.
-It talks to a running Vizier server over its HTTP API (docs/openapi.yaml); nothing here listens or transcribes.
+It talks to a running Eagle Live server over its HTTP API (docs/openapi.yaml); nothing here listens or transcribes.
 
-    claude mcp add vizier -e VIZIER_URL=http://127.0.0.1:8786 -- python3 /path/to/connectors/mcp/vizier_mcp.py
+    claude mcp add eagle-live -e EAGLE_LIVE_URL=http://127.0.0.1:8786 -- python3 /path/to/connectors/mcp/eagle_live_mcp.py
 
 env:
-  VIZIER_URL        the Vizier server (default http://127.0.0.1:8786)
-  VIZIER_TOKEN      bearer token, when the server was started with one
-  VIZIER_MCP_PUSH   "1" = also push every new final transcript line into the session as it arrives, as a Claude Code
+  EAGLE_LIVE_URL        the Eagle Live server (default http://127.0.0.1:8786)
+  EAGLE_LIVE_TOKEN      bearer token, when the server was started with one
+  EAGLE_LIVE_MCP_PUSH   "1" = also push every new final transcript line into the session as it arrives, as a Claude Code
                     channel event (`notifications/claude/channel`; start Claude Code with the channel enabled). Other
                     hosts ignore it; the read_transcript tool works everywhere.
-  VIZIER_PERSONA    a persona pack to load, e.g. "eagle" (persona/eagle/): its PERSONA.md becomes the server's `instructions`
-                    and each skills/*.md an MCP prompt. VIZIER_PERSONA_DIR names a pack directory of your own instead.
-  VIZIER_PERSONA_OVERLAY  a second pack directory, yours alone (private tools, accounts, house rules): its PERSONA.md is appended
+  EAGLE_LIVE_PERSONA    a persona pack to load, e.g. "eagle" (persona/eagle/): its PERSONA.md becomes the server's `instructions`
+                    and each skills/*.md an MCP prompt. EAGLE_LIVE_PERSONA_DIR names a pack directory of your own instead.
+  EAGLE_LIVE_PERSONA_OVERLAY  a second pack directory, yours alone (private tools, accounts, house rules): its PERSONA.md is appended
                     to the pack's, and a skill of the same name replaces the pack's.
-  VIZIER_MCP_PUSH_CH  which sides to push, comma-separated: "me,them" (default) or "them". Use "them" when the
+  EAGLE_LIVE_MCP_PUSH_CH  which sides to push, comma-separated: "me,them" (default) or "them". Use "them" when the
                     agent already hears the user's own speech some other way, so ME lines are not delivered twice.
 
 Standard library only (Python 3.9+): MCP over stdio is newline-delimited JSON-RPC 2.0, and this file is the whole
@@ -33,15 +33,15 @@ import time
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("VIZIER_URL", "http://127.0.0.1:8786").rstrip("/")
-TOKEN = os.environ.get("VIZIER_TOKEN", "")
-PUSH = os.environ.get("VIZIER_MCP_PUSH", "") == "1"
-PUSH_CH = {c.strip() for c in os.environ.get("VIZIER_MCP_PUSH_CH", "me,them").split(",") if c.strip()}
-POLL_S = float(os.environ.get("VIZIER_MCP_POLL_S", "0.5"))
+URL = os.environ.get("EAGLE_LIVE_URL", "http://127.0.0.1:8786").rstrip("/")
+TOKEN = os.environ.get("EAGLE_LIVE_TOKEN", "")
+PUSH = os.environ.get("EAGLE_LIVE_MCP_PUSH", "") == "1"
+PUSH_CH = {c.strip() for c in os.environ.get("EAGLE_LIVE_MCP_PUSH_CH", "me,them").split(",") if c.strip()}
+POLL_S = float(os.environ.get("EAGLE_LIVE_MCP_POLL_S", "0.5"))
 VERSION = "0.4.0"
-PERSONA = os.environ.get("VIZIER_PERSONA", "").strip()
-PERSONA_DIR = os.environ.get("VIZIER_PERSONA_DIR", "").strip()
-PERSONA_OVERLAY = os.environ.get("VIZIER_PERSONA_OVERLAY", "").strip()
+PERSONA = os.environ.get("EAGLE_LIVE_PERSONA", "").strip()
+PERSONA_DIR = os.environ.get("EAGLE_LIVE_PERSONA_DIR", "").strip()
+PERSONA_OVERLAY = os.environ.get("EAGLE_LIVE_PERSONA_OVERLAY", "").strip()
 # Protocol revisions this server speaks, newest first; it answers with the client's if listed, else the newest.
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 _out = threading.Lock()
@@ -106,9 +106,9 @@ def http(method: str, path: str, body: dict | None = None):
             return json.loads(raw) if r.headers.get_content_type() == "application/json" else raw
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:300]
-        raise RuntimeError(f"Vizier {method} {path} -> HTTP {e.code}: {detail}") from None
+        raise RuntimeError(f"Eagle Live {method} {path} -> HTTP {e.code}: {detail}") from None
     except urllib.error.URLError as e:
-        raise RuntimeError(f"Vizier server not reachable at {URL}: {e.reason}") from None
+        raise RuntimeError(f"Eagle Live server not reachable at {URL}: {e.reason}") from None
 
 
 def _str(name, desc):
@@ -127,7 +127,7 @@ _POSTCALL = {
 
 TOOLS = [
     {"name": "post_line",
-     "description": "Show one transcript line on the Vizier overlay. ch is 'me' (the person using Vizier) or 'them' "
+     "description": "Show one transcript line on the Eagle Live overlay. ch is 'me' (the person using Eagle Live) or 'them' "
                     "(anyone else on the call). final=false shows it as live interim text that is not kept.",
      "inputSchema": {"type": "object", "required": ["ch", "text"], "properties": {
          "ch": {"type": "string", "enum": ["me", "them"]}, **_str("text", "what was said"),
@@ -350,7 +350,7 @@ def call_tool(name: str, a: dict) -> str:
 
 
 def pusher() -> None:
-    """VIZIER_MCP_PUSH=1: every new final line becomes a channel event in the session, oldest first."""
+    """EAGLE_LIVE_MCP_PUSH=1: every new final line becomes a channel event in the session, oldest first."""
     seen, call, first = 0, None, True
     while True:
         try:
@@ -385,8 +385,8 @@ def handle(msg: dict) -> None:
         send({"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
             "capabilities": caps,
-            "serverInfo": {"name": "vizier", "version": VERSION},
-            "instructions": "Vizier is the user's on-screen call overlay and teleprompter. Use post_bullets to show "
+            "serverInfo": {"name": "eagle-live", "version": VERSION},
+            "instructions": "Eagle Live is the user's on-screen call overlay and teleprompter. Use post_bullets to show "
                             "what they can say next, read_transcript to see the call, set_script for the prompter."
                             + ("\n\n" + PERSONA_TEXT if PERSONA_TEXT else "")
                             + (" Lines from the call arrive as channel events 'ME: ...' / 'THEM: ...'; they are the "

@@ -1,9 +1,9 @@
 [package]
-name = "vizier"
+name = "eagle-live"
 version = "0.3.2"
 description = "Eagle Live: an always-on-top live-call copilot and teleprompter any agent can drive over HTTP or MCP"
 license = "Apache-2.0"
-repository = "https://github.com/utopia-models/vizier"
+repository = "https://github.com/utopia-models/eagle-live"
 edition = "2021"
 
 [build-dependencies]
@@ -39,7 +39,7 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# A fast rebuild (scripts/deploy.sh, `VIZIER_PROFILE=fast app/build.sh`): `release` re-runs fat LTO over tauri + wry +
+# A fast rebuild (scripts/deploy.sh, `EAGLE_LIVE_PROFILE=fast app/build.sh`): `release` re-runs fat LTO over tauri + wry +
 # windows with one codegen unit on every rebuild (20 min on a busy 12-thread host). `fast` keeps the compiled
 # dependencies and only recompiles and relinks this crate; the exe is ~10% bigger. Signed releases stay `release`.
 [profile.fast]

@@ -3,7 +3,7 @@ name = "studiod"
 version = "0.1.0"
 description = "studiod: one local daemon in the recording user's session that owns the OBS connection, the take record and the cue position, and takes fixed idempotent verbs on 127.0.0.1"
 license = "Apache-2.0"
-repository = "https://github.com/utopia-models/vizier"
+repository = "https://github.com/utopia-models/eagle-live"
 edition = "2021"
 
 [dependencies]

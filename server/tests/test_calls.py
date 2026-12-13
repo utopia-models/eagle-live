@@ -7,18 +7,18 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SECRET = "s3cret-for-tests"
-H = {"X-Vizier-Write": SECRET}
+H = {"X-Eagle-Live-Write": SECRET}
 
 
 def load(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "secret").write_text(SECRET + "\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_WRITE_SECRET_FILE", str(tmp_path / "secret"))
-    import vizier
-    return importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(tmp_path / "secret"))
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_posts_need_the_secret_and_get_is_open(vz, path):
     v, *_ = vz
     async def f(c):
         r1 = await c.post(path, json={"text": "x", "speaker": "ME"})
-        r2 = await c.post(path, json={"text": "x"}, headers={"X-Vizier-Write": "wrong"})
+        r2 = await c.post(path, json={"text": "x"}, headers={"X-Eagle-Live-Write": "wrong"})
         r3 = await c.get("/calls/state")
         return r1.status, r2.status, r3.status, await r3.json()
     s1, s2, s3, j = run(v, f)
@@ -114,19 +114,19 @@ def test_posts_need_the_secret_and_get_is_open(vz, path):
 
 
 def test_listen_needs_a_paired_device_token(vz):
-    """POST /calls/listen opens the call only for a paired device (X-Vizier-Listen = DATA/listen.token); /calls/state stays armed and never goes active by itself."""
+    """POST /calls/listen opens the call only for a paired device (X-Eagle-Live-Listen = DATA/listen.token); /calls/state stays armed and never goes active by itself."""
     v, *_ = vz
 
     async def f(c):
         await c.post("/calls/arm", json={"title": "Yusuf"})
         before = await (await c.get("/calls/state")).json()
         none = await c.post("/calls/listen", json={})
-        bad = await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": "nope"})
+        bad = await c.post("/calls/listen", json={}, headers={"X-Eagle-Live-Listen": "nope"})
         still = await (await c.get("/calls/state")).json()
         tok = v.listen_token()
-        ok = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
+        ok = await (await c.post("/calls/listen", json={}, headers={"X-Eagle-Live-Listen": tok})).json()
         after = await (await c.get("/calls/state")).json()
-        again = await (await c.post("/calls/listen", json={}, headers={"X-Vizier-Listen": tok})).json()
+        again = await (await c.post("/calls/listen", json={}, headers={"X-Eagle-Live-Listen": tok})).json()
         return before, none.status, bad.status, still, ok, after, again, oct(v.DATA.joinpath("listen.token").stat().st_mode & 0o777)
     before, n, b, still, ok, after, again, mode = run(v, f)
     assert before["active"] is False and before["armed"]["title"] == "Yusuf"
@@ -140,7 +140,7 @@ def test_listen_check_never_opens_a_call(vz):
 
     async def f(c):
         no = await c.get("/calls/listen/check")
-        yes = await c.get("/calls/listen/check", headers={"X-Vizier-Listen": v.listen_token()})
+        yes = await c.get("/calls/listen/check", headers={"X-Eagle-Live-Listen": v.listen_token()})
         st = await (await c.get("/calls/state")).json()
         return no.status, yes.status, (await yes.json())["paired"], st["active"]
     assert run(v, f) == (403, 200, True, False)
@@ -152,8 +152,8 @@ def test_legacy_call_start_opens_the_one_call_model(tmp_path):
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(root / "server/vizier.py"), "--port", str(port)], env={**env, "VIZIER_DATA": str(tmp_path)})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(root / "server/eagle_live.py"), "--port", str(port)], env={**env, "EAGLE_LIVE_DATA": str(tmp_path)})
     url = f"http://127.0.0.1:{port}"
 
     def req(path, body=None):

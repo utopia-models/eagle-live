@@ -5,7 +5,7 @@
   "when": "Thu 12-10 13:45 Cairo",
   "role": "Software engineer evaluator (AI data expert network)",
   "format": "Interview on Terac's platform with camera, microphone and screen share; the AI moderator asks one question at a time and follows up. No public list of questions exists, so these come from Terac's interview guide, hiring blog and software engineer task listings.",
-  "rules": "Quiet, well-lit room; camera and mic on; share entire screen; disconnect external monitors; stay in the interview window (tab switches are logged); say you are done to end. Vizier stays hidden."
+  "rules": "Quiet, well-lit room; camera and mic on; share entire screen; disconnect external monitors; stay in the interview window (tab switches are logged); say you are done to end. Eagle Live stays hidden."
  },
  "stories": [
   {

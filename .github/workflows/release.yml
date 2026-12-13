@@ -3,7 +3,7 @@
 # app reads (release `updater`: eagle-live.exe + latest.json, the URL in app/tauri.conf.json plugins.updater.endpoints).
 # The site links https://github.com/utopia-models/eagle-live/releases/latest/download/eagle-live.exe (setup: eagle-live-setup.exe).
 #
-# Secrets (repo settings, copied from the vault; never in this tree): VIZIER_CODESIGN_PFX_B64, VIZIER_CODESIGN_PFX_PASSWORD (signing/README.md),
+# Secrets (repo settings, copied from the vault; never in this tree): EAGLE_LIVE_CODESIGN_PFX_B64, EAGLE_LIVE_CODESIGN_PFX_PASSWORD (signing/README.md),
 # TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater's minisign key), EAGLE_LIVE_UPDATER_PUBKEY (its public half, baked into the exe).
 # A fork without them builds an unsigned exe and publishes nothing.
 name: release-windows
@@ -20,8 +20,8 @@ jobs:
       run:
         shell: pwsh
     env:
-      VIZIER_CODESIGN_PFX_B64: ${{ secrets.VIZIER_CODESIGN_PFX_B64 }}
-      VIZIER_CODESIGN_PFX_PASSWORD: ${{ secrets.VIZIER_CODESIGN_PFX_PASSWORD }}
+      EAGLE_LIVE_CODESIGN_PFX_B64: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_B64 }}
+      EAGLE_LIVE_CODESIGN_PFX_PASSWORD: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_PASSWORD }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       EAGLE_LIVE_UPDATER_PUBKEY: ${{ secrets.EAGLE_LIVE_UPDATER_PUBKEY }}
@@ -43,12 +43,12 @@ jobs:
       - name: Build eagle-live.exe
         working-directory: app
         env:
-          VIZIER_GIT_SHA: ${{ env.SHA }}
+          EAGLE_LIVE_GIT_SHA: ${{ env.SHA }}
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'cargo build failed' }
           New-Item -ItemType Directory -Force ../dist | Out-Null
-          Copy-Item target/release/vizier.exe ../dist/eagle-live.exe
+          Copy-Item target/release/eagle-live.exe ../dist/eagle-live.exe
       - name: Build the installer (NSIS)
         id: nsis
         continue-on-error: true
@@ -61,11 +61,11 @@ jobs:
       - name: Authenticode
         id: sign
         run: |
-          if (-not $env:VIZIER_CODESIGN_PFX_B64) { "signed=false" | Out-File -Append $env:GITHUB_OUTPUT; Write-Host "no signing key: unsigned build"; exit 0 }
-          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP/k.pfx", [Convert]::FromBase64String($env:VIZIER_CODESIGN_PFX_B64))
+          if (-not $env:EAGLE_LIVE_CODESIGN_PFX_B64) { "signed=false" | Out-File -Append $env:GITHUB_OUTPUT; Write-Host "no signing key: unsigned build"; exit 0 }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP/k.pfx", [Convert]::FromBase64String($env:EAGLE_LIVE_CODESIGN_PFX_B64))
           $st = (Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
           foreach ($f in Get-ChildItem dist/*.exe) {
-            & $st sign /f "$env:RUNNER_TEMP/k.pfx" /p $env:VIZIER_CODESIGN_PFX_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Eagle Live" /du https://github.com/utopia-models/eagle-live $f.FullName
+            & $st sign /f "$env:RUNNER_TEMP/k.pfx" /p $env:EAGLE_LIVE_CODESIGN_PFX_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Eagle Live" /du https://github.com/utopia-models/eagle-live $f.FullName
             if ($LASTEXITCODE) { throw "signtool failed on $($f.Name)" }
             # the signer must be our published certificate (signing/README.md fingerprint); self-signed, so Windows reports it untrusted
             $sig = Get-AuthenticodeSignature $f.FullName
@@ -95,7 +95,7 @@ jobs:
       - name: Publish the release (tags only)
         if: github.ref_type == 'tag' && steps.sign.outputs.signed == 'true'
         run: |
-          $notes = "Eagle Live $env:VER for Windows (x64). Run ``eagle-live-setup.exe`` to install, or ``eagle-live.exe`` alone (one self-contained exe). Needs Windows 10/11 (WebView2 ships with it).`n`nAuthenticode SHA-256, timestamped; the certificate is self-signed (signing/vizier-codesign.crt), so SmartScreen may warn until it is trusted. Checksums in SHA256SUMS.txt.`n`nPlans and price: `$49 per user per month; the server stays free to self-host under Apache-2.0."
+          $notes = "Eagle Live $env:VER for Windows (x64). Run ``eagle-live-setup.exe`` to install, or ``eagle-live.exe`` alone (one self-contained exe). Needs Windows 10/11 (WebView2 ships with it).`n`nAuthenticode SHA-256, timestamped; the certificate is self-signed (signing/eagle-live-codesign.crt), so SmartScreen may warn until it is trusted. Checksums in SHA256SUMS.txt.`n`nPlans and price: `$49 per user per month; the server stays free to self-host under Apache-2.0."
           $files = @(Get-ChildItem dist/eagle-live.exe, dist/eagle-live-setup.exe, dist/SHA256SUMS.txt -ErrorAction SilentlyContinue | ForEach-Object FullName)
           gh release view $env:GITHUB_REF_NAME 2>$null
           if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME --title "Eagle Live $env:VER for Windows" --notes $notes --latest @files } else { gh release upload $env:GITHUB_REF_NAME --clobber @files }

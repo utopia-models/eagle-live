@@ -14,7 +14,7 @@ function usePaired() {
     (async () => {
       const t = await pairedToken();
       if (!t) return !dead && setS("Not paired");
-      try { await call("/api/vizier/calls/listen/check", { headers: { "X-Vizier-Listen": t } }, 6000); !dead && setS("Paired"); }
+      try { await call("/api/eagle-live/calls/listen/check", { headers: { "X-Eagle-Live-Listen": t } }, 6000); !dead && setS("Paired"); }
       catch (e: any) { !dead && setS(e?.status === 403 ? "Not paired" : "Unknown (cannot reach Eagle Live)"); }
     })();
     return () => { dead = true; };

@@ -16,11 +16,11 @@ def main():
     ap.add_argument("--presses", type=int, default=20)
     ap.add_argument("--port", type=int, default=18797)
     a = ap.parse_args()
-    d = Path(tempfile.mkdtemp(prefix="vizier-queue-"))
+    d = Path(tempfile.mkdtemp(prefix="eagle-live-queue-"))
     (d / "secret").write_text("e2e\n")
-    env = {**{k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}, "VIZIER_DATA": str(d / "data"),
-           "VIZIER_SPEAKER_SCRIPT": str(d / "speaker.md"), "VIZIER_WRITE_SECRET_FILE": str(d / "secret")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(a.port)], env=env, cwd=d)
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}, "EAGLE_LIVE_DATA": str(d / "data"),
+           "EAGLE_LIVE_SPEAKER_SCRIPT": str(d / "speaker.md"), "EAGLE_LIVE_WRITE_SECRET_FILE": str(d / "secret")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "eagle_live.py"), "--port", str(a.port)], env=env, cwd=d)
     base = f"http://127.0.0.1:{a.port}"
     try:
         for _ in range(100):
@@ -31,7 +31,7 @@ def main():
         items = [{"id": f"job-{i}", "title": f"Job number {i}", "text": f"# Speaker script: job {i}\n## [Reader] Intro\n"
                   + "".join(f"job {i} line {k} read out loud\n" for k in range(30))} for i in range(a.scripts)]
         urllib.request.urlopen(urllib.request.Request(base + "/queue", json.dumps({"items": items}).encode(),
-                               {"X-Vizier-Write": "e2e", "Content-Type": "application/json"}), timeout=10)
+                               {"X-Eagle-Live-Write": "e2e", "Content-Type": "application/json"}), timeout=10)
         ms = []
         with sync_playwright() as p:
             b = p.chromium.launch()

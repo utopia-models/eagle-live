@@ -283,7 +283,7 @@ def test_prompt_follows_the_kit_entry_structure_examples_and_slots(monkeypatch, 
                         "rules": ["Keep it professional."], "sources": ["https://biginterview.com/blog/tell-me-about-yourself/"]}]}
     f = tmp_path / "kit.json"
     f.write_text(json.dumps(kit))
-    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    monkeypatch.setenv("EAGLE_LIVE_KIT_JSON", str(f))
     fk = Fake(lambda q, p: LOGI.get(q) or BODY.format(r="cloud"))
     pack = asyncio.run(gen.generate(P.from_dict(PROF), job(), fk))
     intro = next(p for p in fk.prompts if "QUESTION: Tell me about yourself." in p and p.startswith("Write"))
@@ -296,7 +296,7 @@ def test_prompt_follows_the_kit_entry_structure_examples_and_slots(monkeypatch, 
 
 def test_unreadable_live_kit_falls_back_to_the_snapshot(monkeypatch):
     from prepgen import kitclient
-    monkeypatch.setenv("VIZIER_KIT_JSON", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_KIT_JSON", "/nonexistent")
     assert {e["id"] for e in kitclient.entries()} >= {"interview-story-answers", "interview-tell-me-about-yourself"}
 
 
@@ -319,17 +319,17 @@ def test_retrieval_ranks_by_question_and_is_empty_without_examples(monkeypatch, 
     assert retrieve.retrieve("Tell me about a hard problem you solved", "story") == [] or True   # the shipped snapshot may have examples later
     f = tmp_path / "k.json"
     f.write_text(json.dumps(KIT_EX))
-    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    monkeypatch.setenv("EAGLE_LIVE_KIT_JSON", str(f))
     hits = retrieve.retrieve("Describe a hard database problem you solved", "story", k=2)
     assert hits[0].id == "kit-story#1" and hits[0].source.endswith("/ex1") and len(hits) <= 2
-    monkeypatch.setenv("VIZIER_KIT_JSON", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_KIT_JSON", "/nonexistent")
     assert not [h for h in retrieve.retrieve("hard database problem", "story") if h.entry == "kit-story"]
 
 
 def test_answers_must_cite_a_retrieved_example(monkeypatch, tmp_path):
     f = tmp_path / "k.json"
     f.write_text(json.dumps(KIT_EX))
-    monkeypatch.setenv("VIZIER_KIT_JSON", str(f))
+    monkeypatch.setenv("EAGLE_LIVE_KIT_JSON", str(f))
     tries = {"n": 0}
 
     def ans(q, prompt):

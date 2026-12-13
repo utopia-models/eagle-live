@@ -16,11 +16,11 @@ def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
 
-tmp = Path(tempfile.mkdtemp(prefix="vizier-cursor-"))
+tmp = Path(tempfile.mkdtemp(prefix="eagle-live-cursor-"))
 (tmp / "speaker-script.md").write_text("# Cursor test\n\n## 1 · open\n" + "\n".join(f"Line number {i} of the script." for i in range(1, 41)) + "\n")
 sport = free_port(); WEBPORT = free_port()
-env = {**os.environ, "VIZIER_ALLOWED_ORIGINS": "http://127.0.0.1:%d" % WEBPORT, "VIZIER_DATA": str(tmp / "data"), "VIZIER_SPEAKER_SCRIPT": str(tmp / "speaker-script.md")}
-srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(sport)], env=env, cwd=ROOT / "server",
+env = {**os.environ, "EAGLE_LIVE_ALLOWED_ORIGINS": "http://127.0.0.1:%d" % WEBPORT, "EAGLE_LIVE_DATA": str(tmp / "data"), "EAGLE_LIVE_SPEAKER_SCRIPT": str(tmp / "speaker-script.md")}
+srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "eagle_live.py"), "--port", str(sport)], env=env, cwd=ROOT / "server",
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

@@ -1,4 +1,4 @@
-// park.rs: Alt+V hides Vizier, and Alt+V shows it again. Vizier never minimizes (Cluely window, plan 2026-12-10 section 2):
+// park.rs: Alt+V hides Eagle Live, and Alt+V shows it again. Eagle Live never minimizes (Cluely window, plan 2026-12-10 section 2):
 // the window has no taskbar button and no minimize; a window minimized anyway (Win+D, Win+M) is un-minimized by the 2 s
 // keeper in main.rs. Only a window HIDDEN by Alt+V (or the tray) is left alone; the park state decides what the next
 // Alt+V does and when a window shown some other way is the keeper's again. Content protection is not part of this: it
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 pub const GRACE: Duration = Duration::from_secs(3);
 
 /// A window hidden (Alt+V, the tray, the menu) comes back on its own after this long: Hide is for a moment (a screen
-/// share), and a window left parked for good looked "closed" to the reader (2026-12-11: "Vizier not on screen").
+/// share), and a window left parked for good looked "closed" to the reader (2026-12-11: "Eagle Live not on screen").
 pub const MAX_PARK: Duration = Duration::from_secs(600);
 
 /// What the 2 s keeper does with the window this tick.

@@ -12,7 +12,7 @@ import { blueFill, greyFill, fadeOf } from "../lib/glass";
 import { useArrowScroll } from "../arrowScroll";
 const post = async (path: string, body: unknown) => {
   const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
-  return call("/api/vizier" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Vizier-Listen": t } : {}) }, body: JSON.stringify(body) });
+  return call("/api/eagle-live" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Eagle-Live-Listen": t } : {}) }, body: JSON.stringify(body) });
 };
 import { MODE_ORDER, PHASE_LABEL, clockOf, useCalls, view, type Card } from "../calls";
 

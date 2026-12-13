@@ -22,7 +22,7 @@ def _packs(d):
 
 
 def test_every_listed_venue_opens(vz, monkeypatch):
-    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", "/nonexistent")
     v, d = vz
     _packs(d)
 
@@ -30,7 +30,7 @@ def test_every_listed_venue_opens(vz, monkeypatch):
         lst = await (await c.get("/prep")).json()
         opened = {}
         for row in lst["packs"]:
-            for base in ("/prep/", "/api/vizier/prep/"):
+            for base in ("/prep/", "/api/eagle-live/prep/"):
                 r = await c.get(base + row["venue"])
                 opened[base + row["venue"]] = (r.status, (await r.json()).get("title"))
         raw = await c.get("/prep/Innovative%20Solutions")
@@ -46,7 +46,7 @@ def test_every_listed_venue_opens(vz, monkeypatch):
 
 
 def test_next_and_practice_use_the_same_venue(vz, monkeypatch):
-    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", "/nonexistent")
     v, d = vz
     _packs(d)
     import practice_live as pl

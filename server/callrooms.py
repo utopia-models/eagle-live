@@ -2,17 +2,17 @@
 deleted when the call ends. Nothing here names a host, a user, a fleet or an agent room.
 
 A call is `c_<uuid>` and its room is `call-<uuid>` (the same uuid). A token is only ever minted for a room of that shape,
-so a capture agent, an STT worker or a viewer can never be handed an agent's room (or any other shared room) by Vizier.
+so a capture agent, an STT worker or a viewer can never be handed an agent's room (or any other shared room) by Eagle Live.
 
-Media plane (VIZIER_MEDIA):
+Media plane (EAGLE_LIVE_MEDIA):
   local (default)  single-user, no media server: a call opens with no room; capture posts lines straight to /calls/transcript
                    on this server. Nothing to install, nothing to key.
   livekit          your own LiveKit server (self-hosted, Apache-2.0) or LiveKit Cloud; the same code for both.
-                   VIZIER_LIVEKIT_URL         the ws(s):// URL a capture agent / viewer connects to (as the client sees it)
-                   VIZIER_LIVEKIT_API_URL     the http(s):// URL this server reaches RoomService on (default: from the ws URL)
-                   VIZIER_LIVEKIT_API_KEY     your API key (BYOK)
-                   VIZIER_LIVEKIT_API_SECRET  its secret (or VIZIER_LIVEKIT_API_SECRET_FILE, a file holding it)
-                   VIZIER_LIVEKIT_TOKEN_TTL   token lifetime in seconds (default 21600, a long call; max 86400)
+                   EAGLE_LIVE_LIVEKIT_URL         the ws(s):// URL a capture agent / viewer connects to (as the client sees it)
+                   EAGLE_LIVE_LIVEKIT_API_URL     the http(s):// URL this server reaches RoomService on (default: from the ws URL)
+                   EAGLE_LIVE_LIVEKIT_API_KEY     your API key (BYOK)
+                   EAGLE_LIVE_LIVEKIT_API_SECRET  its secret (or EAGLE_LIVE_LIVEKIT_API_SECRET_FILE, a file holding it)
+                   EAGLE_LIVE_LIVEKIT_TOKEN_TTL   token lifetime in seconds (default 21600, a long call; max 86400)
   off              no media plane: POST /calls refuses (the server stays a display and API only).
 
 Roles (one token each, for one room):
@@ -68,7 +68,7 @@ def room_for(call_id: str) -> str:
 def check_room(room: str) -> str:
     """The room, if it is a per-call room; else MediaError. The only gate every token passes through."""
     if not ROOM_RE.match(str(room or "")):
-        raise MediaError(f"refused: {str(room)[:80]!r} is not a per-call room (call-<uuid>); Vizier mints tokens for no other room", 403)
+        raise MediaError(f"refused: {str(room)[:80]!r} is not a per-call room (call-<uuid>); Eagle Live mints tokens for no other room", 403)
     return room
 
 
@@ -76,40 +76,40 @@ def check_room(room: str) -> str:
 
 
 def mode() -> str:
-    v = (os.environ.get("VIZIER_MEDIA") or "local").strip().lower()
+    v = (os.environ.get("EAGLE_LIVE_MEDIA") or "local").strip().lower()
     if v not in ("local", "livekit", "off"):
-        raise MediaError(f"VIZIER_MEDIA={v!r}: use local, livekit or off", 500)
+        raise MediaError(f"EAGLE_LIVE_MEDIA={v!r}: use local, livekit or off", 500)
     return v
 
 
 def _secret() -> str:
-    s = os.environ.get("VIZIER_LIVEKIT_API_SECRET", "").strip()
-    f = os.environ.get("VIZIER_LIVEKIT_API_SECRET_FILE", "").strip()
+    s = os.environ.get("EAGLE_LIVE_LIVEKIT_API_SECRET", "").strip()
+    f = os.environ.get("EAGLE_LIVE_LIVEKIT_API_SECRET_FILE", "").strip()
     if not s and f:
         try:
             s = Path(f).expanduser().read_text().strip()
         except OSError as e:
-            raise MediaError(f"VIZIER_LIVEKIT_API_SECRET_FILE: {e.strerror}", 500)
+            raise MediaError(f"EAGLE_LIVE_LIVEKIT_API_SECRET_FILE: {e.strerror}", 500)
     return s
 
 
 def livekit_config() -> dict:
     """{url, api_url, key, secret, ttl} for mode livekit; MediaError naming the first missing setting."""
-    url = os.environ.get("VIZIER_LIVEKIT_URL", "").strip().rstrip("/")
-    key = os.environ.get("VIZIER_LIVEKIT_API_KEY", "").strip()
+    url = os.environ.get("EAGLE_LIVE_LIVEKIT_URL", "").strip().rstrip("/")
+    key = os.environ.get("EAGLE_LIVE_LIVEKIT_API_KEY", "").strip()
     secret = _secret()
-    for name, val in (("VIZIER_LIVEKIT_URL", url), ("VIZIER_LIVEKIT_API_KEY", key), ("VIZIER_LIVEKIT_API_SECRET", secret)):
+    for name, val in (("EAGLE_LIVE_LIVEKIT_URL", url), ("EAGLE_LIVE_LIVEKIT_API_KEY", key), ("EAGLE_LIVE_LIVEKIT_API_SECRET", secret)):
         if not val:
-            raise MediaError(f"VIZIER_MEDIA=livekit needs {name}", 500)
+            raise MediaError(f"EAGLE_LIVE_MEDIA=livekit needs {name}", 500)
     if not re.match(r"^(wss?|https?)://", url):
-        raise MediaError(f"VIZIER_LIVEKIT_URL={url!r}: want ws://, wss://, http:// or https://", 500)
-    api = os.environ.get("VIZIER_LIVEKIT_API_URL", "").strip().rstrip("/")
+        raise MediaError(f"EAGLE_LIVE_LIVEKIT_URL={url!r}: want ws://, wss://, http:// or https://", 500)
+    api = os.environ.get("EAGLE_LIVE_LIVEKIT_API_URL", "").strip().rstrip("/")
     if not api:
         api = re.sub(r"^ws", "http", url)
     try:
-        ttl = int(os.environ.get("VIZIER_LIVEKIT_TOKEN_TTL") or DEFAULT_TTL)
+        ttl = int(os.environ.get("EAGLE_LIVE_LIVEKIT_TOKEN_TTL") or DEFAULT_TTL)
     except ValueError:
-        raise MediaError("VIZIER_LIVEKIT_TOKEN_TTL must be a whole number of seconds", 500)
+        raise MediaError("EAGLE_LIVE_LIVEKIT_TOKEN_TTL must be a whole number of seconds", 500)
     return {"url": url, "api_url": api, "key": key, "secret": secret, "ttl": max(60, min(ttl, MAX_TTL))}
 
 
@@ -179,7 +179,7 @@ def mint(role: str, room: str, identity: str = "", cfg: dict | None = None, now:
     t = int(now if now is not None else time.time())
     claims = {"iss": cfg["key"], "sub": identity, "name": identity, "nbf": t - 10, "exp": t + cfg["ttl"],
               "jti": uuid.uuid4().hex, "video": grant(role, room),
-              "attributes": {"role": role, "vizier": "call"}, "metadata": json.dumps({"role": role})}
+              "attributes": {"role": role, "eagle-live": "call"}, "metadata": json.dumps({"role": role})}
     if role == "capture":
         claims["attributes"]["tracks"] = ",".join(TRACKS)
     return {"token": jwt_hs256(claims, cfg["secret"]), "url": cfg["url"], "room": room, "identity": identity,
@@ -190,7 +190,7 @@ def admin_token(room: str, cfg: dict) -> str:
     """A 2-minute server token for RoomService calls on one per-call room."""
     check_room(room)
     t = int(time.time())
-    return jwt_hs256({"iss": cfg["key"], "sub": "vizier-server", "nbf": t - 10, "exp": t + 120,
+    return jwt_hs256({"iss": cfg["key"], "sub": "eagle-live-server", "nbf": t - 10, "exp": t + 120,
                       "video": {"room": room, "roomCreate": True, "roomAdmin": True, "roomList": True}}, cfg["secret"])
 
 
@@ -216,7 +216,7 @@ async def create_room(room: str, cfg: dict | None = None) -> dict:
     check_room(room)
     # empty_timeout: a room nobody joined goes away by itself; departure_timeout: so does one everybody left
     return await _twirp("CreateRoom", {"name": room, "empty_timeout": 600, "departure_timeout": 120, "max_participants": 8,
-                                        "metadata": json.dumps({"vizier": "call"})}, room, cfg)
+                                        "metadata": json.dumps({"eagle-live": "call"})}, room, cfg)
 
 
 async def delete_room(room: str, cfg: dict | None = None) -> None:

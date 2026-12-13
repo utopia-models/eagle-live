@@ -86,10 +86,10 @@ def test_prompter_calendar_and_plan_sources():
 
 def test_http_rundown_and_block_post(tmp_path):
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
     (tmp_path / "session-sources.json").write_text(json.dumps({"items": FLEET[:3]}))
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "plan.json")})
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "plan.json")})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -97,7 +97,7 @@ def test_http_rundown_and_block_post(tmp_path):
                 urllib.request.urlopen(url + "/health", timeout=1); break
             except OSError:
                 time.sleep(0.1)
-        r = json.loads(urllib.request.urlopen(url + "/api/vizier/session/rundown", timeout=10).read())
+        r = json.loads(urllib.request.urlopen(url + "/api/eagle-live/session/rundown", timeout=10).read())
         assert r["ok"] and r["now"] == "fleet:upw" and len(r["blocks"]) >= 3
         req = urllib.request.Request(url + "/session/block", data=json.dumps({"id": "fleet:upw", "state": "done", "outcome": "sent"}).encode(),
                                      method="POST", headers={"Content-Type": "application/json"})

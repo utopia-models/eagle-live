@@ -8,7 +8,7 @@ from test_queue import vz, run  # noqa: F401,E402
 
 
 def test_prep_list_and_pack(vz, monkeypatch):
-    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", "/nonexistent")
     v, d = vz
     pd = d / "data" / "prep"
     pd.mkdir(parents=True)
@@ -29,7 +29,7 @@ def test_prep_list_and_pack(vz, monkeypatch):
 
 
 def test_prep_empty(vz, monkeypatch):
-    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", "/nonexistent")
     v, _ = vz
     async def f(c):
         return await (await c.get("/prep")).json()
@@ -42,7 +42,7 @@ def test_web_app_serves_dist_and_falls_back_to_shell(vz, monkeypatch):
     (dist / "_expo").mkdir(parents=True)
     (dist / "index.html").write_text("<html>shell</html>")
     (dist / "_expo" / "a.js").write_text("x=1")
-    monkeypatch.setenv("VIZIER_WEB_DIST", str(dist))
+    monkeypatch.setenv("EAGLE_LIVE_WEB_DIST", str(dist))
     import importlib
     v = importlib.reload(v)
 

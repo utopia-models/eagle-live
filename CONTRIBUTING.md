@@ -16,17 +16,17 @@ macOS/Windows.
 
 1. `cd server && pytest -q` passes, and new server behaviour has a test.
 2. `scripts/scrub-check.sh` reports zero hits: no secrets, no paths or host names from your own machine. Configuration
-   belongs in environment variables or `vizier.env` (never committed), not in code.
+   belongs in environment variables or `eagle-live.env` (never committed), not in code.
 3. The app still builds (`app/build.sh` or `cargo build --release`).
 4. User-visible changes get a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
 
 One topic per pull request; describe what you measured, not only what you changed (latency claims need numbers from
-`$VIZIER_LOG`).
+`$EAGLE_LIVE_LOG`).
 
 ## Releases
 
 Maintainers bump `version` in `app/Cargo.toml` and `app/tauri.conf.json` (semver), move **Unreleased** in the
-changelog under the new version, and push a tag `vX.Y.Z`. CI builds, signs and publishes `vizier.exe` with its
+changelog under the new version, and push a tag `vX.Y.Z`. CI builds, signs and publishes `eagle-live.exe` with its
 SHA-256.
 
 ## License

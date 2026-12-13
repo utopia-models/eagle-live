@@ -2,14 +2,14 @@
 screen, so the reader SEES the cursor, clicks, scroll and typing move; nothing depends on live Chrome focus or OS input.
 
   GET  /player?slug=<slug>            the kiosk page (player.html): one <video>, follows GET /events, plays row-<i>.webm
-  GET  /clips/<slug>/<row-N.webm>     the clip files (VIZIER_CLIPS, default $VIZIER_DATA/clips); 404 = "no clip"
+  GET  /clips/<slug>/<row-N.webm>     the clip files (EAGLE_LIVE_CLIPS, default $EAGLE_LIVE_DATA/clips); 404 = "no clip"
   POST /player/log {event,row,...}    the page reports each clip start / missing card; kept in memory + player.jsonl
   GET  /player/log[?n=50]             the last rows (the test reads it)
   GET  /player/banner                 {"banner": null | {"text","row","at"}}; GET /state carries the same key
 
 A missing clip is never a silent still screen: the page shows a "no clip for row N" card AND the banner is set here,
-which the Vizier app draws red (app/ui/app.html #clipbanner). The banner clears on the next row that has its clip.
-The player window is a normal capturable window; Vizier itself stays WDA_EXCLUDEFROMCAPTURE and is never touched here.
+which the Eagle Live app draws red (app/ui/app.html #clipbanner). The banner clears on the next row that has its clip.
+The player window is a normal capturable window; Eagle Live itself stays WDA_EXCLUDEFROMCAPTURE and is never touched here.
 """
 import json
 import os
@@ -27,11 +27,11 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 
 
 def clips_dir() -> Path:
-    return Path(os.environ.get("VIZIER_CLIPS") or (Path(os.environ.get("VIZIER_DATA", Path.home() / ".vizier")) / "clips"))
+    return Path(os.environ.get("EAGLE_LIVE_CLIPS") or (Path(os.environ.get("EAGLE_LIVE_DATA", Path.home() / ".eagle-live")) / "clips"))
 
 
 def log_path() -> Path:
-    return Path(os.environ.get("VIZIER_PLAYER_LOG") or (Path(os.environ.get("VIZIER_DATA", Path.home() / ".vizier")) / "player.jsonl"))
+    return Path(os.environ.get("EAGLE_LIVE_PLAYER_LOG") or (Path(os.environ.get("EAGLE_LIVE_DATA", Path.home() / ".eagle-live")) / "player.jsonl"))
 
 
 def banner_view():

@@ -12,7 +12,7 @@ import callpolicy as cp  # noqa: E402
 
 SERVER = Path(__file__).resolve().parents[1]
 REPO = SERVER.parent
-VARS = ("VIZIER_BUILD_DOMAIN", "VIZIER_BUILD_CAP_USD", "VIZIER_BUILD_LANE", "VIZIER_CLIENT_NAMES", "VIZIER_INTERVIEW_VENUES")
+VARS = ("EAGLE_LIVE_BUILD_DOMAIN", "EAGLE_LIVE_BUILD_CAP_USD", "EAGLE_LIVE_BUILD_LANE", "EAGLE_LIVE_CLIENT_NAMES", "EAGLE_LIVE_INTERVIEW_VENUES")
 
 
 @pytest.fixture
@@ -36,15 +36,15 @@ def test_standalone_default(clean):
 
 
 def test_domain_and_cap_from_config(clean):
-    clean.setenv("VIZIER_BUILD_DOMAIN", "https://Previews.Example.com/")
-    clean.setenv("VIZIER_BUILD_CAP_USD", "40")
+    clean.setenv("EAGLE_LIVE_BUILD_DOMAIN", "https://Previews.Example.com/")
+    clean.setenv("EAGLE_LIVE_BUILD_CAP_USD", "40")
     j = cp.build_job("can you add a chart?", "Ann", "c9")
     assert j["sandbox"] == "ann-c9.previews.example.com" and j["cap_usd"] == 40
 
 
 @pytest.mark.parametrize("bad", ["not a domain", "a..b", "-x.com"])
 def test_bad_domain_refused(clean, bad):
-    clean.setenv("VIZIER_BUILD_DOMAIN", bad)
+    clean.setenv("EAGLE_LIVE_BUILD_DOMAIN", bad)
     with pytest.raises(ValueError):
         cp.build_job("could it build a dashboard?", "Ann", "c1")
 
@@ -57,8 +57,8 @@ def test_slug_never_ends_in_dash(clean):
 def test_client_names_and_venues_from_config(clean):
     assert cp.decide("Call with Dana")["mode"] == "full"  # UTO-15738: default is full
     assert cp.decide("Call with Corey")["mode"] == "full"
-    clean.setenv("VIZIER_CLIENT_NAMES", "Dana, Omar")
-    clean.setenv("VIZIER_INTERVIEW_VENUES", "HireCo")
+    clean.setenv("EAGLE_LIVE_CLIENT_NAMES", "Dana, Omar")
+    clean.setenv("EAGLE_LIVE_INTERVIEW_VENUES", "HireCo")
     assert cp.decide("Call with Dana")["mode"] == "full"
     assert cp.decide("HireCo screen", "Dana")["mode"] == "off"
     assert cp.decide("Mercor async")["mode"] == "off"                   # built-in AI-barred venues stay
@@ -67,17 +67,17 @@ def test_client_names_and_venues_from_config(clean):
 def test_build_lane_pack(clean, tmp_path):
     pack = tmp_path / "lane.py"
     pack.write_text("def build_job(job):\n    return {**job, 'dispatched': True, 'lane': 'acme'}\n")
-    clean.setenv("VIZIER_BUILD_LANE", f"module:{pack}")
+    clean.setenv("EAGLE_LIVE_BUILD_LANE", f"module:{pack}")
     j = cp.build_job("could it build a dashboard?", "Ann", "c1")
     assert j["dispatched"] is True and j["lane"] == "acme" and j["sandbox"] == "ann-c1.localhost"
     assert cp.settings()["build_lane"] == "module"
-    clean.setenv("VIZIER_BUILD_LANE", "ruby:/x")
+    clean.setenv("EAGLE_LIVE_BUILD_LANE", "ruby:/x")
     with pytest.raises(ValueError):
         cp.build_lane_spec()
 
 
 def test_example_pack_runs(clean, monkeypatch):
-    clean.setenv("VIZIER_BUILD_LANE", str(REPO / "examples" / "connector-pack" / "build_lane.py"))
+    clean.setenv("EAGLE_LIVE_BUILD_LANE", str(REPO / "examples" / "connector-pack" / "build_lane.py"))
     clean.setenv("BUILD_LANE_DOMAIN", "sandbox.example.org")
     j = cp.build_job("could it build a dashboard?", "Ann", "c1")
     assert j["sandbox"] == "ann-c1.sandbox.example.org" and j["lane"] == "example" and j["dispatched"] is False
@@ -88,7 +88,7 @@ def test_endpoints_read_config(tmp_path, monkeypatch):
 
     async def f(c):
         a = await (await c.get("/calls/policy")).json()
-        monkeypatch.setenv("VIZIER_BUILD_DOMAIN", "builds.example.net")
+        monkeypatch.setenv("EAGLE_LIVE_BUILD_DOMAIN", "builds.example.net")
         b = await (await c.get("/calls/policy")).json()
         k = await (await c.post("/calls/ask", json={"text": "could it build a dashboard?", "contact": "Ann", "call_id": "c1"},
                                 headers=H)).json()

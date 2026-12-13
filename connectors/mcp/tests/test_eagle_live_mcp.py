@@ -1,4 +1,4 @@
-"""The MCP server end to end: a real Vizier server on a free port, the MCP server over stdio, every tool called."""
+"""The MCP server end to end: a real Eagle Live server on a free port, the MCP server over stdio, every tool called."""
 import json
 import os
 import socket
@@ -18,9 +18,9 @@ def free_port():
 
 def test_tools_drive_a_live_server(tmp_path):
     port = free_port()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -28,8 +28,8 @@ def test_tools_drive_a_live_server(tmp_path):
                 urllib.request.urlopen(url + "/health", timeout=1); break
             except OSError:
                 time.sleep(0.1)
-        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/vizier_mcp.py")], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True, env={**env, "VIZIER_URL": url})
+        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True, env={**env, "EAGLE_LIVE_URL": url})
         n = 0
 
         def rpc(method, params=None):
@@ -40,7 +40,7 @@ def test_tools_drive_a_live_server(tmp_path):
             return json.loads(mcp.stdout.readline())
 
         init = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
-        assert init["result"]["serverInfo"]["name"] == "vizier" and "experimental" not in init["result"]["capabilities"]
+        assert init["result"]["serverInfo"]["name"] == "eagle-live" and "experimental" not in init["result"]["capabilities"]
         mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
         assert {"post_line", "post_bullets", "read_transcript", "set_script", "set_status"} <= set(names)
@@ -59,7 +59,7 @@ def test_tools_drive_a_live_server(tmp_path):
         assert not tool("post_session_note", {"text": "first", "kind": "know"})["isError"]
         assert not tool("post_session_note", {"text": "second", "kind": "say"})["isError"]
         assert not tool("set_session_plan", {"title": "Day", "items": [{"title": "A"}, {"title": "B", "done": True}]})["isError"]
-        sess = json.loads(urllib.request.urlopen(url + "/api/vizier/session", timeout=5).read())
+        sess = json.loads(urllib.request.urlopen(url + "/api/eagle-live/session", timeout=5).read())
         assert [n["text"] for n in sess["notes"]] == ["second", "first"] and sess["notes"][0]["kind"] == "say"
         mcp.kill()
     finally:
@@ -67,11 +67,11 @@ def test_tools_drive_a_live_server(tmp_path):
 
 
 def test_push_ch_them_pushes_only_the_other_side(tmp_path):
-    """VIZIER_MCP_PUSH_CH=them pushes only THEM lines, and a call that POST /lines starts loses none of its first lines."""
+    """EAGLE_LIVE_MCP_PUSH_CH=them pushes only THEM lines, and a call that POST /lines starts loses none of its first lines."""
     port = free_port()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json")})
     url = f"http://127.0.0.1:{port}"
 
     def post(path, body):
@@ -84,10 +84,10 @@ def test_push_ch_them_pushes_only_the_other_side(tmp_path):
                 urllib.request.urlopen(url + "/health", timeout=1); break
             except OSError:
                 time.sleep(0.1)
-        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/vizier_mcp.py")], stdin=subprocess.PIPE,
+        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, text=True,
-                               env={**env, "VIZIER_URL": url, "VIZIER_MCP_PUSH": "1", "VIZIER_MCP_PUSH_CH": "them",
-                                    "VIZIER_MCP_POLL_S": "0.1"})
+                               env={**env, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_MCP_PUSH": "1", "EAGLE_LIVE_MCP_PUSH_CH": "them",
+                                    "EAGLE_LIVE_MCP_POLL_S": "0.1"})
         mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}) + "\n")
         mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
@@ -119,11 +119,11 @@ def test_session_driver_tools_and_persona(tmp_path):
     """The persona's session-driver tools against a real server: rundown, queue, go, keep/redo, prompter, calls; and the pack as prompts."""
     port = free_port()
     (tmp_path / "secret").write_text("s3cret")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "session-plan.json"),
-                                "VIZIER_SPEAKER_SCRIPT": str(tmp_path / "speaker-script.md"),
-                                "VIZIER_WRITE_SECRET_FILE": str(tmp_path / "secret")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json"),
+                                "EAGLE_LIVE_SPEAKER_SCRIPT": str(tmp_path / "speaker-script.md"),
+                                "EAGLE_LIVE_WRITE_SECRET_FILE": str(tmp_path / "secret")})
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -134,9 +134,9 @@ def test_session_driver_tools_and_persona(tmp_path):
         items = [{"id": f"s{i}", "title": f"Script {i}", "text": f"## 1 · Hook\nLine {i} of the take.\n"} for i in (1, 2)]
         urllib.request.urlopen(urllib.request.Request(
             url + "/queue", data=json.dumps({"source": "t", "replace": True, "items": items}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "X-Vizier-Write": "s3cret"}), timeout=5)
-        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/vizier_mcp.py")], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True, env={**env, "VIZIER_URL": url, "VIZIER_PERSONA": "eagle"})
+            headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "s3cret"}), timeout=5)
+        mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True, env={**env, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_PERSONA": "eagle"})
         n = 0
 
         def rpc(method, params=None):
@@ -174,9 +174,9 @@ def test_persona_overlay_appends_and_replaces(tmp_path):
     (tmp_path / "PERSONA.md").write_text("# House rules\nSay it short.\n")
     (tmp_path / "skills" / "take-keep-redo.md").write_text("---\nname: take-keep-redo\ndescription: mine\n---\nMy loop.\n")
     (tmp_path / "skills" / "extra.md").write_text("---\ndescription: extra\n---\nExtra.\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/vizier_mcp.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                           text=True, env={**env, "VIZIER_PERSONA": "eagle", "VIZIER_PERSONA_OVERLAY": str(tmp_path)})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                           text=True, env={**env, "EAGLE_LIVE_PERSONA": "eagle", "EAGLE_LIVE_PERSONA_OVERLAY": str(tmp_path)})
     try:
         def rpc(i, method, params=None):
             mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}}) + "\n")

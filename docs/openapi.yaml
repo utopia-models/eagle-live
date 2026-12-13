@@ -7,10 +7,10 @@ info:
     Eagle Live is a display. It does no listening, no speech-to-text and no language-model work: whatever does those
     (an agent, a script) posts here, and every window connected to `GET /feed` (a WebSocket) redraws.
 
-    **Auth.** When the server runs with `VIZIER_TOKEN` set, every POST needs `Authorization: Bearer <token>`.
+    **Auth.** When the server runs with `EAGLE_LIVE_TOKEN` set, every POST needs `Authorization: Bearer <token>`.
     GETs are open; bind the server to loopback or put it behind your own proxy if the transcript is private.
     Script, queue and call writes need a user's write token (`python3 server/auth.py add <user>`; a standalone
-    server makes `$VIZIER_DATA/owner.token` on first start) as `Authorization: Bearer <token>` or `X-Vizier-Write`.
+    server makes `$EAGLE_LIVE_DATA/owner.token` on first start) as `Authorization: Bearer <token>` or `X-Eagle-Live-Write`.
 
     **The feed** (`GET /feed`, WebSocket upgrade) sends JSON frames, each with `t` (server time, epoch seconds):
     `status {text}` · `line {seq, ch, text, final_s?, source?}` · `interim {ch, text}` ·
@@ -68,15 +68,15 @@ paths:
     post:
       summary: 'The recorder''s result: {"id", "state": "ready"|"recorded"|"redo"}.'
       responses: { "200": { description: the queue head } }
-  /api/vizier/sync:
+  /api/eagle-live/sync:
     post:
       summary: 'The phone app''s offline outbox as one batch: {"device", "ops": [{"cid", "kind": "mark"|"take_log", ...}]}. Idempotent on cid; kind=mark is /queue/mark, kind=take_log is {script_id, sha, t_start, t_stop (epoch ms UTC), redo}.'
       responses: { "200": { description: '{ok, results: [{cid, ok, dup?, error?}], rev, seq}' } }
-  /api/vizier/queue:
+  /api/eagle-live/queue:
     get:
       summary: Same as GET /queue (same query: views, since, limit, ETag). The phone app's one prefix.
       responses: { "200": { description: the queue } }
-  /api/vizier/take-log:
+  /api/eagle-live/take-log:
     get:
       summary: 'The phone take log rows (script id, sha, start/stop ms) with t_stop >= ?since; the take hub matches camera files to them by time.'
       responses: { "200": { description: '{ok, rows}' } }
@@ -97,7 +97,7 @@ paths:
                   recording: { type: [string, "null"], description: the take being recorded }
                   feed_clients: { type: integer }
                   script: { type: string, description: file name of the prompter's current script }
-                  cam_wanted: { type: boolean, description: "VIZIER_CAM_WANTED_CMD exits 0: the app publishes the camera to media by itself while true" }
+                  cam_wanted: { type: boolean, description: "EAGLE_LIVE_CAM_WANTED_CMD exits 0: the app publishes the camera to media by itself while true" }
   /call/start:
     post:
       summary: Open a call (ends any open one). Posting a line or bullets with no call open opens one.
@@ -215,10 +215,10 @@ paths:
       description: |
         Markdown: an optional `# Title`, then one `## ` block per take, one line per breath. If any block title starts
         with a digit (`## 1 · Hook`), only the numbered blocks are read aloud; the others show under NOTES.
-        `path` points the prompter at a `.md` file on the server instead (under VIZIER_DATA, the VIZIER_SCRIPTS folder,
+        `path` points the prompter at a `.md` file on the server instead (under EAGLE_LIVE_DATA, the EAGLE_LIVE_SCRIPTS folder,
         the talk-scripts or the briefs; re-read on every request, so edits show). `{"clear": true}` takes the script
-        down (the prompter shows "no script yet"). The choice is kept in `$VIZIER_DATA/current-script` and survives a
-        restart; `VIZIER_SCRIPTS` is only the default before any choice.
+        down (the prompter shows "no script yet"). The choice is kept in `$EAGLE_LIVE_DATA/current-script` and survives a
+        restart; `EAGLE_LIVE_SCRIPTS` is only the default before any choice.
       requestBody:
         required: true
         content:
@@ -232,14 +232,14 @@ paths:
         "200": { description: Shown, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, takes: { type: integer } } } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "`path` is not a .md file under VIZIER_DATA, the VIZIER_SCRIPTS folder, the talk-scripts or the briefs" }
+        "403": { description: "`path` is not a .md file under EAGLE_LIVE_DATA, the EAGLE_LIVE_SCRIPTS folder, the talk-scripts or the briefs" }
         "404": { description: No such file }
   /prompter/scripts:
     get:
       summary: The current script's takes
       parameters:
-        - { name: file, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $VIZIER_TALK_SCRIPTS/<file>.md" }
-        - { name: brief, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $VIZIER_BRIEFS/<brief>.md" }
+        - { name: file, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $EAGLE_LIVE_TALK_SCRIPTS/<file>.md" }
+        - { name: brief, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $EAGLE_LIVE_BRIEFS/<brief>.md" }
       responses:
         "200":
           description: OK
@@ -290,7 +290,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /prompter/record:
     post:
-      summary: Start or stop a take (copies $VIZIER_CAM with ffmpeg, no re-encode)
+      summary: Start or stop a take (copies $EAGLE_LIVE_CAM with ffmpeg, no re-encode)
       requestBody:
         required: true
         content:
@@ -302,7 +302,7 @@ paths:
       responses:
         "200": { description: Started or stopped }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { description: Recording is off (no VIZIER_CAM) }
+        "409": { description: Recording is off (no EAGLE_LIVE_CAM) }
   /buildlog:
     get:
       summary: Tail of a plain-text log the app shows in its footer
@@ -323,7 +323,7 @@ components:
       description: The body is not what this endpoint takes
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Unauthorized:
-      description: VIZIER_TOKEN is set and the bearer token is missing or wrong
+      description: EAGLE_LIVE_TOKEN is set and the bearer token is missing or wrong
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
   schemas:
     Error:

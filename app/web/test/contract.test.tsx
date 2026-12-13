@@ -23,11 +23,11 @@ describe("app2 chrome", () => {
   });
   it("the Rust-called globals are defined by the shared core", () => {
     const core = v1.slice(v1.indexOf("<script>"));
-    for (const g of ["vizierStep", "vizierPart", "vizierTab", "vizierPanels", "vizierState", "vizierSelftest", "vizierRecLocal", "vizierRecServer", "vizierRecToggle", "vizierQueueLoad", "vizierHandoff"])
+    for (const g of ["eagleLiveStep", "eagleLivePart", "eagleLiveTab", "eagleLivePanels", "eagleLiveState", "eagleLiveSelftest", "eagleLiveRecLocal", "eagleLiveRecServer", "eagleLiveRecToggle", "eagleLiveQueueLoad", "eagleLiveHandoff"])
       expect(core, g).toContain("window." + g);
     expect(renderToStaticMarkup(<App />)).toContain('id="topbtn"');
   });
-  it("registers no service worker (vizier#14)", () => {
+  it("registers no service worker (eagle-live#14)", () => {
     expect(v1).not.toMatch(/serviceWorker\.register/);
   });
 });

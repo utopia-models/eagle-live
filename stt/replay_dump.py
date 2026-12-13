@@ -15,11 +15,11 @@ import numpy as np
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stt", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "call_stt.py"))
-    ap.add_argument("--dump", default=os.path.expanduser("~/.local/state/vizier-call-stt/dump"))
+    ap.add_argument("--dump", default=os.path.expanduser("~/.local/state/eagle-live-call-stt/dump"))
     ap.add_argument("--seconds", type=float, default=120)
     ap.add_argument("--skip", type=int, default=0)
     a = ap.parse_args()
-    os.environ.setdefault("VIZIER_WRITE", "x")
+    os.environ.setdefault("EAGLE_LIVE_WRITE", "x")
     spec = importlib.util.spec_from_file_location("stt_under_test", a.stt)
     C = importlib.util.module_from_spec(spec); sys.modules["stt_under_test"] = C; spec.loader.exec_module(C)
     c = C.cfg()

@@ -16,7 +16,7 @@
 //!               · "face orb" · "face cam"  (the hand-off: hide the face card source, show the orb source, or back;
 //!                 in the current program scene; `--face-source` / `--orb-source`, default "Face" / "Orb")
 //!        `id` makes a verb idempotent: the same id within 10 min returns the first answer and changes nothing.
-//! State file: written on every change, write-then-rename (`--state`, default %PUBLIC%\vizier\studio-state.json).
+//! State file: written on every change, write-then-rename (`--state`, default %PUBLIC%\eagle-live\studio-state.json).
 //! Beacon: `--beacon http://host:port/path` POSTs the state every 2 s (plain http; a dead target only logs once).
 //! OBS password: read from OBS's own obs-websocket config.json each connect (never copied), or `STUDIOD_OBS_PASSWORD`.
 //! Windows: a GUI-subsystem exe (no console window ever opens on the user's screen); pass `--log <file>` to keep a log.
@@ -412,7 +412,7 @@ fn args() -> Cfg {
     let a: Vec<String> = std::env::args().collect();
     let get = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned();
     let appdata = std::env::var("APPDATA").unwrap_or_default();
-    let public = std::env::var("PUBLIC").map(|p| format!("{p}\\vizier")).unwrap_or_else(|_| std::env::temp_dir().display().to_string());
+    let public = std::env::var("PUBLIC").map(|p| format!("{p}\\eagle-live")).unwrap_or_else(|_| std::env::temp_dir().display().to_string());
     let sep = if cfg!(windows) { "\\" } else { "/" };
     Cfg {
         port: get("--port").and_then(|p| p.parse().ok()).unwrap_or(17900),

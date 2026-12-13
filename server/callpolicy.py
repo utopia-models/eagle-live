@@ -1,19 +1,19 @@
 """T8 call policy: the mode a call gets, the ask detector, and the build-job spec an ask becomes (UTO-11766).
 
-Modes: full (cards + build lane), listen+build, notes-only, off. Pure functions; vizier.py wires them to /calls/policy and /calls/ask.
+Modes: full (cards + build lane), listen+build, notes-only, off. Pure functions; eagle_live.py wires them to /calls/policy and /calls/ask.
 Every started call defaults to `full`; where the invite bars AI (bars_ai) the default is `off`. The user lowers freely and raises only with a logged one-line notice.
 
 Tenant settings (UTO-12635): nothing here names one company's domain, contacts or build lane. Read at call time from the
-environment (or `vizier.env` through `vizier.py --config`):
-  VIZIER_BUILD_DOMAIN   the domain a build preview's sandbox subdomain sits under. Unset: `localhost`, so the default preview
+environment (or `eagle_live.env` through `eagle_live.py --config`):
+  EAGLE_LIVE_BUILD_DOMAIN   the domain a build preview's sandbox subdomain sits under. Unset: `localhost`, so the default preview
                         is `<slug>.localhost` on the user's own machine (browsers resolve *.localhost to loopback).
-  VIZIER_BUILD_CAP_USD  the spend cap a build job carries (default 25).
-  VIZIER_BUILD_LANE     who runs a build job. Unset or `none`: nobody; the job is only read back on the Calls panel.
+  EAGLE_LIVE_BUILD_CAP_USD  the spend cap a build job carries (default 25).
+  EAGLE_LIVE_BUILD_LANE     who runs a build job. Unset or `none`: nobody; the job is only read back on the Calls panel.
                         `module:/path/pack.py` (or a bare .py path): a connector pack with build_job(job) -> job, called with
                         the scoped job and returning it (it may set `lane`, `sandbox`, `dispatched`, ...). A tenant keeps its
                         pack in its own repo; see examples/connector-pack/build_lane.py.
-  VIZIER_CLIENT_NAMES   extra comma-separated contact names that make a call `full` (on top of client/prospect/design partner).
-  VIZIER_INTERVIEW_VENUES  extra comma-separated venue names whose calls are always `off`.
+  EAGLE_LIVE_CLIENT_NAMES   extra comma-separated contact names that make a call `full` (on top of client/prospect/design partner).
+  EAGLE_LIVE_INTERVIEW_VENUES  extra comma-separated venue names whose calls are always `off`.
 """
 import importlib.util
 import logging
@@ -25,7 +25,7 @@ log = logging.getLogger("callpolicy")
 
 MODES = ("full", "listen+build", "notes-only", "off")
 INTERVIEW_RE = re.compile(r"\bAI[\s_-]*interview\b|\b(alignerr|micro1|mercor|braintrust|terac)\b|\bno[\s-]+AI\b|\bassessment\b", re.I)
-# Tyler 12-10 (ask 9452): "when there's like an interview that says like no AI, then like Vizier acts in a different way, that
+# Tyler 12-10 (ask 9452): "when there's like an interview that says like no AI, then like Eagle Live acts in a different way, that
 # is good." The invite's own words bar AI: the title, the brief or the calendar description says so. Any of these turns the call
 # `off` exactly like an AI-interview venue (no capture, no cards). Narrower than INTERVIEW_RE: a bare "assessment" is not a rule.
 NO_AI_RE = re.compile(
@@ -60,40 +60,40 @@ def _any_word(words: list[str], text: str) -> bool:
 
 
 def build_domain() -> str:
-    """The tenant's sandbox domain (VIZIER_BUILD_DOMAIN), else `localhost`. A bad value raises: a preview link must not be
+    """The tenant's sandbox domain (EAGLE_LIVE_BUILD_DOMAIN), else `localhost`. A bad value raises: a preview link must not be
     built on a typo."""
-    v = os.environ.get("VIZIER_BUILD_DOMAIN", "").strip().lower().strip(".")
+    v = os.environ.get("EAGLE_LIVE_BUILD_DOMAIN", "").strip().lower().strip(".")
     if v.startswith(("http://", "https://")):
         v = v.split("://", 1)[1].split("/", 1)[0]
     if not v:
         return DEFAULT_BUILD_DOMAIN
     if not _DOMAIN_RE.match(v):
-        raise ValueError(f"VIZIER_BUILD_DOMAIN={v!r} is not a domain name")
+        raise ValueError(f"EAGLE_LIVE_BUILD_DOMAIN={v!r} is not a domain name")
     return v
 
 
 def build_cap_usd() -> float | int:
-    v = os.environ.get("VIZIER_BUILD_CAP_USD", "").strip()
+    v = os.environ.get("EAGLE_LIVE_BUILD_CAP_USD", "").strip()
     if not v:
         return BUILD_CAP_USD
     n = float(v)
     if n < 0:
-        raise ValueError("VIZIER_BUILD_CAP_USD must be >= 0")
+        raise ValueError("EAGLE_LIVE_BUILD_CAP_USD must be >= 0")
     return int(n) if n == int(n) else n
 
 
 def build_lane_spec() -> str | None:
-    v = os.environ.get("VIZIER_BUILD_LANE", "").strip()
+    v = os.environ.get("EAGLE_LIVE_BUILD_LANE", "").strip()
     if not v or v.lower() in ("none", "off"):
         return None
     path = v[len("module:"):] if v.startswith("module:") else v
     if not path.endswith(".py"):
-        raise ValueError(f"VIZIER_BUILD_LANE={v!r}: use module:/path/to/pack.py or none")
+        raise ValueError(f"EAGLE_LIVE_BUILD_LANE={v!r}: use module:/path/to/pack.py or none")
     return str(Path(path).expanduser())
 
 
 def _load_lane(path: str):
-    spec = importlib.util.spec_from_file_location(f"vizier_build_lane_{abs(hash(path))}", path)
+    spec = importlib.util.spec_from_file_location(f"eagle_live_build_lane_{abs(hash(path))}", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     fn = getattr(mod, "build_job", None)
@@ -106,15 +106,15 @@ def settings() -> dict:
     """What this server's call policy is configured with (GET /calls/policy)."""
     lane = build_lane_spec()
     return {"build_domain": build_domain(), "build_cap_usd": build_cap_usd(), "build_lane": "module" if lane else "none",
-            "client_names": len(_words("VIZIER_CLIENT_NAMES")), "interview_venues": len(_words("VIZIER_INTERVIEW_VENUES"))}
+            "client_names": len(_words("EAGLE_LIVE_CLIENT_NAMES")), "interview_venues": len(_words("EAGLE_LIVE_INTERVIEW_VENUES"))}
 
 
 def bars_ai(*texts) -> bool:
-    """True when the call's own text bars AI: an AI-interview venue (VIZIER_INTERVIEW_VENUES) or a no-AI rule written in the title,
+    """True when the call's own text bars AI: an AI-interview venue (EAGLE_LIVE_INTERVIEW_VENUES) or a no-AI rule written in the title,
     brief or invite ("no AI", "AI tools are not allowed", "without the use of AI", ...). The server's enforcement (capture refused,
     no cards) and decide() both read this, so a call the policy names `off` is never captured or carded."""
     text = " ".join(str(t) for t in texts if t)
-    return bool(text) and bool(NO_AI_RE.search(text) or _any_word(_words("VIZIER_INTERVIEW_VENUES"), text))
+    return bool(text) and bool(NO_AI_RE.search(text) or _any_word(_words("EAGLE_LIVE_INTERVIEW_VENUES"), text))
 
 
 def _default_mode(text: str) -> tuple[str, str]:

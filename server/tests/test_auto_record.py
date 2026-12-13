@@ -14,19 +14,19 @@ import fake_obs
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "clips" / "s").mkdir(parents=True)
     for i in range(4):
         (tmp_path / "clips" / "s" / f"row-{i:02d}.webm").write_bytes(b"x")
     (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\n" + "\n".join(f"line {i}" for i in range(4)) + "\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    monkeypatch.setenv("VIZIER_CLIPS", str(tmp_path / "clips"))
-    monkeypatch.setenv("VIZIER_CLIP_SLUG", "s")
-    monkeypatch.setenv("VIZIER_AUTOSTOP_S", "0.2")
-    import vizier
-    return importlib.reload(vizier), tmp_path
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    monkeypatch.setenv("EAGLE_LIVE_CLIPS", str(tmp_path / "clips"))
+    monkeypatch.setenv("EAGLE_LIVE_CLIP_SLUG", "s")
+    monkeypatch.setenv("EAGLE_LIVE_AUTOSTOP_S", "0.2")
+    import eagle_live
+    return importlib.reload(eagle_live), tmp_path
 
 
 def run(v, tmp, fn, obs_up=True):

@@ -8,7 +8,7 @@ import os
 import subprocess
 from pathlib import Path
 
-CATALOG = Path(os.environ.get("VIZIER_CATALOG", "/srv/utopia-fleet/catalog"))
+CATALOG = Path(os.environ.get("EAGLE_LIVE_CATALOG", "/srv/utopia-fleet/catalog"))
 CONFIG = Path(__file__).with_name("item_context.json")
 A = "utopia.models/"
 _cache: dict = {"sig": None, "docs": []}
@@ -20,7 +20,7 @@ def _load_yaml(files: list[str]) -> list[dict]:
     try:
         import yaml
         return [d for f in files for d in yaml.safe_load_all(open(f)) if d]
-    except ImportError:   # the vizier venv carries no PyYAML: the system python does
+    except ImportError:   # the eagle-live venv carries no PyYAML: the system python does
         return json.loads(subprocess.run(["/usr/bin/python3", "-c", _DUMP, *files], capture_output=True, text=True, timeout=20, check=True).stdout)
 
 

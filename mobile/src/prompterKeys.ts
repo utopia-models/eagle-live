@@ -1,6 +1,6 @@
 // The laptop Prompter's pure rules, kept out of the component so they can be tested without a browser. The desktop app (app/src/main.rs) registers
 // Up / Down / Left / Right / Tab as GLOBAL hotkeys while the window is on screen, so the page never receives those key events; the app calls
-// window.vizierStep(+-1), window.vizierPart(+-1) and window.vizierTab() instead. A plain keydown (a browser, or the app without the hotkeys) means the same.
+// window.eagleLiveStep(+-1), window.eagleLivePart(+-1) and window.eagleLiveTab() instead. A plain keydown (a browser, or the app without the hotkeys) means the same.
 
 export type KeyAction = { kind: "line"; d: 1 | -1 } | { kind: "script"; d: 1 | -1 };
 

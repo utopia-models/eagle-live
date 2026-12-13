@@ -1,4 +1,4 @@
-"""The bundled local STT for practice answers (faster-whisper, int8 on CPU; VIZIER_STT=local, see providers.py).
+"""The bundled local STT for practice answers (faster-whisper, int8 on CPU; EAGLE_LIVE_STT=local, see providers.py).
   python practice_stt.py AUDIO            one file -> {"text", "duration"}
   python practice_stt.py --serve          a long-lived worker: one JSON line in {"path", "pcm": bool}, one JSON line out; the model stays loaded
   --model NAME (default base.en), --threads N (default 4)

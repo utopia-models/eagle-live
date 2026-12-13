@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import vizier  # noqa: E402
+import eagle_live  # noqa: E402
 
 MD = """# Speaker script: job
 
@@ -24,9 +24,9 @@ I made you a video of your thing running.
 
 
 def test_only_spoken_lines():
-    secs = vizier.spoken_sections(MD)
+    secs = eagle_live.spoken_sections(MD)
     assert [s["lines"] for s in secs] == [["Hi, I'm Tyler with Utopia Models.", "We do this."], ["I made you a video of your thing running."]]
 
 
 def test_placeholder_only_script_is_not_ready():
-    assert not vizier.spoken_complete("## [Tyler] Intro (1 s)\n[browser] none\nFILLED_BY_CODE\n")
+    assert not eagle_live.spoken_complete("## [Tyler] Intro (1 s)\n[browser] none\nFILLED_BY_CODE\n")

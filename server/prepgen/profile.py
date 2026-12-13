@@ -1,4 +1,4 @@
-"""The per-user profile every prep pack reads (UTO-11765). One JSON file per user under $VIZIER_DATA/profiles/<user>.json.
+"""The per-user profile every prep pack reads (UTO-11765). One JSON file per user under $EAGLE_LIVE_DATA/profiles/<user>.json.
 
 The profile is the ONLY source an answer may draw from: career NOTES (what the user says about their own work; not
 verified "facts"), roles, location and work authorization. Hard checks apply only where the profile sets one:
@@ -164,7 +164,7 @@ def from_dict(d: dict, user: str | None = None) -> Profile:
 
 
 def profiles_dir(data: Path) -> Path:
-    return Path(os.environ.get("VIZIER_PROFILES_DIR") or data / "profiles")
+    return Path(os.environ.get("EAGLE_LIVE_PROFILES_DIR") or data / "profiles")
 
 
 def load(data: Path, user: str = "default") -> Profile | None:

@@ -1,7 +1,7 @@
 """Replay test (a user, twice: "why does it say camera might be blocked? Just use my laptop camera.").
 The desk's Meet showed "camera might be blocked" because the laptop camera only went out when someone clicked Join call,
 and the button is hidden since CALL mode went away. Now the server says when a call wants the camera (/health
-cam_wanted, from VIZIER_CAM_WANTED_CMD) and the app joins by itself."""
+cam_wanted, from EAGLE_LIVE_CAM_WANTED_CMD) and the app joins by itself."""
 import asyncio
 import importlib
 import json
@@ -21,14 +21,14 @@ HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_te
 
 def load(tmp_path, monkeypatch, cmd=None):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    monkeypatch.setenv("VIZIER_CAM_WANTED_TTL", "0")
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    monkeypatch.setenv("EAGLE_LIVE_CAM_WANTED_TTL", "0")
     if cmd is not None:
-        monkeypatch.setenv("VIZIER_CAM_WANTED_CMD", cmd)
-    import vizier
-    return importlib.reload(vizier)
+        monkeypatch.setenv("EAGLE_LIVE_CAM_WANTED_CMD", cmd)
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def health(vz):

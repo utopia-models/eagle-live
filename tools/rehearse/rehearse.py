@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse a recorded call through Vizier: replay its transcript lines into POST /calls/transcript at their recorded pace
+"""Rehearse a recorded call through Eagle Live: replay its transcript lines into POST /calls/transcript at their recorded pace
 (sped up by --speed), keep the capture heartbeat alive, wait for the copilot's cards, close the call with POST /call/end,
 and write a JSON report with the checks. The copilot (anything that reads GET /calls/state and POSTs /calls/card) is
 started separately; this tool only plays the call and measures.
@@ -17,7 +17,7 @@ import argparse, json, statistics, sys, threading, time, urllib.request
 def call(base, path, body=None, secret=None):
     h = {"Content-Type": "application/json"}
     if secret:
-        h["X-Vizier-Write"] = secret
+        h["X-Eagle-Live-Write"] = secret
     req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers=h,
                                  method="POST" if body is not None else "GET")
     with urllib.request.urlopen(req, timeout=10) as r:

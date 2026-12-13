@@ -1,4 +1,4 @@
-# Call modes (replaces the Modes table in fleet docs/features/vizier/product-research.md, section 3)
+# Call modes (replaces the Modes table in fleet docs/features/eagle-live/product-research.md, section 3)
 
 | Mode | Default when | What shows on screen | What it records |
 |---|---|---|---|

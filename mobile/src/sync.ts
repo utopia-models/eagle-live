@@ -12,11 +12,11 @@ export async function syncOnce(): Promise<SyncState> {
     // 1. the outbox first, so a pull never overwrites a mark the phone made offline
     const ops = await outbox();
     if (ops.length) {
-      const r = await call("/api/vizier/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: "pixel-719", ops: ops.map(o => o.body) }) });
+      const r = await call("/api/eagle-live/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: "pixel-719", ops: ops.map(o => o.body) }) });
       await ack((r.results ?? []).filter((x: any) => x.ok || x.status === 404 || x.error).map((x: any) => x.cid));
     }
     // 2. the queue: the first pull is everything, later ones only what changed since rev
-    const q = await call("/api/vizier/queue?views=1" + (rev >= 0 ? "&since=" + rev : ""), undefined, 15000);
+    const q = await call("/api/eagle-live/queue?views=1" + (rev >= 0 ? "&since=" + rev : ""), undefined, 15000);
     const items: Script[] = (q.items ?? []).filter((it: any) => it.view).map((it: any) => ({
       id: it.id, pos: 0, title: it.title ?? it.id, label: it.label ?? it.title ?? it.id, state: it.state ?? "ready", sha: it.sha ?? "", rv: it.rv ?? 0, lines: lines(it.view) }));
     await applyPull(items, q.order ?? (q.items ?? []).map((i: any) => i.id), !!q.full || rev < 0);

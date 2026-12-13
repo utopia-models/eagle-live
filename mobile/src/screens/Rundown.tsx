@@ -6,7 +6,7 @@ import { cn } from "../lib/utils";
 
 // The run-of-show (UTO-13842, Tyler 12-11: "much more we do in a session than calls ... so it's not just freeballed"). Today's blocks in order,
 // each with what it is, why it makes money, est. minutes, the ready material and Done / Skip with the outcome recorded. NOW and NEXT are lit.
-// Built on Ra from the fleet's queues (GET /api/vizier/session/rundown); prior art: broadcast rundown software (Rundown Studio, Cuez).
+// Built on Ra from the fleet's queues (GET /api/eagle-live/session/rundown); prior art: broadcast rundown software (Rundown Studio, Cuez).
 export type Block = { id: string; kind: string; title: string; why: string; usd: number; minutes: number; at: number | null; state: "open" | "done" | "skip";
   role: "now" | "next" | ""; outcome: string; position: number; ready: { script_id?: string; link?: string; desk?: string; note?: string } };
 export type Summary = { total: number; done: number; skipped: number; open: number; minutes_left: number; usd_earned: number; usd_open: number; videos_recorded: number;
@@ -75,7 +75,7 @@ function Summary_({ s }: { s: Summary }) {
 export default function Rundown() {
   const [r, setR] = useState<RunDown | null>(null);
   const [err, setErr] = useState("");
-  const read = useCallback(() => call("/api/vizier/session/rundown", undefined, 30000).then(x => { setR(x); setErr(""); }).catch(e => setErr(String(e?.message || e))), []);
+  const read = useCallback(() => call("/api/eagle-live/session/rundown", undefined, 30000).then(x => { setR(x); setErr(""); }).catch(e => setErr(String(e?.message || e))), []);
   useEffect(() => { read(); const iv = setInterval(read, 15000); return () => clearInterval(iv); }, [read]);
   const set = (id: string, state: string, outcome: string) =>
     call("/session/block", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, state, outcome }) }, 15000)

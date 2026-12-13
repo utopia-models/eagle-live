@@ -1,4 +1,4 @@
-# Vizier mobile: phone reader + camera-take link (design)
+# Eagle Live mobile: phone reader + camera-take link (design)
 
 Status: decided 2026-12-08. Settled from the owner's answers to the research cards (they override the card defaults), not from a meeting.
 Research behind it: the 2026-12-07 research set (app, cards, camera, camera-phone notes), kept privately by the fleet.
@@ -13,7 +13,7 @@ in the existing take pipeline as a take of the right script, with no step by the
 
 1. A reader app on the reader phone that opens the script queue from its own cache with no network.
 2. One toggle that switches how the script moves: Auto (voice-follow), Scroll, Tap.
-3. Each take's start and stop are logged on the reader phone and reach the Vizier server when a link exists.
+3. Each take's start and stop are logged on the reader phone and reach the Eagle Live server when a link exists.
 4. Each camera file is matched to its script by time (take log) and confirmed by words (transcript), then fed to
    the take hub like an OBS take.
 5. Camera files reach the fleet without the owner doing anything.
@@ -34,7 +34,7 @@ in the existing take pipeline as a take of the right script, with no step by the
 
 | topic | decision |
 |---|---|
-| where the app lives | a SEPARATE app (`com.utopia.vizier`), not inside Eagle Eye |
+| where the app lives | a SEPARATE app (`com.utopia.eagle-live`), not inside Eagle Eye |
 | Auto mode | Auto means voice-follow (on-device speech); a fixed-speed scroll is not what "auto" means |
 | movement controls | one toggle: Auto / Scroll / Tap |
 | take to script | time + words |
@@ -68,11 +68,11 @@ in the existing take pipeline as a take of the right script, with no step by the
 
 ## Already built (main, 2026-12-08)
 
-- Server: `POST /api/vizier/sync` (idempotent outbox: `mark`, `take_log`), `GET /api/vizier/take-log?since=<ms>`,
-  `GET /api/vizier/queue` (vizier#26).
+- Server: `POST /api/eagle-live/sync` (idempotent outbox: `mark`, `take_log`), `GET /api/eagle-live/take-log?since=<ms>`,
+  `GET /api/eagle-live/queue` (eagle-live#26).
 - App: `mobile/` Expo app, SQLite queue cache, Auto/Scroll/Tap reader, voice-follow (`voice.ts`, `follow.ts`),
-  take log, outbox sync (vizier#27, #29, #30).
-- Desktop restyle on shared tokens + React/shadcn page (vizier#31-#33).
+  take log, outbox sync (eagle-live#27, #29, #30).
+- Desktop restyle on shared tokens + React/shadcn page (eagle-live#31-#33).
 
 ## Left to the builder
 

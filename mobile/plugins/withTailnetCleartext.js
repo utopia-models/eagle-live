@@ -1,5 +1,5 @@
 // Cleartext http ONLY to Ra's tailnet IP (WireGuard already encrypts it; no DNS needed, so Android Private DNS cannot break it).
-// Every other host stays https-only: no global usesCleartextTraffic. UTO-10092 (copied from eagle/mobile for the Vizier app, UTO-10212).
+// Every other host stays https-only: no global usesCleartextTraffic. UTO-10092 (copied from eagle/mobile for the Eagle Live app, UTO-10212).
 const { withAndroidManifest, withDangerousMod } = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");

@@ -1,12 +1,12 @@
-# keys-sendinput.ps1: prove his OWN keys reach Vizier while OBS is full screen, with synthetic SendInput
+# keys-sendinput.ps1: prove his OWN keys reach Eagle Live while OBS is full screen, with synthetic SendInput
 # keys (the same path a real keyboard takes through the global shortcuts). Run on ETH, with OBS in front and full screen,
-# Vizier on the Speaker Script tab and a script loaded:
+# Eagle Live on the Speaker Script tab and a script loaded:
 #   powershell -File keys-sendinput.ps1 [-Server http://127.0.0.1:8765]
 # Steps, each one a PASS/FAIL line, exit 1 on any FAIL:
 #   1. the foreground window covers its whole monitor (OBS full screen);
 #   2. Down x2 moves the speaker-script line by +2 (read back from GET /prompter/position, which the tab reports on each step);
 #   3. Up x1 moves it by -1;
-# Down / Up are Vizier's global shortcuts (Alt+K releases them).
+# Down / Up are Eagle Live's global shortcuts (Alt+K releases them).
 param([string]$Server = "http://127.0.0.1:8765")
 Add-Type @"
 using System; using System.Runtime.InteropServices;
