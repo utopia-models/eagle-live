@@ -128,3 +128,12 @@ test("a card shows its source line", () => {
   const r = R({ ...st, cards: [{ id: 9, t: NOW / 1000, asked: "q", say: "a", next: "", source: "brief: Goal" }] });
   assert.ok(r.cards.includes('<div class="src"><b>SOURCE</b>brief: Goal</div>'));
 });
+test("TRANSCRIPT N s BEHIND shows when a live capture's STT lag passes 10 s (ask 10545: lines ~2 min late)", () => {
+  const live = { ...st, active: true, capture: { alive: true, hb_age: 1, stt_lag: 47.6 } };
+  assert.equal(R(live).behind, true); assert.equal(R(live).behindMsg, "TRANSCRIPT 48 s BEHIND");
+  assert.equal(R({ ...live, capture: { alive: true, stt_lag: 0.5 } }).behind, false);
+  assert.equal(R({ ...live, capture: { alive: true, stt_lag: null } }).behind, false);
+  assert.equal(R({ ...live, capture: { alive: false, stt_lag: 47 } }).behind, false);   // dead wins: NOT LISTENING
+  assert.equal(R({ ...live, mode: "brief" }).behind, false);
+  assert.equal(R({ ...live, active: false }).behind, false);
+});
