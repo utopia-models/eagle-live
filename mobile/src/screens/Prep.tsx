@@ -13,7 +13,7 @@ import Debrief from "./Debrief";
 import { useArrowScroll } from "../arrowScroll";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
-import { answerText, cardFor, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
+import { answerText, cardFor, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -27,31 +27,28 @@ const Sec = ({ title, children, className }: { title: string; children: React.Re
 const Link = ({ url, label }: { url: string; label?: string }) => (
   <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url)}><Text className="text-xs text-primary">{label ?? host(url)}</Text></Pressable>
 );
-// A story card: the 3-word hook, one rough number, one outcome line. Exact figures and the beat sit behind small toggles.
-function StoryCardView({ c, big }: { c: StoryCard; big?: boolean }) {
-  const [exact, setExact] = useState(false), [more, setMore] = useState(false);
+// A story card (ask 10332): the real question, then the real answer to read word for word. The story name is a small label; exact figures
+// sit behind one toggle. No hook-first headline, no rough number, no paraphrased beat.
+function StoryCardView({ c, q, a, big }: { c: StoryCard; q?: string; a: string; big?: boolean }) {
+  const [exact, setExact] = useState(false);
   return (
-    <View className="gap-1" accessibilityLabel={"Story card: " + c.hook}>
-      <Text className={cn("font-bold text-primary", big ? "text-2xl" : "text-lg")}>{c.hook}</Text>
-      <Text className="text-[15px] font-semibold">{c.number}</Text>
-      <Text className="text-[14px]">{c.outcome}</Text>
-      <View className="flex-row gap-4">
-        {!!c.exact && <Pressable accessibilityRole="button" accessibilityLabel="exact" onPress={() => setExact(e => !e)}><Text className="text-xs text-primary">{exact ? "hide exact" : "exact"}</Text></Pressable>}
-        {!!c.beat && <Pressable accessibilityRole="button" accessibilityLabel="details" onPress={() => setMore(m => !m)}><Text className="text-xs text-primary">{more ? "hide details" : "details"}</Text></Pressable>}
-      </View>
+    <View className="gap-2" accessibilityLabel={"Story card: " + c.hook}>
+      <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Story · {c.hook}</Text>
+      {!!q && <Text className={cn("font-bold", big ? "text-xl" : "text-lg")}>{q}</Text>}
+      <Text className={big ? "text-2xl leading-9" : "text-xl leading-8"}>{a}</Text>
+      {!!c.exact && <Pressable accessibilityRole="button" accessibilityLabel="exact" onPress={() => setExact(e => !e)}><Text className="text-xs text-primary">{exact ? "hide exact" : "exact"}</Text></Pressable>}
       {exact && <Text className="text-[13px] text-muted-foreground">Exact: {c.exact}</Text>}
-      {more && <Text className="text-[13px] text-muted-foreground">{c.beat}</Text>}
     </View>
   );
 }
 
-// Drill = spaced retrieval: the question, he answers out loud, the card is revealed, he taps HIT or MISS. Misses come back first next session.
+// Drill = spaced retrieval: the question, he answers out loud, the real answer to that question is revealed word for word, he taps HIT or MISS. Misses come back first next session.
 function Drill({ p, back }: { p: PackFull; back: () => void }) {
   const [st, setSt] = useState<DrillState | null>(null), [queue, setQueue] = useState<Question[]>([]), [i, setI] = useState(0), [show, setShow] = useState(false), [tally, setTally] = useState({ hit: 0, miss: 0 });
   const key = "drill:" + p.venue, sc = useArrowScroll();
   useEffect(() => { getKv<DrillState>(key, {}).then(s => { setSt(s); setQueue(drillQueue(p.questions ?? [], s, Date.now())); }); }, [key]);
   if (!st) return <View className="flex-1 p-4"><Text className="text-muted-foreground">Loading...</Text></View>;
-  const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined;
+  const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined, a = q ? answerText(p, q) : "";
   const tap = (hit: boolean) => { if (!q) return; const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
@@ -70,7 +67,7 @@ function Drill({ p, back }: { p: PackFull; back: () => void }) {
           {!show
             ? <Button className="mt-2 self-start" accessibilityLabel="Reveal card" onPress={() => setShow(true)}><Text className="text-sm font-semibold text-primary-foreground">Reveal card</Text></Button>
             : <View className="mt-2 gap-3">
-                {c ? <StoryCardView c={c} big /> : <Text className="text-muted-foreground">No story card for this question.</Text>}
+                {a ? (c ? <StoryCardView c={c} a={a} big /> : <Text className="text-2xl leading-9">{a}</Text>) : <Text className="text-muted-foreground">No answer written for this question yet.</Text>}
                 <View className="flex-row gap-3">
                   <Button accessibilityLabel="HIT" className="flex-1" onPress={() => tap(true)}><Text className="text-sm font-bold text-primary-foreground">HIT</Text></Button>
                   <Button variant="outline" accessibilityLabel="MISS" className="flex-1" onPress={() => tap(false)}><Text className="text-sm font-bold">MISS</Text></Button>
@@ -203,7 +200,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
       })}
       {!!p.cards?.length && (
         <Sec title="Story notes" className="flex-none">
-          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => <View key={c.id} className="min-w-[240px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} /></View>)}</View>
+          <View className="flex-row flex-wrap gap-4">{p.cards.map(c => { const qa = storyQA(p, c); return qa && <View key={c.id} className="min-w-[280px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} q={qa.q.q} a={qa.a} /></View>; })}</View>
         </Sec>
       )}
     </ScrollView>
