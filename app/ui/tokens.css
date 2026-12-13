@@ -1,4 +1,4 @@
-/* Vizier shared design tokens (Tyler 12-08: "Calm copy", BIGVU reader + Voice Memos record button).
+/* Eagle Live shared design tokens (Tyler 12-08: "Calm copy", BIGVU reader + Voice Memos record button).
    ONE colour source for the desktop page (app/ui/app.html, served as /ui/tokens.css) and the phone app (mobile/tailwind.config.js uses the
    same values). Variable names are shadcn/ui's (https://ui.shadcn.com/docs/theming) so the React + shadcn page of phase 2 reads them as is.
    Values are the Radix Colors dark scales (sand, amber, red, green; MIT, @radix-ui/colors). design/tokens.css is the source;

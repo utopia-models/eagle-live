@@ -1,20 +1,20 @@
 """Providers: where practice reads the calendar and how it turns speech into text. Nothing here names a host, a user or a fleet.
 
-Calendar (VIZIER_CALENDAR), used by the capture policy ("never capture during an 'AI interview' event") and GET /prep/next:
+Calendar (EAGLE_LIVE_CALENDAR), used by the capture policy ("never capture during an 'AI interview' event") and GET /prep/next:
   (unset) | none | off     no calendar: the policy has nothing to refuse on, /prep/next says "no calendar source"
   ics:<path or https URL>   an iCalendar feed (Google Calendar's "secret address in iCal format", Outlook's published ICS, a file)
   json:<path>               a JSON list of events [{summary, start, end, all_day?, status?}]
   cmd:<command>             a command that prints that JSON list; {start} and {end} are replaced with ISO times
   module:<file.py>          a connector pack: a Python file with events(start, end) -> list[dict] (sync or async)
 A bare value is read by its shape: http(s)://... or *.ics = ics, *.json = json, *.py = module.
-VIZIER_CAL_EVENTS_FILE (json) and VIZIER_CAL_CMD (cmd; "off" = none) still work and win over VIZIER_CALENDAR.
+EAGLE_LIVE_CAL_EVENTS_FILE (json) and EAGLE_LIVE_CAL_CMD (cmd; "off" = none) still work and win over EAGLE_LIVE_CALENDAR.
 
-Speech to text (VIZIER_STT):
+Speech to text (EAGLE_LIVE_STT):
   local (default)   faster-whisper on this machine, bundled: `scripts/setup-stt.sh` installs server/requirements-stt.txt into
-                    $VIZIER_DATA/stt-venv. The interpreter is VIZIER_STT_PY, else this server's own Python when it has
-                    faster_whisper, else $VIZIER_DATA/stt-venv. VIZIER_STT_MODEL (default base.en), VIZIER_STT_THREADS (4).
+                    $EAGLE_LIVE_DATA/stt-venv. The interpreter is EAGLE_LIVE_STT_PY, else this server's own Python when it has
+                    faster_whisper, else $EAGLE_LIVE_DATA/stt-venv. EAGLE_LIVE_STT_MODEL (default base.en), EAGLE_LIVE_STT_THREADS (4).
   openai            bring your own key: any OpenAI-compatible /audio/transcriptions endpoint (OpenAI, Groq, a local server).
-                    VIZIER_STT_API_KEY (else OPENAI_API_KEY), VIZIER_STT_URL, VIZIER_STT_MODEL (default whisper-1).
+                    EAGLE_LIVE_STT_API_KEY (else OPENAI_API_KEY), EAGLE_LIVE_STT_URL, EAGLE_LIVE_STT_MODEL (default whisper-1).
   off               no transcription: typed answers still score, audio answers get a clear error.
 """
 from __future__ import annotations
@@ -40,13 +40,13 @@ HERE = Path(__file__).resolve().parent
 
 def calendar_spec() -> tuple[str, str] | None:
     """(kind, target) for the configured calendar, or None when there is none."""
-    f = os.environ.get("VIZIER_CAL_EVENTS_FILE")
+    f = os.environ.get("EAGLE_LIVE_CAL_EVENTS_FILE")
     if f:
         return ("json", f)
-    c = os.environ.get("VIZIER_CAL_CMD")
+    c = os.environ.get("EAGLE_LIVE_CAL_CMD")
     if c is not None:
         return ("cmd", c.strip()) if c.strip() and c.strip() != "off" else None
-    v = (os.environ.get("VIZIER_CALENDAR") or "").strip()
+    v = (os.environ.get("EAGLE_LIVE_CALENDAR") or "").strip()
     if not v or v.lower() in ("none", "off"):
         return None
     m = re.match(r"^(ics|json|cmd|module):(.*)$", v, re.S)
@@ -62,7 +62,7 @@ def calendar_spec() -> tuple[str, str] | None:
         return ("json", v)
     if low.endswith(".py"):
         return ("module", v)
-    raise ValueError(f"VIZIER_CALENDAR={v!r}: use ics:, json:, cmd: or module:")
+    raise ValueError(f"EAGLE_LIVE_CALENDAR={v!r}: use ics:, json:, cmd: or module:")
 
 
 def calendar_kind() -> str:
@@ -119,7 +119,7 @@ def _load_pack(path: str) -> Callable:
     p = Path(path).expanduser().resolve()
     key = (str(p), p.stat().st_mtime)
     if key not in _PACKS:
-        spec = importlib.util.spec_from_file_location(f"vizier_pack_{abs(hash(str(p)))}", p)
+        spec = importlib.util.spec_from_file_location(f"eagle_live_pack_{abs(hash(str(p)))}", p)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if not callable(getattr(mod, "events", None)):
@@ -229,7 +229,7 @@ def _ics_duration(v: str) -> dt.timedelta:
 
 
 def stt_kind() -> str:
-    return (os.environ.get("VIZIER_STT") or "local").strip().lower() or "local"
+    return (os.environ.get("EAGLE_LIVE_STT") or "local").strip().lower() or "local"
 
 
 def _has_faster_whisper() -> bool:
@@ -240,8 +240,8 @@ def _has_faster_whisper() -> bool:
 
 
 def local_stt_python(data: Path) -> str | None:
-    """The interpreter that runs practice_stt.py: VIZIER_STT_PY, else this one when it has faster-whisper, else the bundled venv."""
-    env = os.environ.get("VIZIER_STT_PY")
+    """The interpreter that runs practice_stt.py: EAGLE_LIVE_STT_PY, else this one when it has faster-whisper, else the bundled venv."""
+    env = os.environ.get("EAGLE_LIVE_STT_PY")
     if env:
         p = Path(env).expanduser()
         return str(p) if p.exists() else None
@@ -268,9 +268,9 @@ class LocalWhisper:
     async def _spawn(self):
         py = local_stt_python(self.data())
         if not py:
-            raise RuntimeError("no local speech-to-text: run scripts/setup-stt.sh, set VIZIER_STT_PY, or VIZIER_STT=openai with a key")
-        cmd = [py, str(HERE / "practice_stt.py"), "--serve", "--model", os.environ.get("VIZIER_STT_MODEL") or "base.en",
-               "--threads", os.environ.get("VIZIER_STT_THREADS") or "4"]
+            raise RuntimeError("no local speech-to-text: run scripts/setup-stt.sh, set EAGLE_LIVE_STT_PY, or EAGLE_LIVE_STT=openai with a key")
+        cmd = [py, str(HERE / "practice_stt.py"), "--serve", "--model", os.environ.get("EAGLE_LIVE_STT_MODEL") or "base.en",
+               "--threads", os.environ.get("EAGLE_LIVE_STT_THREADS") or "4"]
         self.p = await asyncio.create_subprocess_exec(*self.wrap(*cmd), stdin=asyncio.subprocess.PIPE,
                                                       stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         line = await asyncio.wait_for(self.p.stdout.readline(), 600)   # {"ready": true}; the first run downloads the model
@@ -318,7 +318,7 @@ class OpenAICompatible:
 
     @staticmethod
     def _key() -> str:
-        return os.environ.get("VIZIER_STT_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        return os.environ.get("EAGLE_LIVE_STT_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
 
     def ready(self) -> bool:
         return bool(self._key())
@@ -330,7 +330,7 @@ class OpenAICompatible:
         import aiohttp
         key = self._key()
         if not key:
-            raise RuntimeError("VIZIER_STT=openai needs VIZIER_STT_API_KEY (or OPENAI_API_KEY)")
+            raise RuntimeError("EAGLE_LIVE_STT=openai needs EAGLE_LIVE_STT_API_KEY (or OPENAI_API_KEY)")
         raw = path.read_bytes()
         dur = None
         if pcm:
@@ -342,9 +342,9 @@ class OpenAICompatible:
             fname, ctype = path.name, "audio/wav" if path.suffix == ".wav" else "audio/webm"
         form = aiohttp.FormData()
         form.add_field("file", raw, filename=fname, content_type=ctype)
-        form.add_field("model", os.environ.get("VIZIER_STT_MODEL") or "whisper-1")
+        form.add_field("model", os.environ.get("EAGLE_LIVE_STT_MODEL") or "whisper-1")
         form.add_field("response_format", "verbose_json")
-        url = os.environ.get("VIZIER_STT_URL") or "https://api.openai.com/v1/audio/transcriptions"
+        url = os.environ.get("EAGLE_LIVE_STT_URL") or "https://api.openai.com/v1/audio/transcriptions"
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as ses:
             async with ses.post(url, data=form, headers={"Authorization": f"Bearer {key}"}) as resp:
                 body = await resp.text()
@@ -368,7 +368,7 @@ class NoStt:
         return None
 
     async def run(self, path: Path, pcm: bool) -> dict:
-        raise RuntimeError("speech-to-text is off (VIZIER_STT=off): type the answer, or set VIZIER_STT=local|openai")
+        raise RuntimeError("speech-to-text is off (EAGLE_LIVE_STT=off): type the answer, or set EAGLE_LIVE_STT=local|openai")
 
 
 def make_stt(data: Callable[[], Path], wrap: Callable[..., list[str]]):

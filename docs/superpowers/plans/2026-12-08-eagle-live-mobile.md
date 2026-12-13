@@ -1,18 +1,18 @@
-# Vizier Mobile: ship the reader, link camera takes — Implementation Plan
+# Eagle Live Mobile: ship the reader, link camera takes — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A VSL recorded offline on a camera device, with the script read on the reader phone, shows up as a take of the right script with no step by the owner.
 
-**Architecture:** The reader app (`mobile/`, built) logs take windows to the Vizier server through its outbox (built). On the take side (fleet repo, `eagle/recorder/`), a pure `take_link` module matches a camera file's time window to the take log, `phone_pull` uses it in place of its "what Vizier shows now" guess for every item type, and a photo-library desk downloader fills the phone inbox. `take_match.verdict` stays the decisive check.
+**Architecture:** The reader app (`mobile/`, built) logs take windows to the Eagle Live server through its outbox (built). On the take side (fleet repo, `eagle/recorder/`), a pure `take_link` module matches a camera file's time window to the take log, `phone_pull` uses it in place of its "what Eagle Live shows now" guess for every item type, and a photo-library desk downloader fills the phone inbox. `take_match.verdict` stays the decisive check.
 
-**Tech Stack:** Expo / React Native (reader, built), Python 3 aiohttp (Vizier server), Python 3 stdlib + ffprobe (take side), Chrome desk automation (downloader).
+**Tech Stack:** Expo / React Native (reader, built), Python 3 aiohttp (Eagle Live server), Python 3 stdlib + ffprobe (take side), Chrome desk automation (downloader).
 
-**Spec:** `docs/superpowers/specs/2026-12-08-vizier-mobile-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-08-eagle-live-mobile-design.md`
 
 ## Global Constraints
 
-- Package id `com.utopia.vizier`; release APK signed with the vaulted keystore only.
+- Package id `com.utopia.eagle-live`; release APK signed with the vaulted keystore only.
 - APK builds: in a copy, `nice`, `--no-daemon`, through `mobile/scripts/build-apk.sh` (which calls `apk-build-run`).
 - Take-log times are epoch **milliseconds**, UTC, from the reader phone's clock (`t_start`, `t_stop`).
 - Link tolerance: **+/-120 s** around the camera window.
@@ -38,11 +38,11 @@
 
 **Interfaces:**
 - Consumes: vault items for the upload keystore and its password; adb to the reader phone.
-- Produces: `com.utopia.vizier` installed with the release key.
+- Produces: `com.utopia.eagle-live` installed with the release key.
 
-- [ ] **Step 1:** Build in a copy: `git worktree add /var/tmp/vz-rel origin/main && nice mobile/scripts/build-apk.sh` with the keystore env set from the vault in the same command. Expected: exit 0, `vizier-*.apk`, `apksigner verify --print-certs` shows the vaulted cert (not the throwaway one).
+- [ ] **Step 1:** Build in a copy: `git worktree add /var/tmp/vz-rel origin/main && nice mobile/scripts/build-apk.sh` with the keystore env set from the vault in the same command. Expected: exit 0, `eagle-live-*.apk`, `apksigner verify --print-certs` shows the vaulted cert (not the throwaway one).
 - [ ] **Step 2:** Lease the reader phone, thermal check (< 40 C), `adb install -r`. Expected: `Success`.
-- [ ] **Step 3:** Acceptance on the phone: airplane mode on, open the app → queue renders from cache; toggle Auto/Scroll/Tap; Record then Stop one take; airplane mode off. Expected: `GET /api/vizier/take-log?since=<t0>` on the server returns that row. One PNG of the reader as proof.
+- [ ] **Step 3:** Acceptance on the phone: airplane mode on, open the app → queue renders from cache; toggle Auto/Scroll/Tap; Record then Stop one take; airplane mode off. Expected: `GET /api/eagle-live/take-log?since=<t0>` on the server returns that row. One PNG of the reader as proof.
 
 ### Task 2: `take_link` — match a camera file to a take-log row (fleet repo)
 
@@ -92,10 +92,10 @@ def test_probe_falls_back_to_mtime(tmp_path):   # a file ffprobe reads but with 
 
 **Files:**
 - Modify: `eagle/recorder/phone_pull.py` (`target`, `script_of`, `push`, `once`)
-- Test: `eagle/recorder/tests/test_phone_pull_link.py` (uses `fakes.FakeVizier` serving `/queue` and `/api/vizier/take-log`)
+- Test: `eagle/recorder/tests/test_phone_pull_link.py` (uses `fakes.FakeEagleLive` serving `/queue` and `/api/eagle-live/take-log`)
 
 **Interfaces:**
-- Consumes: `take_link.probe`, `take_link.link` (Task 2); Vizier `GET /api/vizier/take-log?since=<ms>` → `{"rows": [...]}`; Vizier `GET /queue?views=1` item `view.sections[].lines[]`; `oneshot.take_match.verdict(rows, words, others)`.
+- Consumes: `take_link.probe`, `take_link.link` (Task 2); Eagle Live `GET /api/eagle-live/take-log?since=<ms>` → `{"rows": [...]}`; Eagle Live `GET /queue?views=1` item `view.sections[].lines[]`; `oneshot.take_match.verdict(rows, words, others)`.
 - Produces: `target(env, f: Path) -> tuple[dict | None, str]` → `(item, link_method)`; `link_method` is `"log+match"`, `"match-only"` or `"wait"`. `push(...)` writes `meta.link` and uses the item's own `type` (Full VSL types pass through; `touch` is `"intro_clip"` only for `clip:` items). `script_of(item)` builds the script from the item's queue `view` (intro clips keep the YAML path).
 
 - [ ] **Step 1: Write the failing tests**

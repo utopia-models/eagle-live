@@ -1,4 +1,4 @@
-"""issue 17403: Vizier derives row_times.json from the cursor: pure function + the /take endpoints over a fake obs-websocket."""
+"""issue 17403: Eagle Live derives row_times.json from the cursor: pure function + the /take endpoints over a fake obs-websocket."""
 import asyncio, importlib, json, os, sys
 from pathlib import Path
 
@@ -16,9 +16,9 @@ def seq(*rows, t0=1000, step=100):
 
 
 def test_down5_up_altT_down2():
-    import vizier
+    import eagle_live
     ev = seq(0, 1, 2, 3, 4, 5, 4, 0, 1, 2)   # start on 0, Down x5, Up, Alt+T, Down x2
-    rt = vizier.row_times(ev, 5000)["rows"]
+    rt = eagle_live.row_times(ev, 5000)["rows"]
     by = {r["i"]: (r["start_ms"], r["end_ms"]) for r in rt}
     assert sorted(by) == [0, 1, 2, 3, 4, 5]
     assert by[0] == (1700, 1800)      # Alt+T reset to row 0: LAST arrival; left on the next Down
@@ -30,9 +30,9 @@ def test_down5_up_altT_down2():
 
 
 def test_every_row_has_ordered_times_and_empty_take():
-    import vizier
-    assert vizier.row_times([], 10) == {"rows": []}
-    for r in vizier.row_times(seq(0, 1, 0, 1, 2), 9000)["rows"]:
+    import eagle_live
+    assert eagle_live.row_times([], 10) == {"rows": []}
+    for r in eagle_live.row_times(seq(0, 1, 0, 1, 2), 9000)["rows"]:
         assert r["start_ms"] <= r["end_ms"]
 
 

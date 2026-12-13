@@ -6,7 +6,7 @@ export type Op = { n: number; cid: string; body: Record<string, unknown> };
 
 let dbp: Promise<SQLite.SQLiteDatabase> | null = null;
 export const db = () => dbp ??= (async () => {
-  const d = await SQLite.openDatabaseAsync("vizier.db");
+  const d = await SQLite.openDatabaseAsync("eagle-live.db");
   await d.execAsync(`PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS scripts (id TEXT PRIMARY KEY, pos INTEGER NOT NULL, title TEXT, label TEXT, state TEXT, sha TEXT, rv INTEGER, lines TEXT);
     CREATE TABLE IF NOT EXISTS outbox (n INTEGER PRIMARY KEY AUTOINCREMENT, cid TEXT UNIQUE, body TEXT);

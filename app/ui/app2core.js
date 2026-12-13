@@ -3,13 +3,13 @@
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 let CFG = {};   // from the Tauri shell's `config` command (main.rs); empty in a plain browser
-// Served by the vizier server itself (GET /ui/app.html, the app's normal case since the loader): the server is this origin.
+// Served by the eagle-live server itself (GET /ui/app.html, the app's normal case since the loader): the server is this origin.
 const FROM_SERVER = /^https?:$/.test(location.protocol) && location.pathname.startsWith("/ui/");
 const DEFAULT = () => (CFG.server || "http://127.0.0.1:8786").replace(/\/+$/, "");
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 let SERVER = "";
-// WebRTC media server (WHIP camera publish + WHEP call audio), e.g. MediaMTX; defaults to the Vizier server's origin.
+// WebRTC media server (WHIP camera publish + WHEP call audio), e.g. MediaMTX; defaults to the Eagle Live server's origin.
 const MEDIA = () => (Q.get("media") || CFG.media || SERVER).replace(/\/+$/, "");
 const CAM_PATH = () => CFG.camPath || "cam", CALL_PATH = () => CFG.callPath || "call-out";
 // Every server call goes through api(), which records the link's health (the deployment's issue 15077): on 2026-11-17 the
@@ -37,7 +37,7 @@ async function readPanel(name, path, failed) {
 setInterval(() => {
   const age = Date.now() - link.ok, d = $("dot");
   d.classList.toggle("on", age < 3000); d.classList.toggle("amber", age >= 3000 && age < 15000);
-  d.title = "link to the vizier service: " + (link.ok ? "last answer " + Math.round(age / 1000) + " s ago" : "no answer yet") + (link.err ? " · " + link.err : "");
+  d.title = "link to the eagle-live service: " + (link.ok ? "last answer " + Math.round(age / 1000) + " s ago" : "no answer yet") + (link.err ? " · " + link.err : "");
 }, 500);
 // every(ms, fn): fn again ms after the last run FINISHED, never while it is still waiting on the server. setInterval
 // stacked requests whenever the server answered slower than the interval, and those piled-up polls held the page's
@@ -104,7 +104,7 @@ async function pollHealth() {
 }
 
 // ---------- the page follows main: /health "ui" (the server's app/ui commit + hash) ----------
-// This page is served by the vizier server (GET /ui/app.html, read from disk; gitops keeps the checkout at main), so a merged
+// This page is served by the eagle-live server (GET /ui/app.html, read from disk; gitops keeps the checkout at main), so a merged
 // UI change is a reload, never an app rebuild. It reloads itself when the hash moves, never while a take records. The
 // bundled copy (the app's fallback when the server did not answer at launch) goes back to the loader once the server serves /ui.
 let uiHash = null;
@@ -125,7 +125,7 @@ function loaderOrigin(q, cfg, saved) {
 async function loaderRetry() {
   if (FROM_SERVER || !window.__TAURI__ || CFG.ui === "bundled" || takeBusy(health)) return;
   try {
-    const h = await fetch(loaderOrigin(Q, CFG, store.get("vizier.server")) + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) }).then(r => r.json());
+    const h = await fetch(loaderOrigin(Q, CFG, store.get("eagle-live.server")) + "/health", { cache: "no-store", signal: AbortSignal.timeout(4000) }).then(r => r.json());
     if (h.ok && h.ui) location.replace("index.html" + location.search);
   } catch {}   // Ra (or this laptop's tailnet) is still down: the next tick tries again
 }
@@ -135,7 +135,7 @@ function uiWatch(h) {
   if (!v || takeBusy(h)) return;
   if (!FROM_SERVER) {   // the bundled fallback: try the served page again, at most once a minute
     if (!window.__TAURI__ || CFG.ui === "bundled") return;
-    let last = 0; try { last = +sessionStorage.getItem("vizier.uiTry") || 0; sessionStorage.setItem("vizier.uiTry", Date.now()); } catch {}
+    let last = 0; try { last = +sessionStorage.getItem("eagle-live.uiTry") || 0; sessionStorage.setItem("eagle-live.uiTry", Date.now()); } catch {}
     if (Date.now() - last > 60000) location.replace("index.html" + location.search);
     return;
   }
@@ -275,7 +275,7 @@ $("callsmode").onclick = async () => {   // the badge cycles the mode
 };
 for (const k of ["live", "brief", "post"]) $("vw-" + k).onclick = () => setCallsView(k);
 // Clear empties the Calls tab on the server (POST /calls/clear: transcript and cards gone, the call stays open). /calls/reset
-// needs the X-Vizier-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
+// needs the X-Eagle-Live-Write secret the app never holds, so Clear used to be refused and the cards came back. Only if the server
 // cannot be reached does the screen fall back to hiding what arrived before now (the local cut).
 $("callsclear").onclick = async () => {
   let ok = false;
@@ -297,23 +297,23 @@ $("callsclear").onclick = async () => {
 //   Arrow Right/Left next/previous part (restarts the take file while recording)      Esc  stop the recording
 // The scroll is continuous (requestAnimationFrame, px/s, and the loop only runs while playing: an always-on 60 Hz loop
 // kept the WebView busy for nothing and made the cursor drag over the window, #12581); the current line is the one crossing the reading line, a
-// third of the way down. A key acts synchronously and the next frame shows it; window.vizierKeyLatency measures it
+// third of the way down. A key acts synchronously and the next frame shows it; window.eagleLiveKeyLatency measures it
 // (keydown timestamp -> the frame after the one that drew the change).
 let SCRIPT_NAME = "Script";   // the script's own "# " title, from /prompter/context
 let takes = [], t = 0, recording = false, playing = false, built = "", curIdx = -1;
-let speed = +store.get("vizier.speed") || 60;   // px per second
+let speed = +store.get("eagle-live.speed") || 60;   // px per second
 const TYPE_MAX = 28;   // issue 14087: a readable prompter is 28 px or less (the user, 3:13 AM MT 11/16: "the text is extremely large")
-let fontPx = Math.min(TYPE_MAX, +store.get("vizier.type2") || 22);   // SCRIPT and CONTEXT share it (CSS --type)
+let fontPx = Math.min(TYPE_MAX, +store.get("eagle-live.type2") || 22);   // SCRIPT and CONTEXT share it (CSS --type)
 // On SCRIPT the DOM holds only the spoken lines: the coach note, the BUILD log, the part title and the last CONTEXT render are
 // emptied, not just hidden, so a CDP read of the window finds no outline label (issue 14087). CONTEXT refills them.
 const onScript = () => mode === "rec" && rtab === "script";
 function clearForScript() { $("coach").innerHTML = ""; $("coach").style.display = "none"; $("build").innerHTML = ""; $("build").classList.remove("on"); $("doc").innerHTML = ""; }
 const READ_AT = 0.10;                            // the reading line, as a fraction of the prompter's height
 // Only spoken lines reach the SCRIPT tab (the user 2026-11-16 3:13 AM, recording a VSL from an outline: "I'm barely able to
-// read the script... there's this section called coach on part... build", vizier#15). Dropped: headings (#), coaching notes (a >
+// read the script... there's this section called coach on part... build", eagle-live#15). Dropped: headings (#), coaching notes (a >
 // quote or a Coach: / Coach on part N: / Note: / Direction: / Cue: / Tone: / Delivery: / Beat: / Pause: label), rules (---),
 // whole-line stage directions in [] or (), and the [show] / [scout] on-screen cues; a list marker is stripped. The server's
-// parse_takes (server/vizier.py) drops the same, so an agent's line numbers (/prompter/goto, /prompter/position) match the
+// parse_takes (server/eagle_live.py) drops the same, so an agent's line numbers (/prompter/goto, /prompter/position) match the
 // screen and the arrows never step onto a hidden paragraph; the rule lives here too so an older server still renders clean.
 // "(scout) line" stays: scout speaks it.
 const NOT_SPOKEN = /^(#|>|(-{3,}|\*{3,}|_{3,})$|\[[^\]]*\]$|\([^)]*\)$|\[(show|scout)\]|(coach(ing)?(\s+on\s+part\s+\S+)?|notes?|directions?|cues?|tone|delivery|beat|pause)\s*[:\-–—])/i;
@@ -395,17 +395,17 @@ function reportPos() {   // where the reader is in the script, for whoever drive
   api("prompter/position", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
 }
 function step(d) { if (takes[t]) { goLine(curIdx + d); } }
-window.vizierStep = d => {
+window.eagleLiveStep = d => {
   if (mode === "cal") { $("p-cal").scrollTop += d * 120; return; }
   if (PANELS.includes(mode)) return panelStep(d);   // global Up / Down drive the panel's list
   if (mode !== "rec") return;
   if (rtab === "script") step(d); else $("doc").scrollTop += d * 140;   // CONTEXT / DO NOT SAY scroll by hand
 };
-window.vizierPart = d => { if (PANELS.includes(mode)) return panelChange(d); if (mode === "rec" && takes.length) { goTake(t + d); if (recording) record(); } };   // global Left / Right (main.rs)
-window.vizierTop = () => {   // the TOP button (Alt+T is gone, issue 17206): line 0 of the CURRENT script, lit, panel scrolled to the top (Tab / S switch tabs)
+window.eagleLivePart = d => { if (PANELS.includes(mode)) return panelChange(d); if (mode === "rec" && takes.length) { goTake(t + d); if (recording) record(); } };   // global Left / Right (main.rs)
+window.eagleLiveTop = () => {   // the TOP button (Alt+T is gone, issue 17206): line 0 of the CURRENT script, lit, panel scrolled to the top (Tab / S switch tabs)
   if (mode === "tscript") { tsCur = 0; drawTscript(); $("p-tscript").scrollTop = 0; reportTs(); }
 };
-window.vizierTab = () => {   // Tab in the page: VSLs -> Calls -> SETTINGS -> VSLs (the order of the row at the top)
+window.eagleLiveTab = () => {   // Tab in the page: VSLs -> Calls -> SETTINGS -> VSLs (the order of the row at the top)
   // (the deployment's issue 13798; the user 2026-11-15 3:13 PM, "I can't tab over to script": the script is in the cycle).
   const order = ["calls", ...PANELS], cur = mode;
   goTab(cur === "context" ? "calls" : order[(order.indexOf(cur) + 1) % order.length]);
@@ -427,9 +427,9 @@ function play(on) {
   playing = on === undefined ? !playing : on; hud();
   if (playing && !looping) { looping = true; last = 0; pos = $("text").scrollTop; requestAnimationFrame(frame); }
 }
-function setSpeed(f) { speed = Math.max(10, Math.min(400, speed * f)); store.set("vizier.speed", speed); hud(); }
+function setSpeed(f) { speed = Math.max(10, Math.min(400, speed * f)); store.set("eagle-live.speed", speed); hud(); }
 function setFont(d) {
-  const keep = curIdx; fontPx = Math.max(12, Math.min(TYPE_MAX, fontPx + d)); store.set("vizier.type2", fontPx);
+  const keep = curIdx; fontPx = Math.max(12, Math.min(TYPE_MAX, fontPx + d)); store.set("eagle-live.type2", fontPx);
   document.documentElement.style.setProperty("--type", fontPx + "px"); goLine(keep); hud();
 }
 // Every take records on the server from the camera stream: space starts a new file for the shown take (and the
@@ -442,7 +442,7 @@ async function record(stop) {
   pollHealth();
 }
 const lat = [];
-window.vizierKeyLatency = () => {
+window.eagleLiveKeyLatency = () => {
   const s = lat.slice().sort((a, b) => a - b), q = f => s.length ? +s[Math.min(s.length - 1, Math.floor(f * s.length))].toFixed(1) : null;
   return { n: s.length, p50: q(.5), p95: q(.95), max: s.length ? +s[s.length - 1].toFixed(1) : null };
 };
@@ -450,7 +450,7 @@ document.addEventListener("keydown", e => {   // CALLS and the panels: Tab, arro
   if (e.target.tagName === "INPUT") return;
   const k = e.key;
   if (mode === "rec" && k !== "Tab") return;   // SCRIPT / CONTEXT keys: the prompter's own handler below
-  if (k === "Tab" && !e.ctrlKey && !e.altKey) window.vizierTab();
+  if (k === "Tab" && !e.ctrlKey && !e.altKey) window.eagleLiveTab();
   else if ((k === "s" || k === "S") && !e.ctrlKey && !e.altKey) goTab("script");
   else if (mode === "cal" && (k === "ArrowDown" || k === "ArrowUp")) $("p-cal").scrollTop += (k === "ArrowDown" ? 1 : -1) * 120;
   else if (mode === "cal" && k === "Enter") { const n = (calData && calData.events || []).find(e => e.join_url); if (n) calJoin(n.id); }
@@ -561,7 +561,7 @@ async function context() {
   render();
 }
 
-// ---------- SETTINGS / DESKS / AGENTS: Scout's panels (the deployment's issue 13798, "Scout == Vizier") ----------
+// ---------- SETTINGS / DESKS / AGENTS: Scout's panels (the deployment's issue 13798, "Scout == Eagle Live") ----------
 // Every setting of the agent behind this window is here and changes by keyboard alone: Up/Down pick a row, Left/Right
 // change it (the app's global arrows reach the panel even when another window has focus; Alt+K releases them).
 // SETTINGS reads GET /settings. DESKS: Right or Enter asks the server to
@@ -612,17 +612,17 @@ function vslFromServer(v) {
   if (Date.now() - vslS.local < 1500 && v.on !== vslS.on) return;   // our own press is still on its way to the server
   Object.assign(vslS, { on: !!v.on, busy: v.busy || null, error: v.error || "", configured: v.configured !== false }); vslPaint();
 }
-window.vizierRecLocal = on => { vslS.on = on === undefined ? !vslS.on : !!on; vslS.local = Date.now(); vslS.error = ""; vslPaint(); };   // main.rs, before its POST
-window.vizierRecServer = v => { if (v && typeof v === "object") { vslS.local = 0; vslFromServer(v); } };     // main.rs, the POST's answer
-window.vizierRecToggle = async (src = "page") => {   // the SETTINGS row (and a click on the REC pill)
-  window.vizierRecLocal();
-  try { const j = await postJSON("vsl", { on: vslS.on, src }); window.vizierRecServer(j); }
+window.eagleLiveRecLocal = on => { vslS.on = on === undefined ? !vslS.on : !!on; vslS.local = Date.now(); vslS.error = ""; vslPaint(); };   // main.rs, before its POST
+window.eagleLiveRecServer = v => { if (v && typeof v === "object") { vslS.local = 0; vslFromServer(v); } };     // main.rs, the POST's answer
+window.eagleLiveRecToggle = async (src = "page") => {   // the SETTINGS row (and a click on the REC pill)
+  window.eagleLiveRecLocal();
+  try { const j = await postJSON("vsl", { on: vslS.on, src }); window.eagleLiveRecServer(j); }
   catch (e) { vslS.error = e.message; vslS.local = 0; vslPaint(); }
 };
 function drawDesks() {
   const P = panel.desks, d = P.data, el = $("p-desks"), list = (d && d.desks) || [];
   P.sel = Math.max(0, Math.min(Math.max(0, list.length - 1), P.sel));
-  let head = !d ? `<div class="msg">reading the desks…</div>` : d.configured === false ? `<div class="msg">No desks are configured on this server (VIZIER_DESKS_CMD).</div>`
+  let head = !d ? `<div class="msg">reading the desks…</div>` : d.configured === false ? `<div class="msg">No desks are configured on this server (EAGLE_LIVE_DESKS_CMD).</div>`
     : d.error ? `<div class="msg err">${esc(d.error)}</div>` : !list.length ? `<div class="msg">No desks.</div>` : "";
   el.innerHTML = staleLine(P) + head + (P.err ? `<div class="msg ${P.ok ? "" : "err"}">${esc(P.err)}</div>` : "") + list.map((x, i) =>
     `<div class="row${i === P.sel ? " sel" : ""}" data-i="${i}"><span class="k">${esc(x.agent || "")}</span><span class="v">${esc(x.name || x.id)}${x.detail ? ` <span style="color:var(--dim)">· ${esc(x.detail)}</span>` : ""}</span><span class="h">${i === P.sel ? "→ open in the desk viewer" : ""}</span></div>`).join("");
@@ -639,7 +639,7 @@ async function openDesk() {
 function ago(iso) { const t = Date.parse(iso || ""); if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 120 ? m + " min ago" : Math.round(m / 60) + " h ago"; }
 function drawAgents() {
   const d = panel.agents.data, el = $("p-agents"), list = (d && d.agents) || [];
-  el.innerHTML = staleLine(panel.agents) + (!d ? `<div class="msg">reading the team…</div>` : d.configured === false ? `<div class="msg">Agent status is not configured on this server (VIZIER_AGENTS_DIR).</div>`
+  el.innerHTML = staleLine(panel.agents) + (!d ? `<div class="msg">reading the team…</div>` : d.configured === false ? `<div class="msg">Agent status is not configured on this server (EAGLE_LIVE_AGENTS_DIR).</div>`
     : !list.length ? `<div class="msg">No agent status files.</div>` : list.map(a =>
     `<div class="row"><span class="k"><span class="dot ${esc(a.health)}"></span>${esc(a.agent)}</span><span class="v">${esc(a.doing || (a.reasons || []).join("; ") || a.health)}</span><span class="h">${esc(ago(a.at))}</span></div>`).join(""));
 }
@@ -663,7 +663,7 @@ const tsLines = d => ((d && d.sections) || []).reduce((n, s) => n + s.lines.leng
 function roleOf(title) {
   return /^\s*\[AI voice\]/i.test(title) ? { msg: "aisay", row: "ai" } : /^\s*\[[^\]]+\]/.test(title) ? { msg: "ysay", row: "you" } : /^\s*\d*\s*·?\s*HANDOFF:/i.test(title) ? { msg: "handsay", row: "hand" } : { msg: "", row: "" };
 }
-// The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Vizier tabs.
+// The header every tab carries, from GET /speaker-script. The diagram and the working app are plain Chrome tabs the take driver opens, never Eagle Live tabs.
 async function loadHdr() {
   if (mode === "tscript" || LQ.ready || LOCAL) return;   // loadTscript reads the same speaker-script every 2 s and draws the header from it
   const g = scriptGen;
@@ -705,7 +705,7 @@ function drawTscript(fresh) {   // the CURRENT line (the one he is reading) is l
     return `<div class="row${cur ? " sel cur" : i < tsCur ? " done" : i === tsCur + 1 ? " next" : " later"} ${r.row}" data-i="${i}" style="${r.row ? "" : "font-size:22px"}"><span class="h lm">${cur ? "▶" : ""}</span><span class="v">${esc(text)}</span></div>`; };
   if (!d || d.error || !(d.sections || []).length) {
     el.innerHTML = staleLine(panel.tscript) + (!d ? `<div class="msg">reading the script…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
-      : `<div class="msg">No script${d.configured ? "" : " (VIZIER_SPEAKER_SCRIPT is not set)"}.</div>`); tsRows = [];
+      : `<div class="msg">No script${d.configured ? "" : " (EAGLE_LIVE_SPEAKER_SCRIPT is not set)"}.</div>`); tsRows = [];
   } else {
     const parts = []; let i = -1;   // [html, row index or -1]: the headings and the rows, in order
     for (const s of d.sections) { const r = roleOf(s.title);
@@ -740,13 +740,13 @@ async function loadTscript() {
   if (mode === "tscript") { if (P.data && P.data.title) { drawHdr(P.data); keep("script", P.data); } drawTscript(); reportTs(); }
 }
 // ---------- the script queue: every script is loaded on the server ahead of time; Next shows the next one at once ----------
-// Right / Left (global while Vizier is visible) or the buttons. The answer to POST /queue/go carries the whole script, so
+// Right / Left (global while Eagle Live is visible) or the buttons. The answer to POST /queue/go carries the whole script, so
 // one round trip draws it. GET /queue is polled so a load or another window's move shows here too.
 let queueShown = null, queueSeq = -1, queueN = 0, queueBusy = false, queuePinned = null;
 const lite = () => !!(health.caps && health.caps.includes("queue-lite"));   // only a server that says so gets ?lite=1 (either may deploy first)
 // the last good script and queue head survive a reload, so a reload on a bad link never lands on an empty screen
-const keep = (k, v) => { try { localStorage.setItem("vizier.last." + k, JSON.stringify(v)); } catch {} };
-const kept = k => { try { return JSON.parse(localStorage.getItem("vizier.last." + k)); } catch { return null; } };
+const keep = (k, v) => { try { localStorage.setItem("eagle-live.last." + k, JSON.stringify(v)); } catch {} };
+const kept = k => { try { return JSON.parse(localStorage.getItem("eagle-live.last." + k)); } catch { return null; } };
 // Single-script pin mode (a recording session): one script stays on screen; Next / Right and Left step ITS lines, never another script.
 const ICON_PIN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`, ICON_NEXT = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;   // Lucide (ISC)
 function setPinned(p) {
@@ -780,7 +780,7 @@ function showScript(d) {
 const LQ = { rows: new Map(), order: [], rev: -1, cur: null, shownRow: null, shown: new Set(), hist: [], base: null, ready: false, newer: false, seenAt: 0, whole: false };
 let outbox = [], cidN = 0, qw = null;
 let LOCAL = !!(window.indexedDB && window.Worker);   // the local-first path owns the screen from the first tick: the file-reading pollers stay quiet (false again if the worker cannot start)
-const IDB = () => new Promise((res, rej) => { const o = indexedDB.open("vizier-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+const IDB = () => new Promise((res, rej) => { const o = indexedDB.open("eagle-live-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
 const idbReq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function idbLoad() {
   const db = await IDB(), t = db.transaction(["rows", "meta"]), rows = await idbReq(t.objectStore("rows").getAll());
@@ -795,8 +795,8 @@ function saveUiSoon() {   // the cursor, outbox and base: one small idle write, 
 addEventListener("pagehide", () => { if (saveT) { clearTimeout(saveT); saveT = 0; saveUiSoon(); } });
 const SESSION_GAP = 3 * 3600 * 1000;   // away longer than this: a new session (the base is locked afresh and the cursor starts at the head, the newest script)
 function lockBase() { LQ.base = { ids: new Set(LQ.order.filter(id => (LQ.rows.get(id) || {}).state !== "recorded")), done: new Set(), at: Date.now() }; saveUiSoon(); }
-window.vizierState = () => ({ ready: LQ.ready, rows: LQ.rows.size, order: LQ.order.length, rev: LQ.rev, local: LOCAL, worker: !!qw, outbox: outbox.length, cur: LQ.cur });   // headless checks (losstest prints it on a slow press)
-window.vizierResetBase = () => { lockBase(); drawLocal(); };
+window.eagleLiveState = () => ({ ready: LQ.ready, rows: LQ.rows.size, order: LQ.order.length, rev: LQ.rev, local: LOCAL, worker: !!qw, outbox: outbox.length, cur: LQ.cur });   // headless checks (losstest prints it on a slow press)
+window.eagleLiveResetBase = () => { lockBase(); drawLocal(); };
 function counts() {
   const b = LQ.base; if (!b) return { n: 0, m: 0, k: 0 };
   let m = 0, k = 0;
@@ -836,7 +836,7 @@ function queueGo(step) {
   const e = { cid: Date.now().toString(36) + "-" + (++cidN) + "-" + Math.random().toString(36).slice(2, 6), id: hit.id, n: Date.now() * 1000 + cidN };
   outbox.push(e); qw.postMessage({ t: "go", e }); performance.mark("vz:posted");
   showLocal(hit); gotoSeq = -1; saveUiSoon();
-  requestAnimationFrame(() => { window.vizierQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
+  requestAnimationFrame(() => { window.eagleLiveQueueLoad = { id: hit.id, ms: Math.round(performance.now() - t0), local: true }; });
 }
 function applyDelta(d) {   // a pull from the worker: rows and order only. The cursor and the script on screen never move here.
   performance.mark("vz:delta " + (d.partial ? "partial " : d.full ? "full " : "") + d.items.length);
@@ -862,8 +862,8 @@ let spawnFails = 0;
 setInterval(() => {
   if (!LOCAL || !qw) return;
   const age = Date.now() - (link.ok || pageT0);
-  if (age > 80000 && Date.now() - lastReload > 60000) { try { sessionStorage.setItem("vz-reload", String(Date.now())); } catch {} console.log("[vizier] queue watchdog: no answer for " + Math.round(age / 1000) + " s, reloading"); location.reload(); }
-  else if (age > 20000 && Date.now() - lastRespawn > 20000) { lastRespawn = Date.now(); console.log("[vizier] queue watchdog: no answer for " + Math.round(age / 1000) + " s, new worker"); const old = qw; qw = null; try { old.terminate(); } catch {} startSync({ rows: [...LQ.rows.values()], q: LQ.rev >= 0 ? { rev: LQ.rev } : null }); }
+  if (age > 80000 && Date.now() - lastReload > 60000) { try { sessionStorage.setItem("vz-reload", String(Date.now())); } catch {} console.log("[eagle-live] queue watchdog: no answer for " + Math.round(age / 1000) + " s, reloading"); location.reload(); }
+  else if (age > 20000 && Date.now() - lastRespawn > 20000) { lastRespawn = Date.now(); console.log("[eagle-live] queue watchdog: no answer for " + Math.round(age / 1000) + " s, new worker"); const old = qw; qw = null; try { old.terminate(); } catch {} startSync({ rows: [...LQ.rows.values()], q: LQ.rev >= 0 ? { rev: LQ.rev } : null }); }
 }, 5000);
 const pageT0 = Date.now(); let lastRespawn = 0, lastReload = (() => { try { return +sessionStorage.getItem("vz-reload") || 0; } catch { return 0; } })();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && qw) qw.postMessage({ t: "poke" }); });
@@ -918,7 +918,7 @@ async function queueGoRemote(step) {   // a server that does not send views: the
     const j = await r.json();
     if (!r.ok) { $("qpos").textContent = j.error || "no script"; return; }
     drawQueue(j); showScript(j.speaker); gotoSeq = -1;
-    requestAnimationFrame(() => { window.vizierQueueLoad = { id: j.current, ms: Math.round(performance.now() - t0) }; });
+    requestAnimationFrame(() => { window.eagleLiveQueueLoad = { id: j.current, ms: Math.round(performance.now() - t0) }; });
   } catch (e) { $("qpos").textContent = "reconnecting · press again"; }   // the script on screen stays
   finally { queueBusy = false; }
 }
@@ -933,7 +933,7 @@ $("qpin").onclick = () => { goTab("tscript"); queuePin(); };
 function drawQc() {
   const d = panel.qc.data, el = $("p-qc"), top = el.scrollTop, v = d && d.verdict;
   el.innerHTML = staleLine(panel.qc) + (!d ? `<div class="msg">reading the QC…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
-    : !d.configured ? `<div class="msg">No QC (VIZIER_QC_FILE and VIZIER_QA_VERDICT are not set).</div>`
+    : !d.configured ? `<div class="msg">No QC (EAGLE_LIVE_QC_FILE and EAGLE_LIVE_QA_VERDICT are not set).</div>`
     : `<div class="msg">${v ? "vsl_qa: " + esc(v.verdict || "?") + (v.at ? " · " + esc(ago(String(v.at)) || String(v.at)) : "") + (v.file ? " · " + esc(v.file) : "") : "vsl_qa: no verdict yet"}</div>`
       + ((v && v.findings) || []).map(f => `<div class="row"><span class="k"><span class="dot bad"></span>finding</span><span class="v">${esc(typeof f === "string" ? f : JSON.stringify(f))}</span></div>`).join("")
       + (d.checklist.length ? d.checklist.map(c => `<div class="row"><span class="k"><span class="dot ${c.pass === true ? "ok" : c.pass === false ? "bad" : "warn"}"></span>${esc(c.id || "")}</span><span class="v">${esc(c.text || "")}</span></div>`).join("") : `<div class="msg">No checklist.</div>`));
@@ -946,7 +946,7 @@ function drawApproval() {
   const d = panel.approval.data, el = $("p-approval"), top = el.scrollTop;
   const gate = ([id, g]) => `<div class="row"><span class="k"><span class="dot ${g.pass ? "ok" : g.advisory ? "warn" : "bad"}"></span>${esc(id)}${g.advisory ? " (advisory)" : ""}</span><span class="v">${esc(g.pass ? "pass" : (g.findings || ["fail"])[0])}</span></div>`;
   el.innerHTML = staleLine(panel.approval) + (!d ? `<div class="msg">reading the approval…</div>` : d.error ? `<div class="msg err">${esc(d.error)}</div>`
-    : !d.configured ? `<div class="msg">No script (VIZIER_SPEAKER_SCRIPT is not set).</div>`
+    : !d.configured ? `<div class="msg">No script (EAGLE_LIVE_SPEAKER_SCRIPT is not set).</div>`
     : `<div class="msg">${esc(d.source)} · ${esc(d.sha)} · ${d.approval.status === "approved" ? "APPROVED by " + esc(d.approval.approver) + " " + esc(ago(d.approval.at)) : "NOT APPROVED"}</div>`
       + `<div class="msg" style="color:var(--hi)">${d.ready.ok ? "Ready is allowed" : "Ready is refused"}</div>` + d.ready.refusals.map(r => `<div class="msg err">${esc(r)}</div>`).join("")
       + `<div class="msg" style="color:var(--hi);margin-top:12px">GATES</div>` + (Object.entries(d.gates).map(gate).join("") || `<div class="msg">No gate report.</div>`)
@@ -1075,7 +1075,7 @@ function maybeHandoff(from, to) {
   // the orb: a simple text/plain POST needs no CORS preflight; studiod parses the JSON body whatever its type
   fetch(STUDIOD() + "/cmd", { method: "POST", mode: "no-cors", body: JSON.stringify({ id: "handoff-" + Math.floor(Date.now() / 60000), verb: "face orb" }) }).catch(() => {});
   api("handoff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ section: b.title, line: to + 1 }) })
-    .then(r => r.json()).then(j => { window.vizierHandoff = j; tl("handoff " + (j.already ? "(already fired this take)" : "fired") + ": " + b.title); }).catch(() => {});
+    .then(r => r.json()).then(j => { window.eagleLiveHandoff = j; tl("handoff " + (j.already ? "(already fired this take)" : "fired") + ": " + b.title); }).catch(() => {});
   return true;
 }
 function panelStep(d) {
@@ -1095,7 +1095,7 @@ every(2000, loadHdr);
 every(1000, pollQueue);
 every(2000, () => mode === "settings" ? loadSettings() : mode === "tscript" ? loadTscript() : mode === "approval" ? loadApproval() : mode === "qc" ? loadQc() : null);
 every(15000, () => mode === "desks" ? loadDesks() : null);
-window.vizierPanels = { panel, settingRows, goTab };   // headless checks
+window.eagleLivePanels = { panel, settingRows, goTab };   // headless checks
 
 // ---------- WS /feed: the link's heartbeat (frames: docs/openapi.yaml). Nothing is drawn from it: lines and bullets land on
 // the Calls tab through GET /calls/state (the server writes POST /lines and POST /bullets there). ----------
@@ -1177,12 +1177,12 @@ function autoCam(wanted) {
 $("gear").onclick = () => { $("srv").value = SERVER; $("cfg").classList.toggle("open"); };
 $("srv-save").onclick = () => {
   const v = $("srv").value.trim().replace(/\/+$/, "") || DEFAULT();
-  store.set("vizier.server", v); location.reload();
+  store.set("eagle-live.server", v); location.reload();
 };
 
-// ---------- `vizier.exe --selftest` (main.rs): prompter keys timed, mic opened once, report + picture written ----------
+// ---------- `eagle-live.exe --selftest` (main.rs): prompter keys timed, mic opened once, report + picture written ----------
 let selftested = false;
-window.vizierSelftest = async () => {
+window.eagleLiveSelftest = async () => {
   if (selftested) return; selftested = true;
   const out = [];
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -1193,7 +1193,7 @@ window.vizierSelftest = async () => {
   for (const k of ["p", "]", "PageDown", "PageUp", "[", "p"]) {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); await wait(120);
   }
-  out.push("keys " + JSON.stringify(window.vizierKeyLatency()));
+  out.push("keys " + JSON.stringify(window.eagleLiveKeyLatency()));
   // idle cost: animation frames the page asks for in 1 s while paused (0 = nothing competes with the cursor)
   let n = 0; const _r = window.requestAnimationFrame; window.requestAnimationFrame = cb => { n++; return _r.call(window, cb); };
   await wait(1000); window.requestAnimationFrame = _r; out.push(`idle frames/s=${n} playing=${playing}`);
@@ -1206,7 +1206,7 @@ window.vizierSelftest = async () => {
   try { await window.__TAURI__.core.invoke("selftest_report", { text: out.join("\n") }); } catch (e) { console.error(e); }
 };
 
-// ---------- BUILD: tail of the server's build log via GET /buildlog (VIZIER_BUILD_LOG) ----------
+// ---------- BUILD: tail of the server's build log via GET /buildlog (EAGLE_LIVE_BUILD_LOG) ----------
 let buildOpen = false, buildLines = [];
 async function buildlog() {
   const j = await api("buildlog?n=30").then(r => r.json()).catch(() => null);
@@ -1221,15 +1221,15 @@ async function buildlog() {
   $("build").classList.add("on");
 }
 $("topbtn").onclick = () => {
-  if (mode === "rec") { goTake(t); goLine(0); } else window.vizierTop();
+  if (mode === "rec") { goTake(t); goLine(0); } else window.eagleLiveTop();
 };
 $("build").onclick = () => { buildOpen = !buildOpen; $("build").classList.toggle("open", buildOpen); buildlog(); };
 
 (async () => {
   try { if (window.__TAURI__) CFG = (await window.__TAURI__.core.invoke("config")) || {}; } catch (e) { console.error(e); }
   if (FROM_SERVER) CFG.server = location.origin;
-  SERVER = (Q.get("server") || store.get("vizier.server") || DEFAULT()).replace(/\/+$/, "");
-  if (CFG.selftest) setTimeout(() => window.vizierSelftest && window.vizierSelftest(), 1500);   // `vizier.exe --selftest` (main.rs)
+  SERVER = (Q.get("server") || store.get("eagle-live.server") || DEFAULT()).replace(/\/+$/, "");
+  if (CFG.selftest) setTimeout(() => window.eagleLiveSelftest && window.eagleLiveSelftest(), 1500);   // `eagle-live.exe --selftest` (main.rs)
   if (!FROM_SERVER) setInterval(loaderRetry, 30000);   // the bundled fallback: back to the served page once Ra answers (UTO-14092)
   const st = await restoreLocal();   // the last good queue from IndexedDB is on screen before any network answer
   if (LOCAL) startSync(st);

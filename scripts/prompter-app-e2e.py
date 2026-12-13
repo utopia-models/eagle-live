@@ -2,8 +2,8 @@
 """prompter-app-e2e.py: the laptop Prompter of the one Expo app (/app/), real key presses in headless Chromium against a real server.
 
 Checks, in order: no Arm / Start take / Stop take on the screen; real ArrowDown / ArrowUp move the line and every move reaches GET /state through
-POST /prompter/position (right line, right text); the line stays inside the script; the desktop app's global-hotkey hooks (window.vizierStep,
-window.vizierPart, window.vizierTab, which the Tauri shell calls because it swallows the arrows) do the same; ArrowRight / ArrowLeft POST /queue/go
+POST /prompter/position (right line, right text); the line stays inside the script; the desktop app's global-hotkey hooks (window.eagleLiveStep,
+window.eagleLivePart, window.eagleLiveTab, which the Tauri shell calls because it swallows the arrows) do the same; ArrowRight / ArrowLeft POST /queue/go
 with step +1 / -1; the arrow keydowns are default-prevented; nothing on the page ever POSTs /take/*.
 
   python3 scripts/prompter-app-e2e.py        needs: playwright (+ chromium, CHROMIUM=<path> to use a given one), aiohttp"""
@@ -18,11 +18,11 @@ def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
 
-tmp = Path(tempfile.mkdtemp(prefix="vizier-prompter-"))
+tmp = Path(tempfile.mkdtemp(prefix="eagle-live-prompter-"))
 (tmp / "speaker-script.md").write_text("# Prompter test\n\n## 1 · open\n" + "\n".join(f"Line number {i} of the script." for i in range(1, 7)) + "\n")
 port = free_port()
-env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_SPEAKER_SCRIPT": str(tmp / "speaker-script.md")}
-srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+env = {**os.environ, "EAGLE_LIVE_DATA": str(tmp / "data"), "EAGLE_LIVE_SPEAKER_SCRIPT": str(tmp / "speaker-script.md")}
+srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "eagle_live.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 S = f"http://127.0.0.1:{port}"
 for _ in range(60):
     try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
@@ -62,14 +62,14 @@ try:
         check(line_is(5), "ArrowDown stops on the last line"); 
         for _ in range(10): pg.keyboard.press("ArrowUp")
         check(line_is(0), "ArrowUp stops on the first line")
-        pg.evaluate("window.vizierStep(1)"); check(line_is(1), "the app's global-hotkey hook vizierStep(1) moves down")
-        pg.evaluate("window.vizierStep(-1)"); check(line_is(0), "vizierStep(-1) moves up")
+        pg.evaluate("window.eagleLiveStep(1)"); check(line_is(1), "the app's global-hotkey hook eagleLiveStep(1) moves down")
+        pg.evaluate("window.eagleLiveStep(-1)"); check(line_is(0), "eagleLiveStep(-1) moves up")
         n0 = len([x for x in posts if x.endswith("/queue/go")])
         pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowLeft"); time.sleep(0.5)
-        pg.evaluate("window.vizierPart(1)"); pg.evaluate("window.vizierPart(-1)"); time.sleep(0.5)
-        check(len([x for x in posts if x.endswith("/queue/go")]) - n0 == 4, "ArrowRight / ArrowLeft and vizierPart(+-1) each POST /queue/go")
-        pg.evaluate("window.vizierTab()"); time.sleep(0.3)
-        check("Build" in pg.evaluate("document.body.innerText"), "the Tab hook (vizierTab) goes to the next panel (Settings follows Prompter)")
+        pg.evaluate("window.eagleLivePart(1)"); pg.evaluate("window.eagleLivePart(-1)"); time.sleep(0.5)
+        check(len([x for x in posts if x.endswith("/queue/go")]) - n0 == 4, "ArrowRight / ArrowLeft and eagleLivePart(+-1) each POST /queue/go")
+        pg.evaluate("window.eagleLiveTab()"); time.sleep(0.3)
+        check("Build" in pg.evaluate("document.body.innerText"), "the Tab hook (eagleLiveTab) goes to the next panel (Settings follows Prompter)")
         dp = pg.evaluate("window.__dp")
         check(all(d for k, d in dp if k.startswith("Arrow")) and len(dp) > 0, "every arrow keydown on the Prompter is default-prevented")
         check(not any(x.startswith("/take/") for x in posts), "nothing POSTs /take/*")

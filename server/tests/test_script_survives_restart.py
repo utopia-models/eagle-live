@@ -1,5 +1,5 @@
 """Replay test (the user 2026-11-14, the deployment's issue 13257, said twice): "the old script is outdated, why is it still up
-here?" The prompter showed a past client's script because every restart put the deploy-time VIZIER_SCRIPTS default
+here?" The prompter showed a past client's script because every restart put the deploy-time EAGLE_LIVE_SCRIPTS default
 back on top over what the agent had last shown. The script POST /script chose must survive a restart, and an agent
 must be able to take a script down ({"clear": true}) so the prompter shows the honest empty state."""
 import asyncio
@@ -20,15 +20,15 @@ NEW = "# Eagle Eye\n## 1 · Pitch\nthe current script\n"
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     old = tmp_path / "pinned" / "m2-walkthrough-script.md"
     old.parent.mkdir()
     old.write_text(OLD)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SCRIPTS", str(old))   # the unit's deploy-time default, a past client's script
-    import vizier
-    return importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SCRIPTS", str(old))   # the unit's deploy-time default, a past client's script
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def run(app, fn):

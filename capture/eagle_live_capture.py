@@ -1,27 +1,27 @@
-"""vizier_capture.py: the capture agent. Publishes a call's audio into that call's own LiveKit room.
+"""eagle_live_capture.py: the capture agent. Publishes a call's audio into that call's own LiveKit room.
 
   them = what this computer PLAYS (the other side of a Meet/Zoom/Upwork call in a browser or an app): WASAPI loopback of the
          default output device on Windows, the monitor source on Linux (PulseAudio/PipeWire). No screen-share picker, no click.
   me   = the microphone (--mic), a separate track so the two voices never mix.
 
-The room and the token come from the Vizier server, per call: `POST /calls` opens a call `c_<uuid>` with its own room
+The room and the token come from the Eagle Live server, per call: `POST /calls` opens a call `c_<uuid>` with its own room
 `call-<uuid>` and a capture token for that room only (publish `me`/`them`, subscribe nothing). `--join c_<uuid>` joins a
 call that is already open. The agent refuses any token whose room is not `call-<uuid>`: it never publishes into a shared
 or an agent room. When the call ends the server deletes the room and the agent exits.
 
 config (environment, else capture.json beside this script, keys in brackets):
-  VIZIER_URL                  [url]         the Vizier server (default http://127.0.0.1:8786, a standalone install)
-  VIZIER_WRITE                [write]       the server's write secret (X-Vizier-Write)
-  VIZIER_WRITE_FILE           [write_file]  a file holding it instead
-  VIZIER_LIVEKIT_CLIENT_URL   [livekit_url] the LiveKit URL as THIS machine reaches it, when it differs from the server's
+  EAGLE_LIVE_URL                  [url]         the Eagle Live server (default http://127.0.0.1:8786, a standalone install)
+  EAGLE_LIVE_WRITE                [write]       the server's write secret (X-Eagle-Live-Write)
+  EAGLE_LIVE_WRITE_FILE           [write_file]  a file holding it instead
+  EAGLE_LIVE_LIVEKIT_CLIENT_URL   [livekit_url] the LiveKit URL as THIS machine reaches it, when it differs from the server's
                                             (a tunnel, NAT); default: the URL the server returns with the token
-With VIZIER_MEDIA=local on the server there is no room: the agent says so and exits 2.
+With EAGLE_LIVE_MEDIA=local on the server there is no room: the agent says so and exits 2.
 
-  python vizier_capture.py --title "Call with Ann"      open a call and publish `them` until the call ends
-  python vizier_capture.py --join c_<uuid> --mic        join the open call, publish `them` and `me`
-  python vizier_capture.py --wav them.wav --end         publish a WAV (16 kHz mono PCM16) as `them` in real time, then end
+  python eagle_live_capture.py --title "Call with Ann"      open a call and publish `them` until the call ends
+  python eagle_live_capture.py --join c_<uuid> --mic        join the open call, publish `them` and `me`
+  python eagle_live_capture.py --wav them.wav --end         publish a WAV (16 kHz mono PCM16) as `them` in real time, then end
 deps: pip install -r capture/requirements.txt (livekit, numpy; soundcard for live devices).
-Log: stdout (Windows: also VIZIER_CAPTURE_LOG, default %PUBLIC%\\vizier-capture.log).
+Log: stdout (Windows: also EAGLE_LIVE_CAPTURE_LOG, default %PUBLIC%\\eagle-live-capture.log).
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ WIN = sys.platform == "win32"
 ROOM_RE = re.compile(r"^call-[0-9a-f]{32}$")
 CALL_RE = re.compile(r"^c_[0-9a-f]{32}$")
 DEFAULT_URL = "http://127.0.0.1:8786"
-LOG = os.environ.get("VIZIER_CAPTURE_LOG") or (os.path.join(os.environ.get("PUBLIC", r"C:\Users\Public"), "vizier-capture.log") if WIN else "")
+LOG = os.environ.get("EAGLE_LIVE_CAPTURE_LOG") or (os.path.join(os.environ.get("PUBLIC", r"C:\Users\Public"), "eagle-live-capture.log") if WIN else "")
 
 
 class Refused(SystemExit):
@@ -71,19 +71,19 @@ def config(env: dict | None = None, here: Path | None = None) -> dict:
     f = (here or Path(__file__).resolve().parent) / "capture.json"
     c = json.loads(f.read_text()) if f.exists() else {}
     if env.get("LIVEKIT_TOKEN") or c.get("token"):
-        raise Refused("a fixed LiveKit token is not used: the room and its token come from the Vizier server per call "
-                      "(POST /calls). Remove LIVEKIT_TOKEN / capture.json \"token\" and set VIZIER_URL + VIZIER_WRITE.")
-    write = env.get("VIZIER_WRITE") or c.get("write") or ""
-    wf = env.get("VIZIER_WRITE_FILE") or c.get("write_file") or ""
+        raise Refused("a fixed LiveKit token is not used: the room and its token come from the Eagle Live server per call "
+                      "(POST /calls). Remove LIVEKIT_TOKEN / capture.json \"token\" and set EAGLE_LIVE_URL + EAGLE_LIVE_WRITE.")
+    write = env.get("EAGLE_LIVE_WRITE") or c.get("write") or ""
+    wf = env.get("EAGLE_LIVE_WRITE_FILE") or c.get("write_file") or ""
     if not write and wf:
         write = Path(wf).expanduser().read_text().strip()
-    return {"url": (env.get("VIZIER_URL") or c.get("url") or DEFAULT_URL).rstrip("/"), "write": write,
-            "livekit_url": env.get("VIZIER_LIVEKIT_CLIENT_URL") or c.get("livekit_url") or ""}
+    return {"url": (env.get("EAGLE_LIVE_URL") or c.get("url") or DEFAULT_URL).rstrip("/"), "write": write,
+            "livekit_url": env.get("EAGLE_LIVE_LIVEKIT_CLIENT_URL") or c.get("livekit_url") or ""}
 
 
 def api(cfg: dict, path: str, body: dict) -> tuple[int, dict]:
     req = urllib.request.Request(cfg["url"] + path, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "X-Vizier-Write": cfg["write"]})
+                                 headers={"Content-Type": "application/json", "X-Eagle-Live-Write": cfg["write"]})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status, json.loads(r.read() or b"{}")
@@ -117,7 +117,7 @@ def open_call(cfg: dict, title: str = "") -> dict:
         raise Refused(f"POST /calls: HTTP {st}: {j.get('error', j)}")
     if j.get("media") != "livekit" or not j.get("room"):
         raise Refused(f"the server's media plane is {j.get('media')!r}: there is no room to publish into "
-                      "(set VIZIER_MEDIA=livekit on the server, or post lines to /calls/transcript)")
+                      "(set EAGLE_LIVE_MEDIA=livekit on the server, or post lines to /calls/transcript)")
     t = j["tokens"]["capture"]
     return check({"call_id": j["call_id"], "room": j["room"], "url": cfg["livekit_url"] or j["url"], "token": t["token"]})
 
@@ -250,7 +250,7 @@ def main(argv=None) -> int:
     try:
         cfg = config()
         if not cfg["write"]:
-            raise Refused("no write secret: set VIZIER_WRITE or VIZIER_WRITE_FILE (capture.json \"write\")")
+            raise Refused("no write secret: set EAGLE_LIVE_WRITE or EAGLE_LIVE_WRITE_FILE (capture.json \"write\")")
         g = join_call(cfg, a.join) if a.join else open_call(cfg, a.title)
     except Refused as e:
         log(str(e))

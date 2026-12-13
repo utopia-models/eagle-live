@@ -1,25 +1,25 @@
-"""Auth: who may write to Vizier. Per-user tokens kept by Vizier itself; no unix group, no shared host secret needed.
+"""Auth: who may write to Eagle Live. Per-user tokens kept by Eagle Live itself; no unix group, no shared host secret needed.
 
-A write (scripts, queue, calls, cards) needs a credential in `Authorization: Bearer <token>` or `X-Vizier-Write: <token>`.
+A write (scripts, queue, calls, cards) needs a credential in `Authorization: Bearer <token>` or `X-Eagle-Live-Write: <token>`.
 Reads stay open. A credential names a user and its roles:
   write     every write endpoint
   approve   POST /approve (the take's sign-off); the user's name is the approver
   owner     write + approve
 
-Where credentials come from (VIZIER_AUTH):
-  tokens (default)   Vizier's own token store, $VIZIER_DATA/tokens.json (VIZIER_TOKENS_FILE), mode 0600. Only a sha256 of
+Where credentials come from (EAGLE_LIVE_AUTH):
+  tokens (default)   Eagle Live's own token store, $EAGLE_LIVE_DATA/tokens.json (EAGLE_LIVE_TOKENS_FILE), mode 0600. Only a sha256 of
                      each token is kept; the token itself is printed once when it is made:
                          python3 server/auth.py add <user> [--role write|approve|owner]
                          python3 server/auth.py list | revoke <user or id>
                      A standalone user does nothing: on the server's first start with no credential configured at all,
-                     an owner token is made for the user running it and written to $VIZIER_DATA/owner.token (0600), the
-                     way a self-hosted Supabase generates its keys on first boot. `vizier-say` / `vizier-load` read it.
+                     an owner token is made for the user running it and written to $EAGLE_LIVE_DATA/owner.token (0600), the
+                     way a self-hosted Supabase generates its keys on first boot. `eagle-live-say` / `eagle-live-load` read it.
   module:<file.py>   a connector pack: a Python file with authenticate(headers) -> {"user": str, "roles": [str]} | None.
                      A tenant keeps its own (SSO, a vault, a shared secret) outside this repo; see examples/auth-pack.
   off                no writer at all: the server is read-only.
 
-VIZIER_WRITE_SECRET_FILE (legacy): a file holding one shared secret, accepted in X-Vizier-Write as user "shared" with
-role write, next to whatever VIZIER_AUTH says. Any path and any owner works; nothing checks a group.
+EAGLE_LIVE_WRITE_SECRET_FILE (legacy): a file holding one shared secret, accepted in X-Eagle-Live-Write as user "shared" with
+role write, next to whatever EAGLE_LIVE_AUTH says. Any path and any owner works; nothing checks a group.
 """
 from __future__ import annotations
 
@@ -41,11 +41,11 @@ _PACKS: dict = {}
 
 
 def data_dir() -> Path:
-    return Path(os.environ.get("VIZIER_DATA") or Path.home() / ".vizier").expanduser()
+    return Path(os.environ.get("EAGLE_LIVE_DATA") or Path.home() / ".eagle-live").expanduser()
 
 
 def tokens_path() -> Path:
-    return Path(os.environ.get("VIZIER_TOKENS_FILE") or data_dir() / "tokens.json").expanduser()
+    return Path(os.environ.get("EAGLE_LIVE_TOKENS_FILE") or data_dir() / "tokens.json").expanduser()
 
 
 def owner_token_path() -> Path:
@@ -53,7 +53,7 @@ def owner_token_path() -> Path:
 
 
 def mode() -> str:
-    v = (os.environ.get("VIZIER_AUTH") or "tokens").strip()
+    v = (os.environ.get("EAGLE_LIVE_AUTH") or "tokens").strip()
     return v if v.startswith("module:") else v.lower()
 
 
@@ -118,7 +118,7 @@ def revoke(who: str) -> int:
 
 def ensure_owner_token(secret_file: str | None = None) -> Path | None:
     """First start of a standalone server: no credential of any kind is configured, so make one owner token for the user
-    running it, in $VIZIER_DATA/owner.token (0600). Returns its path when one was made, else None. Never overwrites."""
+    running it, in $EAGLE_LIVE_DATA/owner.token (0600). Returns its path when one was made, else None. Never overwrites."""
     if mode() != "tokens" or load_tokens() or legacy_secret(secret_file):
         return None
     p = owner_token_path()
@@ -135,7 +135,7 @@ def ensure_owner_token(secret_file: str | None = None) -> Path | None:
 # ---------------------------------------------------------------- legacy shared secret + connector packs
 
 def legacy_secret(secret_file: str | None = None) -> str:
-    f = os.environ.get("VIZIER_WRITE_SECRET_FILE", "") if secret_file is None else secret_file
+    f = os.environ.get("EAGLE_LIVE_WRITE_SECRET_FILE", "") if secret_file is None else secret_file
     try:
         return Path(f).expanduser().read_text().strip() if f else ""
     except OSError:
@@ -147,7 +147,7 @@ def _pack(path: str):
     st = p.stat()
     key = (str(p), st.st_mtime_ns)
     if key not in _PACKS:
-        spec = importlib.util.spec_from_file_location(f"vizier_auth_pack_{abs(hash(str(p)))}", p)
+        spec = importlib.util.spec_from_file_location(f"eagle_live_auth_pack_{abs(hash(str(p)))}", p)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if not callable(getattr(mod, "authenticate", None)):
@@ -163,7 +163,7 @@ def presented(headers) -> list[str]:
     a = (headers.get("Authorization") or "").strip()
     if a.lower().startswith("bearer "):
         out.append(a[7:].strip())
-    w = (headers.get("X-Vizier-Write") or "").strip()
+    w = (headers.get("X-Eagle-Live-Write") or "").strip()
     if w:
         out.append(w)
     return [t for t in out if t]
@@ -171,7 +171,7 @@ def presented(headers) -> list[str]:
 
 def identify(headers, secret_file: str | None = None) -> dict | None:
     """The caller's {"user", "roles", "via"}, or None. `headers` is any mapping (aiohttp's CIMultiDict works).
-    `secret_file` overrides VIZIER_WRITE_SECRET_FILE for the legacy shared secret."""
+    `secret_file` overrides EAGLE_LIVE_WRITE_SECRET_FILE for the legacy shared secret."""
     m = mode()
     given = presented(headers)
     if m == "off":
@@ -191,7 +191,7 @@ def identify(headers, secret_file: str | None = None) -> dict | None:
                 if hmac.compare_digest(d, r["hash"]):
                     return {"user": r["user"], "roles": list(r.get("roles") or ["write"]), "via": "token", "id": r.get("id")}
     sec = legacy_secret(secret_file)
-    w = (headers.get("X-Vizier-Write") or "").strip()
+    w = (headers.get("X-Eagle-Live-Write") or "").strip()
     if sec and w and hmac.compare_digest(w, sec):
         return {"user": "shared", "roles": ["write"], "via": "secret"}
     return None
@@ -215,7 +215,7 @@ def enabled(secret_file: str | None = None) -> bool:
 # ---------------------------------------------------------------- CLI
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="auth.py", description="Vizier's per-user write tokens ($VIZIER_DATA/tokens.json)")
+    ap = argparse.ArgumentParser(prog="auth.py", description="Eagle Live's per-user write tokens ($EAGLE_LIVE_DATA/tokens.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add", help="make a token for a user; printed once")
     a.add_argument("user")

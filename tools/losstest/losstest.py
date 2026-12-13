@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""losstest: prove the Vizier reading screen works on bad Wi-Fi.
+"""losstest: prove the Eagle Live reading screen works on bad Wi-Fi.
 
   losstest run --target http://127.0.0.1:<port> --profile cairo-wifi
-  losstest run --spawn-server <vizier checkout> --profile cairo-wifi     (starts a throwaway seeded server, removes it after)
-  losstest serve --vizier-dir <checkout> --port 18786                    (a seeded test server on its own port, Ctrl-C to stop)
+  losstest run --spawn-server <eagle-live checkout> --profile cairo-wifi     (starts a throwaway seeded server, removes it after)
+  losstest serve --eagle-live-dir <checkout> --port 18786                    (a seeded test server on its own port, Ctrl-C to stop)
 
 `run` puts a fault-injecting proxy (proxy.py) in front of the target, opens <proxy>/ui/app.html in headless Chrome, waits
 for the script to show, presses ArrowRight 20 times and ArrowLeft 5 times, and measures key press -> script text changed
@@ -49,7 +49,7 @@ def free_port() -> int:
 def http(method: str, url: str, body: dict | None = None, secret: str | None = None, timeout: float = 10):
     h = {"Content-Type": "application/json"}
     if secret:
-        h["X-Vizier-Write"] = secret
+        h["X-Eagle-Live-Write"] = secret
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=h, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b"{}")
@@ -66,14 +66,14 @@ def seed(base: str, secret: str, n: int = N_SCRIPTS) -> None:
     http("POST", base + "/queue/go", {"step": 1})
 
 
-def spawn_server(vizier_dir: Path, port: int) -> tuple[subprocess.Popen, Path]:
-    tmp = Path(tempfile.mkdtemp(prefix="losstest-vizier-"))
+def spawn_server(eagle_live_dir: Path, port: int) -> tuple[subprocess.Popen, Path]:
+    tmp = Path(tempfile.mkdtemp(prefix="losstest-eagle-live-"))
     (tmp / "secret").write_text(SECRET + "\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    env.update(VIZIER_DATA=str(tmp / "data"), VIZIER_SPEAKER_SCRIPT=str(tmp / "speaker-script.md"),
-               VIZIER_WRITE_SECRET_FILE=str(tmp / "secret"), VIZIER_LOG=str(tmp / "events.jsonl"))
-    p = subprocess.Popen([sys.executable, str(vizier_dir / "server" / "vizier.py"), "--host", "127.0.0.1", "--port", str(port)],
-                         cwd=str(vizier_dir / "server"), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    env.update(EAGLE_LIVE_DATA=str(tmp / "data"), EAGLE_LIVE_SPEAKER_SCRIPT=str(tmp / "speaker-script.md"),
+               EAGLE_LIVE_WRITE_SECRET_FILE=str(tmp / "secret"), EAGLE_LIVE_LOG=str(tmp / "events.jsonl"))
+    p = subprocess.Popen([sys.executable, str(eagle_live_dir / "server" / "eagle_live.py"), "--host", "127.0.0.1", "--port", str(port)],
+                         cwd=str(eagle_live_dir / "server"), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     for _ in range(100):
         try:
@@ -185,7 +185,7 @@ async def run(a) -> int:
             spawned = spawn_server(Path(a.spawn_server).resolve(), port)
             target = f"http://127.0.0.1:{port}"
         if not target:
-            print("need --target <url> or --spawn-server <vizier checkout>", file=sys.stderr)
+            print("need --target <url> or --spawn-server <eagle-live checkout>", file=sys.stderr)
             return 2
         host, port = target.replace("http://", "").rstrip("/").split(":")[:2]
         if a.seed_secret_file:
@@ -193,7 +193,7 @@ async def run(a) -> int:
         q = http("GET", target.rstrip("/") + "/queue")
         if q.get("count", 0) < 26:
             print(f"the target's queue has {q.get('count', 0)} scripts, the run needs 26+ (ArrowRight x20 then ArrowLeft x5 must all move).\n"
-                  "Seed it: --seed-secret-file <file with the X-Vizier-Write secret>, or use --spawn-server.", file=sys.stderr)
+                  "Seed it: --seed-secret-file <file with the X-Eagle-Live-Write secret>, or use --spawn-server.", file=sys.stderr)
             return 2
         proxy = await Proxy(host, int(port), seed=a.seed).start()
         proxy.set_profile(a.profile if PROFILES[a.profile].outage_s == 0 else "clean")
@@ -294,8 +294,8 @@ def report(res: dict, a, outage: bool) -> int:
 
 
 def serve(a) -> int:
-    p, tmp = spawn_server(Path(a.vizier_dir).resolve(), a.port)
-    print(f"test Vizier on http://127.0.0.1:{a.port} seeded with {N_SCRIPTS} scripts; write secret {SECRET}; Ctrl-C stops and removes it", flush=True)
+    p, tmp = spawn_server(Path(a.eagle_live_dir).resolve(), a.port)
+    print(f"test Eagle Live on http://127.0.0.1:{a.port} seeded with {N_SCRIPTS} scripts; write secret {SECRET}; Ctrl-C stops and removes it", flush=True)
     try:
         signal.sigwait({signal.SIGINT, signal.SIGTERM})
     finally:
@@ -307,9 +307,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog="losstest", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run the loss test and print a pass/fail table")
-    r.add_argument("--target", help="a Vizier server, e.g. http://127.0.0.1:8786 (its queue needs 26+ scripts)")
-    r.add_argument("--spawn-server", metavar="VIZIER_DIR", help="start a throwaway seeded server from this checkout, remove it after")
-    r.add_argument("--seed-secret-file", help="seed the target's queue (POST /queue) with this X-Vizier-Write secret; WRITES to the target")
+    r.add_argument("--target", help="a Eagle Live server, e.g. http://127.0.0.1:8786 (its queue needs 26+ scripts)")
+    r.add_argument("--spawn-server", metavar="EAGLE_LIVE_DIR", help="start a throwaway seeded server from this checkout, remove it after")
+    r.add_argument("--seed-secret-file", help="seed the target's queue (POST /queue) with this X-Eagle-Live-Write secret; WRITES to the target")
     r.add_argument("--profile", default="cairo-wifi", choices=[p for p in PROFILES if p != "clean"])
     r.add_argument("--budget-ms", type=float, default=50)
     r.add_argument("--recover-s", type=float, default=20)
@@ -319,8 +319,8 @@ def main() -> int:
     r.add_argument("--no-outage", action="store_true")
     r.add_argument("--seed", type=int, default=7, help="random seed of the proxy, so a run repeats")
     r.add_argument("--json", help="also write the result here")
-    s = sub.add_parser("serve", help="a seeded test Vizier on its own port")
-    s.add_argument("--vizier-dir", default=str(Path(__file__).resolve().parents[2]))
+    s = sub.add_parser("serve", help="a seeded test Eagle Live on its own port")
+    s.add_argument("--eagle-live-dir", default=str(Path(__file__).resolve().parents[2]))
     s.add_argument("--port", type=int, default=18786)
     a = ap.parse_args()
     return asyncio.run(run(a)) if a.cmd == "run" else serve(a)

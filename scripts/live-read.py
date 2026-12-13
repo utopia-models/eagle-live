@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""live-read.py: read the RUNNING Vizier window over CDP (DevTools on 127.0.0.1:9340, VIZIER_CDP_PORT) and grade the
+"""live-read.py: read the RUNNING Eagle Live window over CDP (DevTools on 127.0.0.1:9340, EAGLE_LIVE_CDP_PORT) and grade the
 readable-prompter acceptance (issue 14087): script type <= 28 px, the window <= 1/3 of the screen, 0 outline labels
 ("Coach on part", "Build") in the VISIBLE text (innerText). Read-only: it evaluates one expression and changes nothing on the screen.
 
@@ -41,9 +41,9 @@ async def read(cdp):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", help="ssh host of the Windows box running vizier.exe")
+    ap.add_argument("--host", help="ssh host of the Windows box running eagle-live.exe")
     ap.add_argument("--cdp", help="host:port of an already reachable DevTools endpoint")
-    ap.add_argument("--port", type=int, default=9340, help="the app's VIZIER_CDP_PORT on that box")
+    ap.add_argument("--port", type=int, default=9340, help="the app's EAGLE_LIVE_CDP_PORT on that box")
     a = ap.parse_args()
     tun = None
     if a.cdp:
@@ -64,7 +64,7 @@ def main():
     if not v:
         print(json.dumps({"error": "no page on the DevTools endpoint", "cdp": cdp})); return 2
     if v.get("mode") != "rec" or not v.get("lines_shown"):   # a read of CALLS / an empty script grades nothing (issue 14087 reads 1-3)
-        v["error"] = "not showing a script: put Vizier on the SCRIPT tab with a script loaded, then re-read"
+        v["error"] = "not showing a script: put Eagle Live on the SCRIPT tab with a script loaded, then re-read"
         print(json.dumps(v)); return 2
     v["checks"] = {"font_le_28px": v["font_px"] <= 28, "window_le_third_of_screen": v["window_frac_of_screen"] <= 1 / 3,
                    "no_outline_labels": v["coach_labels"] == 0 and v["build_labels"] == 0}

@@ -67,7 +67,7 @@ def test_ai_interview_event_refuses_capture(vz, capsys):
     ev = [{"summary": "AI interview: test", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(),
            "all_day": False, "status": "confirmed"}]
     (tmp / "ev.json").write_text(json.dumps(ev))
-    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    mp.setenv("EAGLE_LIVE_CAL_EVENTS_FILE", str(tmp / "ev.json"))
     import practice_live as practice
     practice._CAL.update(t=0, events=None, ok_t=0.0)
     async def f(c):
@@ -136,7 +136,7 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
             return []
         raise TimeoutError("busy box")
     mp.setattr(pl, "_read_events", flaky)
-    mp.setenv("VIZIER_CAL_CMD", "x")
+    mp.setenv("EAGLE_LIVE_CAL_CMD", "x")
     pl._CAL.update(t=0, events=None, ok_t=0.0, busy=False)
     async def go():
         assert await pl.capture_block() is None            # first read is awaited
@@ -184,15 +184,15 @@ def test_prep_next_reads_the_calendar_honestly(vz):
           {"summary": "AI interview: Mercor", "start": (now + dt.timedelta(hours=3)).isoformat(), "end": (now + dt.timedelta(hours=4)).isoformat()},
           {"summary": "AI interview: old", "start": (now - dt.timedelta(hours=3)).isoformat(), "end": (now - dt.timedelta(hours=2)).isoformat()}]
     (tmp / "ev.json").write_text(json.dumps(ev))
-    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    mp.setenv("EAGLE_LIVE_CAL_EVENTS_FILE", str(tmp / "ev.json"))
     async def f(c):
         return await (await c.get("/prep/next")).json()
     j = run(v, f)
     assert j["calendar"] == "ok" and j["next"]["venue"] == "mercor" and 170 <= j["next"]["minutes_until"] <= 180 and not j["next"]["live"]
     (tmp / "ev.json").write_text("[]")
     assert run(v, f)["next"] is None
-    mp.delenv("VIZIER_CAL_EVENTS_FILE")
-    mp.setenv("VIZIER_CAL_CMD", "off"); pl._CAL.update(t=0, events=None, ok_t=0.0)
+    mp.delenv("EAGLE_LIVE_CAL_EVENTS_FILE")
+    mp.setenv("EAGLE_LIVE_CAL_CMD", "off"); pl._CAL.update(t=0, events=None, ok_t=0.0)
     j = run(v, f)
     assert j["next"] is None and j["calendar"] == "unreadable"
 
@@ -223,10 +223,10 @@ def test_packless_next_interview_is_requested_once_and_reported(vz):
     now = dt.datetime.now(dt.timezone.utc)
     st, en = (now + dt.timedelta(hours=2)).isoformat(), (now + dt.timedelta(hours=3)).isoformat()
     (tmp / "ev.json").write_text(json.dumps([{"summary": "Interview: Zorblax Corp", "start": st, "end": en}]))
-    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    mp.setenv("EAGLE_LIVE_CAL_EVENTS_FILE", str(tmp / "ev.json"))
     async def f(c):
         a = await (await c.get("/prep/next")).json()
-        r1 = await (await c.post("/api/vizier/prep/request", json={"summary": "Interview: Zorblax Corp", "start": st, "end": en})).json()
+        r1 = await (await c.post("/api/eagle-live/prep/request", json={"summary": "Interview: Zorblax Corp", "start": st, "end": en})).json()
         r2 = await (await c.post("/prep/request", json={"summary": "Interview: Zorblax Corp", "start": st})).json()
         bad = await c.post("/prep/request", json={})
         b = await (await c.get("/prep/next")).json()
@@ -276,7 +276,7 @@ def test_mock_loop_max_two_followups_then_next_question_then_done(vz):
 
 def test_mock_without_model_falls_back_to_rules_and_says_so(vz):
     v, tmp, mp = vz
-    mp.setenv("VIZIER_LLM_CMD", "off")
+    mp.setenv("EAGLE_LIVE_LLM_CMD", "off")
     async def f(c):
         s = await (await _mock_start(c, n=1)).json()
         r1 = await (await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "I fixed the exporter and it was good", "duration_s": 30})).json()
@@ -284,7 +284,7 @@ def test_mock_without_model_falls_back_to_rules_and_says_so(vz):
         return r1, run
     r1, run = RUN(v, f)
     assert r1["via"] == "rules" and r1["next"] == "followup" and "measurable result" in r1["followup_text"]
-    assert "VIZIER_LLM_CMD" in run["llm_error"]
+    assert "EAGLE_LIVE_LLM_CMD" in run["llm_error"]
 
 
 def test_mock_themes_pick_drill_questions_and_end_closes(vz):
@@ -305,11 +305,11 @@ def test_ai_interview_slot_blocks_the_prep_read_routes_too(vz):
     now = dt.datetime.now(dt.timezone.utc)
     ev = [{"summary": "AI interview: Mercor", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(), "all_day": False, "status": "confirmed"}]
     (tmp / "ev.json").write_text(json.dumps(ev))
-    mp.setenv("VIZIER_CAL_EVENTS_FILE", str(tmp / "ev.json"))
+    mp.setenv("EAGLE_LIVE_CAL_EVENTS_FILE", str(tmp / "ev.json"))
     pl._CAL.update(t=0, events=None, ok_t=0.0)
     async def f(c):
         out = []
-        for u in ("/prep", "/prep/mercor", "/prep/next", "/api/vizier/prep"):
+        for u in ("/prep", "/prep/mercor", "/prep/next", "/api/eagle-live/prep"):
             r = await c.get(u); out.append((r.status, (await r.json()).get("refused")))
         return out
     assert RUN(v, f) == [(409, True)] * 4
@@ -379,7 +379,7 @@ def test_report_scored_once_with_quotes_checked_against_what_he_said(vz):
 
 def test_report_without_a_model_says_so_and_keeps_delivery(vz):
     v, tmp, mp = vz
-    mp.setenv("VIZIER_LLM_CMD", "off")
+    mp.setenv("EAGLE_LIVE_LLM_CMD", "off")
     async def f(c):
         s = await (await _mock_start(c, n=1)).json()
         await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "um I fixed it, uh, it was fine", "duration_s": 12})

@@ -88,7 +88,7 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
     const t = nextTap(n);
     if (t.action === "open") return open(t.venue);
     setMore(m => !m);
-    if (t.file && !filed) call("/api/vizier/prep/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: n.summary, start: n.start, end: n.end }) }).then(() => setFiled(true)).catch(() => {});
+    if (t.file && !filed) call("/api/eagle-live/prep/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: n.summary, start: n.start, end: n.end }) }).then(() => setFiled(true)).catch(() => {});
   };
   const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({}), sc = useArrowScroll();
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
@@ -138,8 +138,8 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
 function Card({ venue, back }: { venue: string; back: () => void }) {
   const [p, setP] = useState<PackFull | null>(null), [err, setErr] = useState(""), [focus, setFocus] = useState<number | null>(null), [drill, setDrill] = useState(false), [mock, setMock] = useState<{ themes?: string[] } | null>(null), [debrief, setDebrief] = useState<string | null>(null), [past, setPast] = useState<RunRow[]>([]);
   const sc = useArrowScroll();
-  useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [venue, debrief, mock]);
-  useEffect(() => { setP(null); call("/api/vizier/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
+  useEffect(() => { call("/api/eagle-live/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [venue, debrief, mock]);
+  useEffect(() => { setP(null); call("/api/eagle-live/prep/" + venue).then(setP).catch(e => setErr(String(e?.message ?? e))); }, [venue]);
   if (!p) return <View className="flex-1 p-4"><Button variant="outline" size="sm" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button><Text className="mt-3 text-muted-foreground">{err || "Loading..."}</Text></View>;
   if (drill) return <Drill p={p} back={() => setDrill(false)} />;
   if (debrief) return <Debrief runId={debrief} venue={venue} onClose={() => setDebrief(null)} onDrill={t => { setDebrief(null); setMock({ themes: [t] }); }} />;
@@ -210,8 +210,8 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
 export default function Prep() {
   const [rows, setRows] = useState<Row[] | null>(null), [next, setNext] = useState<Next>(null), [err, setErr] = useState(""), [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
-    call("/api/vizier/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
-    call("/api/vizier/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
+    call("/api/eagle-live/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
+    call("/api/eagle-live/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
   }, []);
   return sel ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} />;
 }

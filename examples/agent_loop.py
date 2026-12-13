@@ -2,7 +2,7 @@
 """A minimal copilot loop over the HTTP API: read new transcript lines, and when THEM asks a question, post bullets.
 
 Bring your own brain: `suggest()` is where your model call goes. This example answers from a tiny FAQ so it runs with
-no API key. Standard library only.  VIZIER_URL (default http://127.0.0.1:8786), VIZIER_TOKEN (optional).
+no API key. Standard library only.  EAGLE_LIVE_URL (default http://127.0.0.1:8786), EAGLE_LIVE_TOKEN (optional).
 """
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ import os
 import time
 import urllib.request
 
-V = os.environ.get("VIZIER_URL", "http://127.0.0.1:8786").rstrip("/")
-TOKEN = os.environ.get("VIZIER_TOKEN", "")
+V = os.environ.get("EAGLE_LIVE_URL", "http://127.0.0.1:8786").rstrip("/")
+TOKEN = os.environ.get("EAGLE_LIVE_TOKEN", "")
 FAQ = {"rate": ["My rate is 90 an hour.", "What budget did you have in mind?"],
        "start": ["I can start next week.", "When do you need the first milestone?"]}
 

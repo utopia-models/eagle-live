@@ -1,4 +1,4 @@
-"""UTO-8666 (the user 2026-12-06): Vizier has three tabs, VSLs / Calls / SETTINGS. POST /bullets (MCP post_bullets) and
+"""UTO-8666 (the user 2026-12-06): Eagle Live has three tabs, VSLs / Calls / SETTINGS. POST /bullets (MCP post_bullets) and
 POST /lines (MCP post_line) land in the Calls tab's store (GET /calls/state), the Clear button's POST /calls/clear works
 without the write secret, the dead #m-call view is gone and ."""
 import asyncio, importlib, os, re, sys
@@ -10,20 +10,20 @@ from aiohttp.test_utils import TestClient, TestServer
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "server"))
 SECRET = "s3cret-for-tests"
-H = {"X-Vizier-Write": SECRET}
+H = {"X-Eagle-Live-Write": SECRET}
 HTML = (ROOT / "app" / "ui" / "app.html").read_text()
 
 
 @pytest.fixture
 def v(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "secret").write_text(SECRET + "\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_WRITE_SECRET_FILE", str(tmp_path / "secret"))
-    import vizier
-    return importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(tmp_path / "secret"))
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def run(v, fn):

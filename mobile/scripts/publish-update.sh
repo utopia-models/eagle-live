@@ -14,7 +14,7 @@ if ls "$DIR/releases" 2>/dev/null | grep -q -- "^live-.*-${SHA:0:12}\$"; then ec
 rsync -a --delete --exclude node_modules --exclude dist --exclude android --exclude ios --exclude .expo "$SRC/" "$WORK/"
 cd "$WORK"
 [ -d node_modules ] && cmp -s package-lock.json node_modules/.lock-hash.json 2>/dev/null || { npm ci --no-audit --no-fund --loglevel=error; cp package-lock.json node_modules/.lock-hash.json; }
-export VIZIER_BUILD_SHA="${VIZIER_BUILD_SHA:-$(git -C "$SRC" rev-parse --short=12 HEAD:mobile/src 2>/dev/null || echo "${SHA:0:12}")}" VIZIER_BUILT_AT="$(date -u +%FT%TZ)"
+export EAGLE_LIVE_BUILD_SHA="${EAGLE_LIVE_BUILD_SHA:-$(git -C "$SRC" rev-parse --short=12 HEAD:mobile/src 2>/dev/null || echo "${SHA:0:12}")}" EAGLE_LIVE_BUILT_AT="$(date -u +%FT%TZ)"
 RUNTIME="$(npx expo config --json --type public | node -pe 'String(JSON.parse(require("fs").readFileSync(0,"utf8")).runtimeVersion)')"
 case "$RUNTIME" in eagle-live-*) ;; *) echo "runtimeVersion '$RUNTIME' is not namespaced eagle-live-N: it could be served to Eagle Eye" >&2; exit 2 ;; esac
 FP="$(npx fingerprint fingerprint:generate --platform android 2>/dev/null | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).hash')"
@@ -25,7 +25,7 @@ fi
 rm -rf dist; npx expo export --platform android --output-dir dist >/dev/null
 N=$(( $(ls "$DIR/releases" | grep -c '^live-' || true) + 1 )); ID_DIR="live-$(printf '%04d' "$N")-${SHA:0:12}"
 mkdir -p "$DIR/releases/$ID_DIR"; cp -r dist "$DIR/releases/$ID_DIR/dist"
-H="$(printf '%s' "$SHA:$RUNTIME:$VIZIER_BUILT_AT" | sha1sum | cut -c1-32)"
+H="$(printf '%s' "$SHA:$RUNTIME:$EAGLE_LIVE_BUILT_AT" | sha1sum | cut -c1-32)"
 UUID="${H:0:8}-${H:8:4}-${H:12:4}-${H:16:4}-${H:20:12}"
 npx expo config --json --type public > "$DIR/releases/$ID_DIR/expo-config.json"
 node -e '
@@ -35,4 +35,4 @@ fs.writeFileSync(dir+"/release.json",JSON.stringify({id,app:"eagle-live",commit,
 ' "$DIR/releases/$ID_DIR" "$UUID" "$SHA" "$RUNTIME" "$FP"
 rm "$DIR/releases/$ID_DIR/expo-config.json"
 [ -f "$PREV" ] || printf %s "$FP" > "$PREV"
-echo "released $UUID commit ${SHA:0:12} runtime $RUNTIME build $VIZIER_BUILD_SHA -> $ID_DIR"
+echo "released $UUID commit ${SHA:0:12} runtime $RUNTIME build $EAGLE_LIVE_BUILD_SHA -> $ID_DIR"

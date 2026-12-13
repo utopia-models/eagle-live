@@ -1,4 +1,4 @@
-"""Unit tests for the Vizier server: config loading, the display API (lines, transcript, bullets, script, feed),
+"""Unit tests for the Eagle Live server: config loading, the display API (lines, transcript, bullets, script, feed),
 the prompter endpoints, bearer auth, CORS."""
 import asyncio
 import importlib
@@ -15,11 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    import vizier
-    v = importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    import eagle_live
+    v = importlib.reload(eagle_live)
     v.CALLS["active"] = True   # these tests are the display API of an OPEN call; with no call open /lines, /bullets and the card routes refuse (test_bullets_land_on_calls)
     return v
 
@@ -32,16 +32,16 @@ def run(app, fn):
 
 
 def test_load_config_sets_without_overriding(vz, tmp_path, monkeypatch):
-    f = tmp_path / "vizier.env"
-    f.write_text("# comment\n\nVIZIER_A=1\nexport VIZIER_B='two words'\nVIZIER_C=\"q\"\nVIZIER_KEEP=file\nnot a pair\nVIZIER_D=~/x\nVIZIER_E=$VIZIER_A/y\n")
-    monkeypatch.setenv("VIZIER_KEEP", "env")
+    f = tmp_path / "eagle-live.env"
+    f.write_text("# comment\n\nEAGLE_LIVE_A=1\nexport EAGLE_LIVE_B='two words'\nEAGLE_LIVE_C=\"q\"\nEAGLE_LIVE_KEEP=file\nnot a pair\nEAGLE_LIVE_D=~/x\nEAGLE_LIVE_E=$EAGLE_LIVE_A/y\n")
+    monkeypatch.setenv("EAGLE_LIVE_KEEP", "env")
     assert vz.load_config(f) == f
-    assert os.environ["VIZIER_A"] == "1"
-    assert os.environ["VIZIER_B"] == "two words"
-    assert os.environ["VIZIER_C"] == "q"
-    assert os.environ["VIZIER_KEEP"] == "env"
-    assert os.environ["VIZIER_D"] == os.path.expanduser("~/x")
-    assert os.environ["VIZIER_E"] == "1/y"
+    assert os.environ["EAGLE_LIVE_A"] == "1"
+    assert os.environ["EAGLE_LIVE_B"] == "two words"
+    assert os.environ["EAGLE_LIVE_C"] == "q"
+    assert os.environ["EAGLE_LIVE_KEEP"] == "env"
+    assert os.environ["EAGLE_LIVE_D"] == os.path.expanduser("~/x")
+    assert os.environ["EAGLE_LIVE_E"] == "1/y"
     assert vz.load_config(tmp_path / "missing.env") is None
     assert vz.load_config(None) is None
 

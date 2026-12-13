@@ -22,11 +22,11 @@ export default function Debrief({ runId, venue, onDrill, onClose }: { runId: str
   const [res, setRes] = useState<Res | null>(null), [err, setErr] = useState(""), [past, setPast] = useState<RunRow[]>([]), [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true, t: any;
-    const poll = () => call(`/api/vizier/practice/${runId}/report`, undefined, 10000).then(j => { if (!live) return; setRes(j); if (!j.ready) t = setTimeout(poll, 2500); }).catch(e => live && setErr(String(e?.message ?? e)));
+    const poll = () => call(`/api/eagle-live/practice/${runId}/report`, undefined, 10000).then(j => { if (!live) return; setRes(j); if (!j.ready) t = setTimeout(poll, 2500); }).catch(e => live && setErr(String(e?.message ?? e)));
     poll();
     return () => { live = false; clearTimeout(t); };
   }, [runId, tick]);
-  useEffect(() => { call("/api/vizier/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [runId]);
+  useEffect(() => { call("/api/eagle-live/calls/practice").then(j => setPast(j.runs ?? [])).catch(() => {}); }, [runId]);
   const rep = res?.report, h = history(past, venue);
   return (
     <ScrollView {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
@@ -49,7 +49,7 @@ export default function Debrief({ runId, venue, onDrill, onClose }: { runId: str
               <>
                 <Text className="text-lg font-semibold">Not scored</Text>
                 <Text className="text-[13px] text-destructive">{rep.error}</Text>
-                <Button size="sm" variant="outline" accessibilityLabel="Score again" className="mt-1 self-start" onPress={() => { setRes(null); call(`/api/vizier/practice/${runId}/report?retry=1`).catch(() => {}).then(() => setTick(x => x + 1)); }}><Text className="text-sm font-semibold">Score again</Text></Button>
+                <Button size="sm" variant="outline" accessibilityLabel="Score again" className="mt-1 self-start" onPress={() => { setRes(null); call(`/api/eagle-live/practice/${runId}/report?retry=1`).catch(() => {}).then(() => setTick(x => x + 1)); }}><Text className="text-sm font-semibold">Score again</Text></Button>
               </>
             )}
             {h.trend && <Text className="text-xs text-muted-foreground">{h.runs.length} scored mocks here: {h.runs.map(r => r.verdict).join(" > ")} ({h.trend === "up" ? "improving" : h.trend === "down" ? "slipping" : "level"})</Text>}

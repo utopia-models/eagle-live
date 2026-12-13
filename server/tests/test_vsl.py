@@ -16,16 +16,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     state = tmp_path / "current.json"
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    monkeypatch.setenv("VIZIER_VSL_STATE", str(state))
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    monkeypatch.setenv("EAGLE_LIVE_VSL_STATE", str(state))
     # a slow start (0.5 s) that writes the state file, like `vsl start` once OBS records; stop removes it
-    monkeypatch.setenv("VIZIER_VSL_START_CMD", f"sleep 0.5; echo {{name}} > {state}; echo RECORDING {{name}}")
-    monkeypatch.setenv("VIZIER_VSL_STOP_CMD", f"sleep 0.3; rm -f {state}; echo DONE")
-    import vizier
-    return importlib.reload(vizier), state
+    monkeypatch.setenv("EAGLE_LIVE_VSL_START_CMD", f"sleep 0.5; echo {{name}} > {state}; echo RECORDING {{name}}")
+    monkeypatch.setenv("EAGLE_LIVE_VSL_STOP_CMD", f"sleep 0.3; rm -f {state}; echo DONE")
+    import eagle_live
+    return importlib.reload(eagle_live), state
 
 
 def run(app, fn):
@@ -72,11 +72,11 @@ def test_start_during_a_stop_waits_for_it(vz):
 
 def test_unconfigured_is_409(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    import vizier
-    v = importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    import eagle_live
+    v = importlib.reload(eagle_live)
 
     async def go(c):
         r = await c.post("/vsl", json={"toggle": True})

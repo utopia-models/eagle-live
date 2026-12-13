@@ -1,7 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
-// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.vizier, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (dark glass + one blue accent; no flat gold).
-// It reads the Vizier queue from Ra through the Eagle host (/api/vizier/*), the same two routes Eagle Eye uses:
+// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.eagle-live, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (dark glass + one blue accent; no flat gold).
+// It reads the Eagle Live queue from Ra through the Eagle host (/api/eagle-live/*), the same two routes Eagle Eye uses:
 // the tailnet IP over http first (WireGuard encrypts it, no DNS to break), the public origin + Cloudflare Access service token as the fallback.
 import theme from "./src/theme.json";
 const INK = theme.background;
@@ -14,7 +14,7 @@ const RUNTIME = "eagle-live-1";
 const config: ExpoConfig = {
   name: "Eagle Live",
   slug: "eagle-live",
-  scheme: ["eaglelive", "vizier"],   // vizier://pair?t= links already sent keep working
+  scheme: ["eaglelive", "eagle-live"],   // eagle-live://pair?t= links already sent keep working
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -23,14 +23,14 @@ const config: ExpoConfig = {
   runtimeVersion: RUNTIME,
   updates: { url: UPDATES, enabled: true, checkAutomatically: "ON_LOAD", fallbackToCacheTimeout: 0 },
   android: {
-    package: "com.utopia.eaglelive",   // was com.utopia.vizier (Vizier is legacy): a new app id, so the old 1.0.0 is uninstalled once by hand
-    versionCode: Number(process.env.VIZIER_VERSION_CODE || 1),   // build-apk.sh sets it (one higher every build)
+    package: "com.utopia.eaglelive",   // was com.utopia.eagle-live (Eagle Live is legacy): a new app id, so the old 1.0.0 is uninstalled once by hand
+    versionCode: Number(process.env.EAGLE_LIVE_VERSION_CODE || 1),   // build-apk.sh sets it (one higher every build)
     adaptiveIcon: { backgroundColor: INK, foregroundImage: "./assets/icon-foreground.png", monochromeImage: "./assets/icon-mono.png" },
     predictiveBackGestureEnabled: false,
     permissions: ["INTERNET", "RECORD_AUDIO"],
   },
   web: { bundler: "metro", output: "single", favicon: "./assets/icon.png" },
-  experiments: { baseUrl: "/app" },   // the web export is served by the Vizier server at /app/
+  experiments: { baseUrl: "/app" },   // the web export is served by the Eagle Live server at /app/
   plugins: [
     "expo-sqlite",
     "expo-updates",
@@ -40,10 +40,10 @@ const config: ExpoConfig = {
   ],
   // The Access service token (fleet-infra EAGLE_ACCESS_CLIENT_ID/SECRET) is injected at APK build, never committed.
   extra: {
-    buildSha: process.env.VIZIER_BUILD_SHA || "dev",   // build-apk.sh and the web build set it to the git sha: Settings shows it on every surface
-    builtAt: process.env.VIZIER_BUILT_AT || "",
-    api: process.env.VIZIER_API_URL || "http://100.127.249.81:8794",
-    fallback: process.env.VIZIER_FALLBACK_URL || "https://console.utopiamodels.ai",
+    buildSha: process.env.EAGLE_LIVE_BUILD_SHA || "dev",   // build-apk.sh and the web build set it to the git sha: Settings shows it on every surface
+    builtAt: process.env.EAGLE_LIVE_BUILT_AT || "",
+    api: process.env.EAGLE_LIVE_API_URL || "http://100.127.249.81:8794",
+    fallback: process.env.EAGLE_LIVE_FALLBACK_URL || "https://console.utopiamodels.ai",
     access: { id: process.env.EAGLE_ACCESS_ID || "", secret: process.env.EAGLE_ACCESS_SECRET || "" },
   },
 };

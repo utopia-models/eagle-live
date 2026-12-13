@@ -1,6 +1,6 @@
 """One LiveKit room per call (UTO-12646): POST /calls opens c_<uuid> with room call-<uuid>, tokens are per room and per role,
 the room is deleted at call end, and no token is ever minted for any other room (an agent room like `horus` included).
-The default for a standalone user is VIZIER_MEDIA=local: no media server, no keys."""
+The default for a standalone user is EAGLE_LIVE_MEDIA=local: no media server, no keys."""
 import asyncio
 import base64
 import hashlib
@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO / "capture"))
 from test_calls import H, load  # noqa: E402
 
 import callrooms as cr  # noqa: E402
-import vizier_capture as cap  # noqa: E402
+import eagle_live_capture as cap  # noqa: E402
 
 KEY, SECRET = "APIkey123", "a-secret-that-is-long-enough-for-livekit-0123"
 
@@ -63,10 +63,10 @@ def run_lk(v, mp, fn):
         fake = FakeLiveKit()
         async with TestServer(fake.app()) as lk:
             base = str(lk.make_url("")).rstrip("/")
-            mp.setenv("VIZIER_MEDIA", "livekit")
-            mp.setenv("VIZIER_LIVEKIT_URL", base.replace("http", "ws", 1))
-            mp.setenv("VIZIER_LIVEKIT_API_KEY", KEY)
-            mp.setenv("VIZIER_LIVEKIT_API_SECRET", SECRET)
+            mp.setenv("EAGLE_LIVE_MEDIA", "livekit")
+            mp.setenv("EAGLE_LIVE_LIVEKIT_URL", base.replace("http", "ws", 1))
+            mp.setenv("EAGLE_LIVE_LIVEKIT_API_KEY", KEY)
+            mp.setenv("EAGLE_LIVE_LIVEKIT_API_SECRET", SECRET)
             async with TestClient(TestServer(v.make_app())) as c:
                 return await fn(c, fake)
     return asyncio.run(go())
@@ -81,7 +81,7 @@ def vz(tmp_path, monkeypatch):
 
 
 def test_no_agent_room_or_fleet_host_in_product_code():
-    for f in (SERVER / "callrooms.py", REPO / "capture" / "vizier_capture.py"):
+    for f in (SERVER / "callrooms.py", REPO / "capture" / "eagle_live_capture.py"):
         src = f.read_text().lower()
         for marker in ("horus", "architect", "utopia", "fleet-infra", "17880", "7900", "infisical", "100.127."):
             assert marker not in src, (f.name, marker)
@@ -123,21 +123,21 @@ def test_role_grants_are_scoped_to_one_room():
 
 
 def test_standalone_default_is_local(monkeypatch):
-    for k in ("VIZIER_MEDIA", "VIZIER_LIVEKIT_URL", "VIZIER_LIVEKIT_API_KEY", "VIZIER_LIVEKIT_API_SECRET"):
+    for k in ("EAGLE_LIVE_MEDIA", "EAGLE_LIVE_LIVEKIT_URL", "EAGLE_LIVE_LIVEKIT_API_KEY", "EAGLE_LIVE_LIVEKIT_API_SECRET"):
         monkeypatch.delenv(k, raising=False)
     assert cr.settings() == {"media": "local", "room_per_call": False, "room_pattern": "call-<uuid>", "ready": True}
 
 
 def test_livekit_config_names_missing_setting(monkeypatch, tmp_path):
-    monkeypatch.setenv("VIZIER_MEDIA", "livekit")
-    for k in ("VIZIER_LIVEKIT_URL", "VIZIER_LIVEKIT_API_KEY", "VIZIER_LIVEKIT_API_SECRET", "VIZIER_LIVEKIT_API_SECRET_FILE"):
+    monkeypatch.setenv("EAGLE_LIVE_MEDIA", "livekit")
+    for k in ("EAGLE_LIVE_LIVEKIT_URL", "EAGLE_LIVE_LIVEKIT_API_KEY", "EAGLE_LIVE_LIVEKIT_API_SECRET", "EAGLE_LIVE_LIVEKIT_API_SECRET_FILE"):
         monkeypatch.delenv(k, raising=False)
     s = cr.settings()
-    assert s["ready"] is False and "VIZIER_LIVEKIT_URL" in s["error"]
-    monkeypatch.setenv("VIZIER_LIVEKIT_URL", "wss://lk.example")
-    monkeypatch.setenv("VIZIER_LIVEKIT_API_KEY", KEY)
+    assert s["ready"] is False and "EAGLE_LIVE_LIVEKIT_URL" in s["error"]
+    monkeypatch.setenv("EAGLE_LIVE_LIVEKIT_URL", "wss://lk.example")
+    monkeypatch.setenv("EAGLE_LIVE_LIVEKIT_API_KEY", KEY)
     (tmp_path / "s").write_text(SECRET + "\n")
-    monkeypatch.setenv("VIZIER_LIVEKIT_API_SECRET_FILE", str(tmp_path / "s"))
+    monkeypatch.setenv("EAGLE_LIVE_LIVEKIT_API_SECRET_FILE", str(tmp_path / "s"))
     c = cr.livekit_config()
     assert c["secret"] == SECRET and c["api_url"] == "https://lk.example"
     assert SECRET not in json.dumps(cr.settings())
@@ -223,13 +223,13 @@ def test_media_off_and_misconfigured(vz):
     v, _, mp = vz
     async def go():
         async with TestClient(TestServer(v.make_app())) as c:
-            mp.setenv("VIZIER_MEDIA", "off")
+            mp.setenv("EAGLE_LIVE_MEDIA", "off")
             off = await c.post("/calls", json={}, headers=H)
-            mp.setenv("VIZIER_MEDIA", "livekit")
+            mp.setenv("EAGLE_LIVE_MEDIA", "livekit")
             mis = await c.post("/calls", json={}, headers=H)
             return off.status, mis.status, await mis.json()
     off, mis, j = asyncio.run(go())
-    assert off == 409 and mis == 500 and "VIZIER_LIVEKIT_URL" in j["error"]
+    assert off == 409 and mis == 500 and "EAGLE_LIVE_LIVEKIT_URL" in j["error"]
 
 
 # ---------------------------------------------------------------- the capture agent
@@ -260,7 +260,7 @@ def test_capture_refuses_a_token_for_another_room(room):
 def test_capture_opens_joins_and_ends_through_the_server(vz):
     v, _, mp = vz
     async def f(c, fake):
-        cfg = {"url": str(c.make_url("")).rstrip("/"), "write": H["X-Vizier-Write"], "livekit_url": ""}
+        cfg = {"url": str(c.make_url("")).rstrip("/"), "write": H["X-Eagle-Live-Write"], "livekit_url": ""}
         loop = asyncio.get_running_loop()
         g = await loop.run_in_executor(None, cap.open_call, cfg, "Ann")
         j = await loop.run_in_executor(None, cap.join_call, cfg, g["call_id"])
@@ -283,7 +283,7 @@ def test_capture_says_local_mode_has_no_room(vz):
     v, *_ = vz
     async def go():
         async with TestClient(TestServer(v.make_app())) as c:
-            cfg = {"url": str(c.make_url("")).rstrip("/"), "write": H["X-Vizier-Write"], "livekit_url": ""}
+            cfg = {"url": str(c.make_url("")).rstrip("/"), "write": H["X-Eagle-Live-Write"], "livekit_url": ""}
             try:
                 await asyncio.get_running_loop().run_in_executor(None, cap.open_call, cfg, "")
             except cap.Refused as e:

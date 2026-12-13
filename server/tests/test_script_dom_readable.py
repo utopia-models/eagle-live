@@ -9,7 +9,7 @@ HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_te
 
 def test_type_ceiling_is_28px():
     assert re.search(r"const TYPE_MAX = 28;", HTML)
-    assert "Math.min(TYPE_MAX, +store.get(\"vizier.type2\")" in HTML, "a stored larger size must be clamped at load"
+    assert "Math.min(TYPE_MAX, +store.get(\"eagle-live.type2\")" in HTML, "a stored larger size must be clamped at load"
     assert "Math.min(TYPE_MAX, fontPx + d)" in HTML, "Ctrl+= must stop at the ceiling"
     assert not re.search(r"Math\.min\(40,", HTML)
 
@@ -23,6 +23,6 @@ def test_script_view_empties_coach_build_and_context():
     assert coach.index("if (onScript())") < coach.index("Coach on part"), "coach() writes the label only off SCRIPT"
     build = re.search(r"async function buildlog\(\) \{(.*?)\n\}", HTML, re.S).group(1)
     guard = 'if (!(mode === "rec" && rtab === "context")) { $("build").innerHTML = "";'
-    assert guard in build, "buildlog() empties the footer unless CONTEXT is showing (vizier#76: no stale BUILD line under the script)"
+    assert guard in build, "buildlog() empties the footer unless CONTEXT is showing (eagle-live#76: no stale BUILD line under the script)"
     assert build.index(guard) < build.index("const shown"), "the guard runs before any build line is written"
     assert 'if (tb === "script" && mode === "rec") clearForScript();' in HTML

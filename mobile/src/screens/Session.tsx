@@ -83,7 +83,7 @@ function StatusStrip({ s }: { s: Status }) {
 }
 
 // The Session tab (Tyler 12-11): ONE line of data on top (block, window, counts, next), then the log of what happened, newest first. All of it comes
-// from GET /api/vizier/session -> data, computed on Ra from the ledger, the take hub, merged PRs and answered cards. Up / Down move between rows, Enter (or a click) opens a row's detail, PageUp / PageDown scroll.
+// from GET /api/eagle-live/session -> data, computed on Ra from the ledger, the take hub, merged PRs and answered cards. Up / Down move between rows, Enter (or a click) opens a row's detail, PageUp / PageDown scroll.
 export default function Session() {
   const [d, setD] = useState<Data | null>(null);
   const [v, setV] = useState<View_ | null>(null);
@@ -103,7 +103,7 @@ export default function Session() {
   });
   useEffect(() => {
     let dead = false;
-    const read = () => call("/api/vizier/session", undefined, 30000).then(r => { if (!dead) { setD(r.data); setV(r); setErr(""); } }).catch(e => { if (!dead) setErr(String(e?.message || e)); });
+    const read = () => call("/api/eagle-live/session", undefined, 30000).then(r => { if (!dead) { setD(r.data); setV(r); setErr(""); } }).catch(e => { if (!dead) setErr(String(e?.message || e)); });
     read(); const iv = setInterval(read, 15000);
     return () => { dead = true; clearInterval(iv); };
   }, []);

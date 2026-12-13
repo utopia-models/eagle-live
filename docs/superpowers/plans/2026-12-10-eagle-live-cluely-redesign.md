@@ -1,9 +1,9 @@
-# Vizier Cluely redesign (2026-12-10, UTO-11765)
+# Eagle Live Cluely redesign (2026-12-10, UTO-11765)
 
 Prior art: Cluely desktop app | https://cluely.com | copy. Research (measured from Cluely 2.0.214 and Hello Interview / Final Round AI):
-`vizier-ui-research/cluely-handson.md`, `prep-copy-spec.md`, mockup A. Decisions are Tyler's card 12-10 ~13:35 Cairo.
+`eagle-live-ui-research/cluely-handson.md`, `prep-copy-spec.md`, mockup A. Decisions are Tyler's card 12-10 ~13:35 Cairo.
 
-Boundary: PR vizier#65 (`eagle/talk-modes`) owns voice modes / talk-to-Eagle (`talk.ts`, `TalkToEagle.tsx`, `talk_eagle.py`). This plan mounts
+Boundary: PR eagle-live#65 (`eagle/talk-modes`) owns voice modes / talk-to-Eagle (`talk.ts`, `TalkToEagle.tsx`, `talk_eagle.py`). This plan mounts
 `TalkToEagle` unchanged and never edits its logic; every PR rebases on main first.
 
 ## 1. LOOK (mockup A: Cluely's own glass)
@@ -16,7 +16,7 @@ Boundary: PR vizier#65 (`eagle/talk-modes`) owns voice modes / talk-to-Eagle (`t
 - [ ] Never minimizes: `skipTaskbar`, `minimizable:false`, the 2 s keeper un-minimizes, Alt+V hides/shows (`hide()`/`show()`), no minimize button.
 - [ ] Click-through by default: `set_ignore_cursor_events(true)` + 30 ms hit-test thread over rects the page reports (`hit_rects`); Alt+C = Interact.
 - [ ] Close/quit from a small menu on the pill and the tray (tray: Show/Hide, Interact, Quit); the X is gone from the window frame.
-- [ ] Rebuild with `scripts/deploy-app.sh`, reload the Vizier window so it shows the new build.
+- [ ] Rebuild with `scripts/deploy-app.sh`, reload the Eagle Live window so it shows the new build.
 
 ## 3. CALLS (Final Round / LockedIn live layout)
 - [ ] Live: transcript one side, ONE big suggested answer the other; older suggestions fade (opacity steps), mark used; the brief before the call.

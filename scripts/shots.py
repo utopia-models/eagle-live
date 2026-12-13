@@ -8,17 +8,17 @@ from playwright.sync_api import sync_playwright
 out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 tabs = sys.argv[2:] or ["Calls", "Prep", "Prompter", "Settings"]
 s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-tmp = Path(tempfile.mkdtemp(prefix="vizier-shots-"))
+tmp = Path(tempfile.mkdtemp(prefix="eagle-live-shots-"))
 (tmp / "speaker-script.md").write_text("# Demo\n\n## 1 · open\nYou asked for phone automation for your pool company.\nHere is a sample call: a leaking pump, sent to repair dispatch.\nOutside: your pool customer, who calls, and your office staff.\n")
 (tmp / "secret").write_text("shots-secret\n")
-env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_SPEAKER_SCRIPT": str(tmp / "speaker-script.md"), "VIZIER_WRITE_SECRET_FILE": str(tmp / "secret")}
-srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+env = {**os.environ, "EAGLE_LIVE_DATA": str(tmp / "data"), "EAGLE_LIVE_SPEAKER_SCRIPT": str(tmp / "speaker-script.md"), "EAGLE_LIVE_WRITE_SECRET_FILE": str(tmp / "secret")}
+srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "eagle_live.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(60):
     try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
     except OSError: time.sleep(0.2)
 import json, urllib.request
 def post(path, body):
-    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Vizier-Write": "shots-secret"})
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "shots-secret"})
     return urllib.request.urlopen(r).read()
 if os.environ.get("SHOTS_CALL", "1") == "1":   # a real open call with a transcript and suggestions, so Calls shows the live layout
     post("/calls/start", {"title": "Dana Reyes, Alignerr phone screen"})

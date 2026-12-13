@@ -25,7 +25,7 @@ const openUrl = async (url: string) => {
   await Linking.openURL(url);
 };
 
-// The Calendar tab (UTO-13896): his own calendar inside Eagle Live, read only (GET /api/vizier/calendar), so he never opens the calendar app.
+// The Calendar tab (UTO-13896): his own calendar inside Eagle Live, read only (GET /api/eagle-live/calendar), so he never opens the calendar app.
 // Today, a week or two weeks, day by day in this device's zone; ‹ › move by that span. Refreshes every minute.
 // UTO-16472 (copied from Granola's "Coming up" and Cluely's meeting join): the next meeting sits on top with a countdown; every meeting with a video
 // link has a Join button = POST /calendar/join (the server arms the call with the event's Prep and starts capture unless the policy bars AI for it),
@@ -43,7 +43,7 @@ export default function Calendar() {
     if (busy || !e.id) return;
     setBusy(e.id); setMsg("");
     try {
-      const j: Joined = await call("/api/vizier/calendar/join", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: e.id }) }, 20000);
+      const j: Joined = await call("/api/eagle-live/calendar/join", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: e.id }) }, 20000);
       if (j.ok === false || j.error) setMsg(j.error || "Join failed");
       else {
         const url = j.join_url || e.join_url;
@@ -55,7 +55,7 @@ export default function Calendar() {
   }, [busy]);
   const read = useCallback(() => {
     const tz = zone();
-    return call(`/api/vizier/calendar?days=${span}&from=${from}${tz ? "&tz=" + encodeURIComponent(tz) : ""}`, undefined, 20000)
+    return call(`/api/eagle-live/calendar?days=${span}&from=${from}${tz ? "&tz=" + encodeURIComponent(tz) : ""}`, undefined, 20000)
       .then((d: Cal) => { setC(d); setErr(""); }).catch(e => setErr(String(e?.message || e)));
   }, [span, from]);
   useEffect(() => { let dead = false; const go = () => { if (!dead) read(); }; go(); const iv = setInterval(go, 60000); return () => { dead = true; clearInterval(iv); }; }, [read]);

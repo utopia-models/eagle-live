@@ -15,11 +15,11 @@ MAIN = (ROOT / "app" / "src" / "main.rs").read_text()
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    import vizier
-    return importlib.reload(vizier), tmp_path, monkeypatch
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    import eagle_live
+    return importlib.reload(eagle_live), tmp_path, monkeypatch
 
 
 def run(v, fn):
@@ -43,7 +43,7 @@ def test_qc_serves_checklist_and_last_verdict(vz):
     v, d, mp = vz
     (d / "qc.json").write_text(json.dumps({"checklist": [{"id": "mic", "text": "DJI mic", "pass": True}, {"id": "obs", "text": "OBS full screen", "pass": None}]}))
     (d / "verdict.json").write_text(json.dumps({"verdict": "FAIL", "at": "2026-11-18T20:00:00Z", "findings": ["silence at 0:42"]}))
-    mp.setenv("VIZIER_QC_FILE", str(d / "qc.json")); mp.setenv("VIZIER_QA_VERDICT", str(d / "verdict.json"))
+    mp.setenv("EAGLE_LIVE_QC_FILE", str(d / "qc.json")); mp.setenv("EAGLE_LIVE_QA_VERDICT", str(d / "verdict.json"))
     r = run(v, lambda c: _get(c, "/qc"))
     assert r["configured"] and [i["id"] for i in r["checklist"]] == ["mic", "obs"]
     assert r["verdict"]["verdict"] == "FAIL" and r["verdict"]["findings"] == ["silence at 0:42"]

@@ -8,7 +8,7 @@ from test_queue import vz, run  # noqa: F401,E402
 
 
 def test_long_listed_venue_opens(vz, monkeypatch):
-    monkeypatch.setenv("VIZIER_SHIPPED_PREP", "/nonexistent")
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", "/nonexistent")
     v, d = vz
     pd = d / "data" / "prep"
     pd.mkdir(parents=True)

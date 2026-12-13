@@ -1,14 +1,14 @@
 """PRACTICE: a mock AI interviewer (Yoodli / Final Round AI shape: the question, your answer out loud, a score card).
 
-(GET /prep, /prep/<venue>: in vizier.py; the packs are server/prep/<venue>.json)
+(GET /prep, /prep/<venue>: in eagle_live.py; the packs are server/prep/<venue>.json)
 POST /practice/start {venue,n}   starts a run (mode -> practice); refused during a calendar event titled "AI interview..."
 GET /practice/tts?text=          the question spoken (Kokoro, Voice v3); 404 when it is not on this box (the page then speaks it itself)
 POST /practice/<id>/answer?q=    the answer's audio (browser mic, that answer only) -> speech-to-text -> a score card
 GET /calls/practice              the runs, written to DATA/practice/<id>.json (GET /calls/practice/<id> reads one)
-GET /practice/providers          which calendar and speech-to-text this Vizier uses, and whether they are ready
+GET /practice/providers          which calendar and speech-to-text this Eagle Live uses, and whether they are ready
 The policy: capture (this, /calls/start, /calls/transcript) refuses while a calendar event titled "AI interview..." (or one whose title or description bars AI, ask 9452) is on; practice
-happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): VIZIER_CALENDAR
-(none by default; an ICS feed, a JSON file, a command or a connector pack) and VIZIER_STT (bundled faster-whisper by default, or BYOK).
+happens before an interview, never during. The calendar and the speech-to-text are providers (providers.py): EAGLE_LIVE_CALENDAR
+(none by default; an ICS feed, a JSON file, a command or a connector pack) and EAGLE_LIVE_STT (bundled faster-whisper by default, or BYOK).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ import mock_report
 import providers
 
 HERE = Path(__file__).resolve().parent
-DATA: Path = Path.home() / ".vizier"
+DATA: Path = Path.home() / ".eagle-live"
 LOG = lambda m: print(f"[practice] {m}", file=sys.stderr, flush=True)   # noqa: E731
 EVENT_RE = re.compile(r"^\s*ai[\s-]+interview", re.I)
 # "next interview" on the Prep home: any interview or phone screen on the calendar (the capture policy above stays AI-only)
@@ -44,8 +44,8 @@ def setup(data: Path) -> None:
 
 
 def prep_dirs() -> list[Path]:
-    """DATA/prep (VIZIER_PREP_DIR) wins over the packs shipped in server/prep."""
-    return [Path(os.environ.get("VIZIER_PREP_DIR") or DATA / "prep"), HERE / "prep"]
+    """DATA/prep (EAGLE_LIVE_PREP_DIR) wins over the packs shipped in server/prep."""
+    return [Path(os.environ.get("EAGLE_LIVE_PREP_DIR") or DATA / "prep"), HERE / "prep"]
 
 
 VENUE_RE = r"[a-z0-9][a-z0-9_-]{0,40}"
@@ -86,7 +86,7 @@ _CAL: dict = {"t": 0.0, "events": None, "err": "", "ok_t": 0.0}
 
 
 def _cal_cmd() -> list[str] | None:
-    """The calendar command, when the calendar is one (VIZIER_CAL_CMD or VIZIER_CALENDAR=cmd:...)."""
+    """The calendar command, when the calendar is one (EAGLE_LIVE_CAL_CMD or EAGLE_LIVE_CALENDAR=cmd:...)."""
     s = _cal_spec()
     return shlex.split(s[1]) if s and s[0] == "cmd" else None
 
@@ -100,7 +100,7 @@ def _cal_spec() -> tuple[str, str] | None:
 
 
 def _cal_on() -> bool:
-    """A calendar source is configured (none by default: a standalone Vizier has no calendar until the user adds one)."""
+    """A calendar source is configured (none by default: a standalone Eagle Live has no calendar until the user adds one)."""
     return _cal_spec() is not None
 
 
@@ -122,7 +122,7 @@ def _parse(s) -> dt.datetime | None:
 
 def bars_ai_event(e: dict) -> bool:
     """An "AI interview..." title, or an event whose own title or description bars AI ("no AI", "AI tools are not allowed",
-    ask 9452: "when there's like an interview that says like no AI, then like Vizier acts in a different way")."""
+    ask 9452: "when there's like an interview that says like no AI, then like Eagle Live acts in a different way")."""
     import callpolicy
     summ = str(e.get("summary") or "")
     return bool(EVENT_RE.match(summ) or callpolicy.NO_AI_RE.search(f"{summ}\n{e.get('description') or ''}"))
@@ -173,7 +173,7 @@ def _requested(summary: str, start: str) -> bool:
 
 async def prep_request(req):
     """POST /prep/request {summary,start}: the phone's "no pack for this event" card files the request (one line per event in DATA/prep-requests.jsonl,
-    printed to the Vizier log) so the pack builder (VIZIER_PREP_BUILDER, default Agent Eagle) builds it. Idempotent per event."""
+    printed to the Eagle Live log) so the pack builder (EAGLE_LIVE_PREP_BUILDER, default Agent Eagle) builds it. Idempotent per event."""
     try:
         b = await req.json()
     except Exception:   # noqa: BLE001
@@ -184,11 +184,11 @@ async def prep_request(req):
     if _requested(summary, start):
         return _j({"ok": True, "filed": False, "requested": True})
     row = {"key": f"{summary}|{start}", "summary": summary, "start": start, "end": str(b.get("end") or "")[:40],
-           "filed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "for": os.environ.get("VIZIER_PREP_BUILDER") or "eagle"}
+           "filed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "for": os.environ.get("EAGLE_LIVE_PREP_BUILDER") or "eagle"}
     f = _requests_file(); f.parent.mkdir(parents=True, exist_ok=True)
     with f.open("a") as fh:
         fh.write(json.dumps(row) + "\n")
-    print(f"vizier: prep pack requested for {summary!r} at {start} (queue: {f})", flush=True)
+    print(f"eagle-live: prep pack requested for {summary!r} at {start} (queue: {f})", flush=True)
     return _j({"ok": True, "filed": True, "requested": True})
 
 
@@ -208,7 +208,7 @@ async def prep_next(_req):
     except Exception as e:   # noqa: BLE001
         return _j({"ok": True, "next": None, "calendar": "unreadable", "error": f"{type(e).__name__}: {e}"[:200]})
     if ev is None:
-        return _j({"ok": True, "next": None, "calendar": "unreadable", "error": "no calendar source on this Vizier"})
+        return _j({"ok": True, "next": None, "calendar": "unreadable", "error": "no calendar source on this Eagle Live"})
     n = next_interview(ev, dt.datetime.now(dt.timezone.utc), venues)
     if n and not n["venue"]:
         n["requested"] = _requested(n["summary"], n["start"])
@@ -333,7 +333,7 @@ def summarize(r: dict) -> dict:
 def _full_speed(*cmd: str, wait: bool = False) -> list[str]:
     """Run at Nice=0 in its own transient unit: the display service is Nice=10, and on this loaded box a niced Kokoro/whisper takes
     minutes (a 5 s clip was 20 s+). FLEET_NOTIFY=off: a worker dying is not a board issue."""
-    if not Path("/usr/bin/systemd-run").exists() or os.environ.get("VIZIER_NO_SYSTEMD_RUN"):
+    if not Path("/usr/bin/systemd-run").exists() or os.environ.get("EAGLE_LIVE_NO_SYSTEMD_RUN"):
         return list(cmd)
     return ["systemd-run", "--user", "--quiet", "--collect", "--wait" if wait else "--pipe", "-p", "Nice=0", "-E", "FLEET_NOTIFY=off", *cmd]
 
@@ -349,7 +349,7 @@ _STT: dict = {}
 
 
 def stt_provider():
-    """The configured speech-to-text provider (VIZIER_STT), one per kind so a local worker stays loaded."""
+    """The configured speech-to-text provider (EAGLE_LIVE_STT), one per kind so a local worker stays loaded."""
     k = providers.stt_kind()
     if k not in _STT:
         _STT[k] = providers.make_stt(lambda: DATA, _full_speed)
@@ -380,7 +380,7 @@ def tts_path(text: str) -> Path:
 
 async def warm_tts() -> int:
     """Generate every pack question's audio that is not cached yet, in one Kokoro process. Nothing is generated while he practices."""
-    py = _py("VIZIER_TTS_PY", "/opt/voice-v3/venv/bin/python")
+    py = _py("EAGLE_LIVE_TTS_PY", "/opt/voice-v3/venv/bin/python")
     todo = [q for q in all_pack_questions() if not tts_path(q).exists()]
     if not py or not todo:
         return 0
@@ -747,7 +747,7 @@ async def run_get(req):
 def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = None) -> None:
     async def start(req):
         return await practice_start(req, set_mode)
-    for pre in ("", "/api/vizier"):   # the phone reaches Vizier under /api/vizier
+    for pre in ("", "/api/eagle-live"):   # the phone reaches Eagle Live under /api/eagle-live
         r.add_post(pre + "/prep/request", prep_request)
         r.add_post(pre + "/practice/start", start)
         r.add_post(pre + "/practice/{id}/answer", practice_answer)
@@ -758,7 +758,7 @@ def register(r: web.UrlDispatcher, set_mode=None, app: web.Application | None = 
         r.add_get(pre + "/practice/tts", practice_tts)
         r.add_get(pre + "/calls/practice", runs_list)
         r.add_get(pre + "/practice/providers", providers_get)
-    if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("VIZIER_PRACTICE_PRELOAD", "1") == "1":
+    if app is not None and not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("EAGLE_LIVE_PRACTICE_PRELOAD", "1") == "1":
         async def preload(_app):
             async def go():
                 try:

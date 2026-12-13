@@ -1,6 +1,6 @@
 """Call recordings: the full transcript of every call kept on disk, an analysis of it, and practice questions made from it.
 Pure functions plus the on-disk layout (DATA/calls/<id>.jsonl: line 1 is the meta, then one JSON line per final transcript line).
-Vizier still does no listening: the lines come from whatever posts to /lines or /calls/transcript."""
+Eagle Live still does no listening: the lines come from whatever posts to /lines or /calls/transcript."""
 from __future__ import annotations
 
 import json

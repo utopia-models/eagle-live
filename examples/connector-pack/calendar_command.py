@@ -1,8 +1,8 @@
-"""An example calendar connector pack: VIZIER_CALENDAR=module:/path/to/calendar_command.py
+"""An example calendar connector pack: EAGLE_LIVE_CALENDAR=module:/path/to/calendar_command.py
 
 A pack is a Python file with events(start, end) -> list of {summary, start, end, all_day?, status?} (ISO times; sync or
 async). This one runs a command you name in CALENDAR_PACK_CMD that prints that JSON list, the way a team plugs in its own
-calendar tool. Keep a private pack outside this repo (a tenant's own repo or config folder) and point VIZIER_CALENDAR at it.
+calendar tool. Keep a private pack outside this repo (a tenant's own repo or config folder) and point EAGLE_LIVE_CALENDAR at it.
 """
 import json
 import os

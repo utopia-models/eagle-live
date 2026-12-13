@@ -1,4 +1,4 @@
-"""the deployment's issue 13798 (the user's cards 2026-11-15 2:09 PM): "Tab cycles four Vizier panels: Live transcript, Settings (voice
+"""the deployment's issue 13798 (the user's cards 2026-11-15 2:09 PM): "Tab cycles four Eagle Live panels: Live transcript, Settings (voice
 picker, ears/mouth, wake rules), Desk picker, Agent status." Static checks on the app page: the four panels exist, Tab
 cycles exactly them, the global arrows reach a panel, and every setting row is changeable from the keyboard."""
 import re
@@ -19,7 +19,7 @@ def test_talk_tab_is_gone_and_nothing_speaks_aloud():
 
 def test_tab_cycles_the_three_panels_and_qc_approval_are_gone():
     """The user 2026-11-22: QC and APPROVAL "fixed or removed": removed. Tab cycles TALK, SETTINGS, Speaker Script."""
-    fn = HTML[HTML.index("window.vizierTab = () =>"):]
+    fn = HTML[HTML.index("window.eagleLiveTab = () =>"):]
     fn = fn[: fn.index("};")]
     assert '["calls", ...PANELS]' in fn   # Tab reaches SCRIPT (#14)
     assert re.search(r'const PANELS = \["settings", "tscript"\]', HTML)
@@ -29,7 +29,7 @@ def test_tab_cycles_the_three_panels_and_qc_approval_are_gone():
 
 
 def test_settings_has_no_voice_transcript_or_talk_link():
-    assert 'id="settalk"' not in HTML and "pollTalk" not in HTML and 'src="talk.js"' not in HTML and "vizierTalk" not in HTML
+    assert 'id="settalk"' not in HTML and "pollTalk" not in HTML and 'src="talk.js"' not in HTML and "eagleLiveTalk" not in HTML
 
 
 def test_down_into_ai_voice_hands_off():
@@ -55,8 +55,8 @@ def test_no_desks_or_agents_panel_and_every_tab_has_the_job_header():
 
 
 def test_global_arrows_drive_the_panels():
-    step = HTML[HTML.index("window.vizierStep = d =>"):][:200]
-    part = HTML[HTML.index("window.vizierPart = d =>"):][:200]
+    step = HTML[HTML.index("window.eagleLiveStep = d =>"):][:200]
+    part = HTML[HTML.index("window.eagleLivePart = d =>"):][:200]
     assert "panelStep(d)" in step and "panelChange(d)" in part
 
 
@@ -66,8 +66,8 @@ def test_settings_has_no_voice_rows():
         assert f'k: {k if k.startswith(chr(34)) else chr(34)+k+chr(34)}' not in rows, k
 
 
-def test_vizier_has_no_diagram_or_app_tab():
-    """the reader 2026-11-22: the architecture diagram and the working app are plain Chrome tabs the take driver opens, not Vizier tabs."""
+def test_eagle_live_has_no_diagram_or_app_tab():
+    """the reader 2026-11-22: the architecture diagram and the working app are plain Chrome tabs the take driver opens, not Eagle Live tabs."""
     low = HTML.lower()
     assert "pvframe" not in low and "tab-pv" not in low and "<iframe" not in low and "preview" not in low
     assert "Mouth" not in HTML and "mouth</b>" not in HTML
@@ -75,8 +75,8 @@ def test_vizier_has_no_diagram_or_app_tab():
 
 def _sections(md):
     import sys; sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import vizier
-    return vizier.spoken_sections(md)
+    import eagle_live
+    return eagle_live.spoken_sections(md)
 
 
 INTRO_ONLY = """# Upwork Intro VSL \u00b7 Take 1

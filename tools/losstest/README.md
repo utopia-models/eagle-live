@@ -15,8 +15,8 @@ First run builds `tools/losstest/.venv` (aiohttp, playwright) and uses the Chrom
 The target needs 26+ scripts in its queue. Either seed it (`--seed-secret-file <file>` posts 40 scripts to `POST /queue`: only do that on a test server) or let the harness make its own:
 
 ```
-losstest run --spawn-server <vizier checkout> --profile cairo-wifi     # throwaway seeded server on a free port, removed after
-losstest serve --vizier-dir <checkout> --port 18786                    # a seeded test server you point --target at
+losstest run --spawn-server <eagle-live checkout> --profile cairo-wifi     # throwaway seeded server on a free port, removed after
+losstest serve --eagle-live-dir <checkout> --port 18786                    # a seeded test server you point --target at
 ```
 
 Never aim `--seed-secret-file` at the live Eagle Live: it replaces the queue and the speaker script.

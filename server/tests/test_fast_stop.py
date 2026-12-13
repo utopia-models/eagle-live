@@ -13,7 +13,7 @@ from pathlib import Path
 
 import aiohttp
 
-VIZIER = Path(__file__).resolve().parents[1] / "vizier.py"
+EAGLE_LIVE = Path(__file__).resolve().parents[1] / "eagle_live.py"
 
 
 def free_port() -> int:
@@ -26,9 +26,9 @@ def free_port() -> int:
 
 def test_sigterm_with_open_feeds_exits_fast(tmp_path):
     port = free_port()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    env["VIZIER_DATA"] = str(tmp_path)
-    p = subprocess.Popen([sys.executable, str(VIZIER), "--host", "127.0.0.1", "--port", str(port)], env=env,
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    env["EAGLE_LIVE_DATA"] = str(tmp_path)
+    p = subprocess.Popen([sys.executable, str(EAGLE_LIVE), "--host", "127.0.0.1", "--port", str(port)], env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     async def go():
@@ -68,12 +68,12 @@ def test_beacon_shows_in_health_with_its_age(tmp_path, monkeypatch):
     import importlib
     from aiohttp.test_utils import TestClient, TestServer
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
-    sys.path.insert(0, str(VIZIER.parent))
-    import vizier
-    vz = importlib.reload(vizier)
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
+    sys.path.insert(0, str(EAGLE_LIVE.parent))
+    import eagle_live
+    vz = importlib.reload(eagle_live)
 
     async def go():
         async with TestClient(TestServer(vz.make_app())) as c:

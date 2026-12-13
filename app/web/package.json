@@ -1,9 +1,9 @@
 {
-  "name": "vizier-desktop-ui",
+  "name": "eagle-live-desktop-ui",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Vizier desktop page v2: React + shadcn/ui + Tailwind on Vite. Built flat into ../ui (app2.html, app2.js, app2.css, app2core.js). No service worker, no PWA plugin (vizier#14).",
+  "description": "Eagle Live desktop page v2: React + shadcn/ui + Tailwind on Vite. Built flat into ../ui (app2.html, app2.js, app2.css, app2core.js). No service worker, no PWA plugin (eagle-live#14).",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "vitest run"

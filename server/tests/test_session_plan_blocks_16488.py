@@ -59,9 +59,9 @@ def test_plan_items_become_real_blocks():
 
 def test_http_plan_with_blocks_then_block_done(tmp_path):
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)],
-                           env={**env, "VIZIER_DATA": str(tmp_path), "VIZIER_SESSION_PLAN": str(tmp_path / "plan.json")})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
+                           env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "plan.json")})
     url = f"http://127.0.0.1:{port}"
 
     def post(path, b):
@@ -79,7 +79,7 @@ def test_http_plan_with_blocks_then_block_done(tmp_path):
         assert r["ok"] and r["items"] == 2
         saved = json.loads((tmp_path / "plan.json").read_text())["items"]
         assert saved[0]["kind"] == "terac" and saved[0]["usd"] == 44 and isinstance(saved[1]["at"], float)
-        rd = json.loads(urllib.request.urlopen(url + "/api/vizier/session/rundown", timeout=10).read())
+        rd = json.loads(urllib.request.urlopen(url + "/api/eagle-live/session/rundown", timeout=10).read())
         b = {x["id"]: x for x in rd["blocks"]}
         assert b["plan:terac"]["usd"] == 44 and b["plan:terac"]["kind"] == "terac" and b["plan:pm"]["at"]
         r2 = post("/session/block", {"id": "plan:terac", "state": "done", "outcome": "$44 paid"})

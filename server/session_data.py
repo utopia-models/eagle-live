@@ -4,7 +4,7 @@
   events  sends (the fleet ledger: matrix_sms_result ok rows and contact_outbound sent rows), takes recorded (the take hub's take.recorded
           events), PRs merged for this session (fleet-whatchanged, PRs that name a number the block carries), cards answered (bin/cards).
 The window and the block id come from Eagle's block files (~/.claude/state/session.json + session.md, written by eagle-block).
-Every source is a function that can fail on its own: a failed one is named in `errors`, the rest still render. GET /api/vizier/session -> "data".
+Every source is a function that can fail on its own: a failed one is named in `errors`, the rest still render. GET /api/eagle-live/session -> "data".
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 CAIRO = ZoneInfo("Africa/Cairo")
 STATE = Path(os.environ.get("EAGLE_STATE") or "/home/eagle/.claude/state")
-LEDGER = os.environ.get("VIZIER_LEDGER_DSN") or "dbname=fleet host=/var/run/postgresql"
+LEDGER = os.environ.get("EAGLE_LIVE_LEDGER_DSN") or "dbname=fleet host=/var/run/postgresql"
 TTL = {"ledger": 15, "prs": 120, "cards": 90, "next": 60}
 _cache: dict[str, tuple[float, object]] = {}
 _lock = threading.Lock()
@@ -77,14 +77,14 @@ def block() -> dict:
 
 
 # ---- the live status strip: DOING NOW / NEXT / BLOCKED (Tyler 12-11 card) ----
-# Eagle sets it on every action (POST /session/status, MCP set_session_status) -> $VIZIER_DATA/session-status.json. When nothing was set in the
+# Eagle sets it on every action (POST /session/status, MCP set_session_status) -> $EAGLE_LIVE_DATA/session-status.json. When nothing was set in the
 # last STATUS_FRESH seconds it is derived from Eagle's block file (session.md): NEXT = the open Tyler-present items, DOING = the first of them
 # (else the newest open line that carries a number), BLOCKED = open lines that say blocked / held / waits. `source` says which one you are reading.
 
 STATUS_FRESH = 600
-STATUS_PATH = Path(os.environ.get("VIZIER_SESSION_STATUS") or (Path(os.environ.get("VIZIER_DATA") or Path.home() / ".vizier") / "session-status.json"))
-UTO_URL = os.environ.get("VIZIER_UTO_URL") or "http://100.127.249.81:3100/UTO/issues/UTO-{n}"   # Paperclip's issue page on Ra (tailnet)
-PR_URL = os.environ.get("VIZIER_PR_URL") or "https://github.com/utopia-models/fleet/pull/{n}"
+STATUS_PATH = Path(os.environ.get("EAGLE_LIVE_SESSION_STATUS") or (Path(os.environ.get("EAGLE_LIVE_DATA") or Path.home() / ".eagle-live") / "session-status.json"))
+UTO_URL = os.environ.get("EAGLE_LIVE_UTO_URL") or "http://100.127.249.81:3100/UTO/issues/UTO-{n}"   # Paperclip's issue page on Ra (tailnet)
+PR_URL = os.environ.get("EAGLE_LIVE_PR_URL") or "https://github.com/utopia-models/fleet/pull/{n}"
 _REF = re.compile(r"\b(?:UTO-(\d{3,6})|(?:PR ?#|fleet#|#)(\d{3,6}))\b")
 
 

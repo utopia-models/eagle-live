@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def ui(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     d = tmp_path / "ui"
     d.mkdir()
@@ -25,10 +25,10 @@ def ui(tmp_path, monkeypatch):
     (d / "package.json").write_text("{}")
     (d / "notes.txt").write_text("not served")
     (tmp_path / "secret.html").write_text("outside")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_UI_DIR", str(d))
-    import vizier
-    return importlib.reload(vizier), d
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_UI_DIR", str(d))
+    import eagle_live
+    return importlib.reload(eagle_live), d
 
 
 def test_serves_ui_files_with_types_and_reads_disk_each_time(ui):
@@ -69,15 +69,15 @@ def test_health_names_the_ui_and_its_hash_moves(ui):
 
 
 def test_git_head_reads_a_detached_checkout(tmp_path):
-    import vizier
+    import eagle_live
     g = tmp_path / ".git"
     g.mkdir()
     (g / "HEAD").write_text("a" * 40 + "\n")
-    assert vizier.git_head(tmp_path) == "a" * 40
+    assert eagle_live.git_head(tmp_path) == "a" * 40
     (g / "HEAD").write_text("ref: refs/heads/main\n")
     (g / "packed-refs").write_text("# pack-refs\n" + "b" * 40 + " refs/heads/main\n")
-    assert vizier.git_head(tmp_path) == "b" * 40
-    assert vizier.git_head(tmp_path / "nowhere") is None
+    assert eagle_live.git_head(tmp_path) == "b" * 40
+    assert eagle_live.git_head(tmp_path / "nowhere") is None
 
 
 def test_the_bundled_index_is_a_loader_and_the_page_is_app_html():

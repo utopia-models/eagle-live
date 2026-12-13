@@ -2,16 +2,16 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eagle Live</title>
 <!-- The app's only bundled page (tauri.conf.json frontendDist lists just this file): it finds Ra and sends the window to
-     Ra's current UI. There is NO bundled copy of the UI any more (UTO-14403, Tyler 12-12: "Vizier should be completely
+     Ra's current UI. There is NO bundled copy of the UI any more (UTO-14403, Tyler 12-12: "Eagle Live should be completely
      deleted"): when Ra does not answer (Tailscale off, a hotel Wi-Fi sign-in page, Ra down) this page itself shows a
      full-window "Can't reach Ra, reconnecting" screen and tries again every 4 s, and moves on the moment Ra answers.
-       1. <ui> = ?ui= · the app's config "ui" (vizier.json / config.json, main.rs `config`) · an https "server" in that config
-          or the saved setting (localStorage vizier.server) · https://ra.tail4016d7.ts.net:8448
+       1. <ui> = ?ui= · the app's config "ui" (eagle-live.json / config.json, main.rs `config`) · an https "server" in that config
+          or the saved setting (localStorage eagle-live.server) · https://ra.tail4016d7.ts.net:8448
           (the one origin app/capabilities/remote.json lets call the app's commands). "ui": "bundled" (the smoke test's
           switch) means the config's own "server" and its /ui/app.html, no Expo (main.rs lets loopback call the app's
           commands in --smoke only).
        2. GET <ui>/health answers ok with a ui -> the Expo web build at <ui>/app/ when it answers HTML (?expo=0, "expo": false
-          or localStorage vizier.expo=0 opt out), else <ui>/ui/app.html.
+          or localStorage eagle-live.expo=0 opt out), else <ui>/ui/app.html.
        3. Otherwise: the reconnecting screen, a new try every 4 s (and on "Try now", and when Windows says the network is back).
      Served by the server itself (GET /ui/index.html), it forwards to app.html beside it on that server. -->
 <style>
@@ -42,7 +42,7 @@
   if (/^https?:$/.test(location.protocol) && location.pathname.startsWith("/ui/")) { location.replace("app.html" + qs); return; }   // served by Ra: its own app.html
   let cfg = {};
   try { if (window.__TAURI__) cfg = (await window.__TAURI__.core.invoke("config")) || {}; } catch (e) { console.error(e); }
-  let saved = ""; try { saved = localStorage.getItem("vizier.server") || ""; } catch {}
+  let saved = ""; try { saved = localStorage.getItem("eagle-live.server") || ""; } catch {}
   const https = [cfg.server, saved].find(s => /^https:/.test(s || ""));   // an https server setting is the UI origin too
   // "bundled" (the smoke test's switch, scripts/smoke/smoke.py) no longer has a copy in the exe to open: it now means the
   // served app.html of the config's own "server" (the smoke server, http://127.0.0.1:<port>), never Expo, never Ra.
@@ -60,9 +60,9 @@
     const h = await get("/health").then(r => r.json());
     if (!h.ok || !h.ui) throw new Error("server has no /ui yet");
     // One view (card 1a3fc5c7, "One Expo codebase"): the Expo web build the server serves at /app/ is the same app as the phone's.
-    let expo = Q.get("expo"); if (expo === null) { try { expo = localStorage.getItem("vizier.expo"); } catch {} }
+    let expo = Q.get("expo"); if (expo === null) { try { expo = localStorage.getItem("eagle-live.expo"); } catch {} }
     if (expo === null && cfg.expo !== undefined) expo = String(cfg.expo);
-    if (bundled && Q.get("expo") === null) expo = "0";   // the smoke test drives app.html (window.vizierPanels)
+    if (bundled && Q.get("expo") === null) expo = "0";   // the smoke test drives app.html (window.eagleLivePanels)
     if (expo !== "0" && expo !== "false") {
       try {
         const r = await get("/app/");

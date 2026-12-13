@@ -1,18 +1,18 @@
-# vizier-pin.ps1 (task vizier-pin, every minute): keep the Eagle Live app (window title "Eagle Live"; "Utopia Vizier" before UTO-13289) RUNNING and topmost on ETH. Never where it
+# eagle-live-pin.ps1 (task eagle-live-pin, every minute): keep the Eagle Live app (window title "Eagle Live"; "Utopia Eagle Live" before UTO-13289) RUNNING and topmost on ETH. Never where it
 # is, how big it is, or whether it is minimized: those are the reader's (the reader, 2026-11-17 00:37Z: "when I do Alt+V to
-# minimize Vizier, it comes back after 10 seconds"; 00:38Z: "I would like to be able to move Vizier around... stuck to
+# minimize Eagle Live, it comes back after 10 seconds"; 00:38Z: "I would like to be able to move Eagle Live around... stuck to
 # the bottom left... and change the size of it"). Until then this task un-minimized the window and SetWindowPos'd it to
-# the bottom-left slot every minute (vizier-pin.log 2026-11-16 17:42:44 local: "was -32000,-32000 now 0,570-960,1140").
-#   - vizier.exe not running: start the vizier-app task (boot: vizier-app has no trigger of its own).
+# the bottom-left slot every minute (eagle-live-pin.log 2026-11-16 17:42:44 local: "was -32000,-32000 now 0,570-960,1140").
+#   - eagle-live.exe not running: start the eagle-live-app task (boot: eagle-live-app has no trigger of its own).
 #   - the window is minimized (Alt+V, the taskbar, Win+D): left alone.
 #   - the window is on screen: HWND_TOPMOST with NOMOVE|NOSIZE|NOACTIVATE, and its rect is remembered in
-#     C:\Users\Public\vizier\window.json ({"x","y","w","h"}, physical px). default-view puts it back THERE and the app
+#     C:\Users\Public\eagle-live\window.json ({"x","y","w","h"}, physical px). default-view puts it back THERE and the app
 #     (main.rs saved_rect) opens there; an app build older than that is moved there once, within 2 min of its launch, if
 #     it sits in the app's launch slot (bottom-left, half the screen each way).
 #   - the window meets no monitor at all (a display change): put back at the remembered rect, else the launch slot.
-# Finds the window through the vizier.exe process (a title lookup missed it on 2026-11-10). No other window is touched.
-#   - every run: capture-audit.ps1 (Vizier must be invisible to every capture); its PASS/FAIL line joins this run's line.
-# Log: C:\Users\Public\vizier-pin.log, one line per run (timestamp, then each window), the last 160 runs kept.
+# Finds the window through the eagle-live.exe process (a title lookup missed it on 2026-11-10). No other window is touched.
+#   - every run: capture-audit.ps1 (Eagle Live must be invisible to every capture); its PASS/FAIL line joins this run's line.
+# Log: C:\Users\Public\eagle-live-pin.log, one line per run (timestamp, then each window), the last 160 runs kept.
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices;
 public class VP { public delegate bool EP(IntPtr h, IntPtr l);
@@ -25,11 +25,11 @@ public class VP { public delegate bool EP(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   public struct RECT { public int L, T, R, B; }
   public static IntPtr ForPid(uint pid){ IntPtr f=IntPtr.Zero; EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p);
-      if(p==pid){ var s=new StringBuilder(256); GetWindowText(h,s,256); if(s.ToString()=="Eagle Live"||s.ToString()=="Utopia Vizier"){ f=h; return false; } } return true; }, IntPtr.Zero); return f; } }
+      if(p==pid){ var s=new StringBuilder(256); GetWindowText(h,s,256); if(s.ToString()=="Eagle Live"||s.ToString()=="Utopia Eagle Live"){ f=h; return false; } } return true; }, IntPtr.Zero); return f; } }
 "@
 [VP]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null   # per-monitor v2: physical pixels, 1:1 with default-view and fast.py
 Add-Type -AssemblyName System.Windows.Forms
-$Mem = 'C:\Users\Public\vizier\window.json'
+$Mem = 'C:\Users\Public\eagle-live\window.json'
 # The app's launch slot (main.rs slot()): bottom-left of the primary monitor, half its width and half its height, on the work area.
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen; $wa = $scr.WorkingArea
 $sw = [int]($scr.Bounds.Width / 2); $sh = [int]($scr.Bounds.Height / 2); $sx = $scr.Bounds.Left; $sy = $wa.Bottom - $sh
@@ -44,8 +44,8 @@ function Remembered() {
       if (OnScreen $r) { return $r } } } catch {}
   return $null }
 $log = @()
-if (-not (Get-Process -Name vizier -ErrorAction SilentlyContinue)) { Start-ScheduledTask vizier-app; Start-Sleep 8; $log += "started vizier-app" }
-foreach ($p in (Get-Process -Name vizier -ErrorAction SilentlyContinue)) {
+if (-not (Get-Process -Name eagle-live -ErrorAction SilentlyContinue)) { Start-ScheduledTask eagle-live-app; Start-Sleep 8; $log += "started eagle-live-app" }
+foreach ($p in (Get-Process -Name eagle-live -ErrorAction SilentlyContinue)) {
   $h = [VP]::ForPid([uint32]$p.Id)
   if ($h -eq [IntPtr]::Zero) { $log += "pid $($p.Id): no 'Eagle Live' window"; continue }
   if ([VP]::IsIconic($h)) { $log += "pid $($p.Id): minimized, left alone"; continue }
@@ -67,11 +67,11 @@ foreach ($p in (Get-Process -Name vizier -ErrorAction SilentlyContinue)) {
     $log += "pid $($p.Id) hwnd $($h): topmost at $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T) (remembered)"
   }
 }
-if (-not $log) { $log = @("vizier.exe not running") }
-# Capture audit every run (issue 14720): a screen capture that shows Vizier is a FAIL in this log and in
-# capture-audit.log beside the app (capture-audit.ps1, next to this file in the repo; deployed as C:\Users\Public\vizier\capture-audit.ps1).
-$audit = 'C:\Users\Public\vizier\capture-audit.ps1'
+if (-not $log) { $log = @("eagle-live.exe not running") }
+# Capture audit every run (issue 14720): a screen capture that shows Eagle Live is a FAIL in this log and in
+# capture-audit.log beside the app (capture-audit.ps1, next to this file in the repo; deployed as C:\Users\Public\eagle-live\capture-audit.ps1).
+$audit = 'C:\Users\Public\eagle-live\capture-audit.ps1'
 if (Test-Path $audit) { $log += ((& powershell -NoProfile -ExecutionPolicy Bypass -File $audit 2>&1 | Select-Object -Last 1) -replace '^\S+ ', '') }
-$LogFile = 'C:\Users\Public\vizier-pin.log'   # one line per run, the last 160 kept (about 2.7 h): the history a "why did it move" question needs
+$LogFile = 'C:\Users\Public\eagle-live-pin.log'   # one line per run, the last 160 kept (about 2.7 h): the history a "why did it move" question needs
 $hist = @(if (Test-Path $LogFile) { Get-Content $LogFile | Select-Object -Last 159 })
 ($hist + ("{0} {1}" -f (Get-Date -Format o), ($log -join ' | '))) | Set-Content $LogFile

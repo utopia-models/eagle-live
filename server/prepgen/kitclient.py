@@ -1,11 +1,11 @@
-"""The resource-kit client (UTO-11765): Vizier pulls question-type guidance from the kit, never from the user's notes.
+"""The resource-kit client (UTO-11765): Eagle Live pulls question-type guidance from the kit, never from the user's notes.
 
 An entry is the kit's `interview_prep` shape: id, qtypes[], structure[], slots[{name,from,hint}], examples[{text,source}], rules[], sources[].
 Where it comes from, first hit wins:
-  VIZIER_KIT_JSON  a file holding {"entries": [...]} or a list of entries (a kit export)
-  VIZIER_KIT_MAP   a resource-kit map.yaml: every entry with `domain: interview_prep` is read (needs PyYAML)
+  EAGLE_LIVE_KIT_JSON  a file holding {"entries": [...]} or a list of entries (a kit export)
+  EAGLE_LIVE_KIT_MAP   a resource-kit map.yaml: every entry with `domain: interview_prep` is read (needs PyYAML)
   the snapshot beside this file (kit.json, refreshed by scripts/kit-sync.py); always present, so a fresh install works offline
-Per-kind word bands and the logistics flag are Vizier's own gate settings and stay in the snapshot's `kinds`."""
+Per-kind word bands and the logistics flag are Eagle Live's own gate settings and stay in the snapshot's `kinds`."""
 from __future__ import annotations
 
 import json
@@ -34,11 +34,11 @@ def _from_map(path: str) -> list[dict]:
 def _live() -> list[dict]:
     live: list[dict] = []
     try:
-        if os.environ.get("VIZIER_KIT_JSON"):
-            d = json.loads(Path(os.environ["VIZIER_KIT_JSON"]).read_text())
+        if os.environ.get("EAGLE_LIVE_KIT_JSON"):
+            d = json.loads(Path(os.environ["EAGLE_LIVE_KIT_JSON"]).read_text())
             live = d if isinstance(d, list) else d.get("entries", [])
-        elif os.environ.get("VIZIER_KIT_MAP"):
-            live = _from_map(os.environ["VIZIER_KIT_MAP"])
+        elif os.environ.get("EAGLE_LIVE_KIT_MAP"):
+            live = _from_map(os.environ["EAGLE_LIVE_KIT_MAP"])
     except (OSError, ValueError, ImportError):
         live = []   # an unreadable live kit falls back to the snapshot, never to nothing
     return live

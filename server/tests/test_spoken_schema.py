@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import vizier  # noqa: E402
+import eagle_live  # noqa: E402
 
 CONTENT = """# Eagle Eye in 100 Seconds
 ## 1 · Eagle Eye in 100 Seconds
@@ -29,19 +29,19 @@ SPOKEN = ["Eagle Eye, an open-source networking machine.",
 
 
 def test_speaker_script_shows_spoken_lines_only():
-    assert [s["lines"] for s in vizier.spoken_sections(CONTENT)] == [SPOKEN]
+    assert [s["lines"] for s in eagle_live.spoken_sections(CONTENT)] == [SPOKEN]
 
 
 def test_prompter_and_speaker_script_agree():
-    assert [k["lines"] for k in vizier.parse_takes(CONTENT)] == [SPOKEN]
+    assert [k["lines"] for k in eagle_live.parse_takes(CONTENT)] == [SPOKEN]
 
 
 def test_metadata_only_script_is_not_ready():
-    assert not vizier.spoken_complete("## 1 · x\nNote: Description line 1: github.com/a/b\nhttps://x.io/y\n<!-- a -->\n")
+    assert not eagle_live.spoken_complete("## 1 · x\nNote: Description line 1: github.com/a/b\nhttps://x.io/y\n<!-- a -->\n")
 
 
 def test_record_queue_order_is_stable_by_when_each_script_entered():
     """Tyler 12-07 "keep numbers": recording or a redo never re-sorts; a new script goes at the end."""
     row = lambda i, at, **k: {"id": i, "added_at": at, **k}
     items = [row("c", 3, state="recorded", done_at=9), row("a", 1), row("d", 4, state="redo", redo_at=1), row("b", 2), row("e", 5)]
-    assert [i["id"] for i in vizier.queue_order(items)] == ["a", "b", "c", "d", "e"]
+    assert [i["id"] for i in eagle_live.queue_order(items)] == ["a", "b", "c", "d", "e"]

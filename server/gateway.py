@@ -1,25 +1,25 @@
-"""Vizier gateway: many people on one host, each with their own Vizier.
+"""Eagle Live gateway: many people on one host, each with their own Eagle Live.
 
 Copied from JupyterHub (https://github.com/jupyterhub/jupyterhub): one public port, one single-user server per person
 spawned on demand behind a proxy under /user/<name>/, a per-user token, an admin API that adds and removes users, and an
-idle culler. Here the single-user server is the ordinary `vizier.py`, unchanged: each tenant gets its own process, its
-own VIZIER_DATA directory and its own port on 127.0.0.1, so nothing (scripts, queue, calls, transcripts, takes) is
+idle culler. Here the single-user server is the ordinary `eagle_live.py`, unchanged: each tenant gets its own process, its
+own EAGLE_LIVE_DATA directory and its own port on 127.0.0.1, so nothing (scripts, queue, calls, transcripts, takes) is
 shared, because nothing is in the same process or the same directory.
 
     python gateway.py add ann            # prints Ann's token and write secret ONCE (only a hash is kept)
-    python gateway.py serve              # http://127.0.0.1:8780 (VIZIER_GATEWAY_HOST / _PORT)
+    python gateway.py serve              # http://127.0.0.1:8780 (EAGLE_LIVE_GATEWAY_HOST / _PORT)
 
-Ann's clients use either base URL; every Vizier path works under it, HTTP, SSE and the /feed WebSocket alike:
+Ann's clients use either base URL; every Eagle Live path works under it, HTTP, SSE and the /feed WebSocket alike:
 
     https://host/t/ann            with  Authorization: Bearer <token>  (agents, curl, the MCP connector)
                                   or    ?token=<token> once in a browser (sets an HttpOnly cookie for /t/ann/)
     https://host/k/<token>        a capability URL for clients that cannot send a header (the desktop app's "server")
 
-The tenant's token never reaches its Vizier: the gateway checks it and forwards with that process's own internal token.
-POSTs that need Vizier's write secret send `X-Vizier-Write: <write secret>` as on a single install.
+The tenant's token never reaches its Eagle Live: the gateway checks it and forwards with that process's own internal token.
+POSTs that need Eagle Live's write secret send `X-Eagle-Live-Write: <write secret>` as on a single install.
 
-Admin API (Authorization: Bearer <admin token>; the token is VIZIER_GATEWAY_ADMIN_TOKEN or the file
-VIZIER_GATEWAY_ADMIN_TOKEN_FILE, and with neither set the admin API is off):
+Admin API (Authorization: Bearer <admin token>; the token is EAGLE_LIVE_GATEWAY_ADMIN_TOKEN or the file
+EAGLE_LIVE_GATEWAY_ADMIN_TOKEN_FILE, and with neither set the admin API is off):
     GET    /hub/api/tenants                    the tenants: id, created, running, idle seconds (never a token)
     POST   /hub/api/tenants {"id"}             add one; 201 with its token, write secret and URLs, shown once
     POST   /hub/api/tenants/<id>/rotate        a new token (the old one stops working at once)
@@ -28,14 +28,14 @@ VIZIER_GATEWAY_ADMIN_TOKEN_FILE, and with neither set the admin API is off):
     GET    /hub/health                         open: {ok, tenants, running}, counts only
 
 Settings (environment):
-    VIZIER_GATEWAY_ROOT        tenants.json and one data directory per tenant (default ~/.vizier-gateway)
-    VIZIER_GATEWAY_HOST/_PORT  listen address (default 127.0.0.1:8780)
-    VIZIER_GATEWAY_IDLE        stop a tenant's process after this many idle seconds with no open stream; 0 = never
+    EAGLE_LIVE_GATEWAY_ROOT        tenants.json and one data directory per tenant (default ~/.eagle-live-gateway)
+    EAGLE_LIVE_GATEWAY_HOST/_PORT  listen address (default 127.0.0.1:8780)
+    EAGLE_LIVE_GATEWAY_IDLE        stop a tenant's process after this many idle seconds with no open stream; 0 = never
                                (default 0). Its data stays; the next request starts it again (about a second).
-    VIZIER_GATEWAY_MAX_RUNNING at most this many tenant processes at once; the longest-idle one is stopped first (50)
-    VIZIER_GATEWAY_PASS_ENV    comma-separated VIZIER_* names copied from the gateway's environment into every tenant
-                               (for example VIZIER_STT,VIZIER_MEDIA). No other VIZIER_* setting of the operator reaches
-                               a tenant. A tenant's own settings go in <root>/tenants/<id>/vizier.env (KEY=VALUE).
+    EAGLE_LIVE_GATEWAY_MAX_RUNNING at most this many tenant processes at once; the longest-idle one is stopped first (50)
+    EAGLE_LIVE_GATEWAY_PASS_ENV    comma-separated EAGLE_LIVE_* names copied from the gateway's environment into every tenant
+                               (for example EAGLE_LIVE_STT,EAGLE_LIVE_MEDIA). No other EAGLE_LIVE_* setting of the operator reaches
+                               a tenant. A tenant's own settings go in <root>/tenants/<id>/eagle-live.env (KEY=VALUE).
 """
 from __future__ import annotations
 
@@ -57,12 +57,12 @@ import aiohttp
 from aiohttp import web
 
 HERE = Path(__file__).resolve().parent
-VIZIER_PY = HERE / "vizier.py"
+EAGLE_LIVE_PY = HERE / "eagle_live.py"
 TENANT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
-COOKIE = "vizier_t_{}"
+COOKIE = "eagle_live_t_{}"
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "trailers",
        "transfer-encoding", "upgrade", "host", "content-length"}
-START_TIMEOUT = float(os.environ.get("VIZIER_GATEWAY_START_TIMEOUT", "20"))
+START_TIMEOUT = float(os.environ.get("EAGLE_LIVE_GATEWAY_START_TIMEOUT", "20"))
 
 
 def sha(token: str) -> str:
@@ -70,7 +70,7 @@ def sha(token: str) -> str:
 
 
 def root_dir() -> Path:
-    return Path(os.environ.get("VIZIER_GATEWAY_ROOT") or Path.home() / ".vizier-gateway").expanduser()
+    return Path(os.environ.get("EAGLE_LIVE_GATEWAY_ROOT") or Path.home() / ".eagle-live-gateway").expanduser()
 
 
 class Registry:
@@ -145,14 +145,14 @@ def free_port() -> int:
 
 
 def tenant_env(reg: Registry, tid: str, port: int, internal: str) -> dict:
-    """A clean environment: the operator's VIZIER_* settings (scripts, commands, cameras, desks) never reach a tenant,
-    except the names in VIZIER_GATEWAY_PASS_ENV."""
-    passed = {x.strip() for x in os.environ.get("VIZIER_GATEWAY_PASS_ENV", "").split(",") if x.strip()}
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_") or k in passed}
+    """A clean environment: the operator's EAGLE_LIVE_* settings (scripts, commands, cameras, desks) never reach a tenant,
+    except the names in EAGLE_LIVE_GATEWAY_PASS_ENV."""
+    passed = {x.strip() for x in os.environ.get("EAGLE_LIVE_GATEWAY_PASS_ENV", "").split(",") if x.strip()}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_") or k in passed}
     d = reg.data_dir(tid)
-    env.update({"VIZIER_HOST": "127.0.0.1", "VIZIER_PORT": str(port), "VIZIER_DATA": str(d),
-                "VIZIER_TOKEN": internal, "VIZIER_WRITE_SECRET_FILE": str(d / "write-secret"),
-                "VIZIER_CONFIG": str(d / "vizier.env"), "VIZIER_TENANT": tid})
+    env.update({"EAGLE_LIVE_HOST": "127.0.0.1", "EAGLE_LIVE_PORT": str(port), "EAGLE_LIVE_DATA": str(d),
+                "EAGLE_LIVE_TOKEN": internal, "EAGLE_LIVE_WRITE_SECRET_FILE": str(d / "write-secret"),
+                "EAGLE_LIVE_CONFIG": str(d / "eagle-live.env"), "EAGLE_LIVE_TENANT": tid})
     return env
 
 
@@ -184,13 +184,13 @@ class Hub:
             t.port, t.internal = free_port(), secrets.token_urlsafe(24)
             env = tenant_env(self.reg, t.id, t.port, t.internal)
             log = open(self.reg.data_dir(t.id) / "server.log", "ab")
-            t.proc = await asyncio.create_subprocess_exec(sys.executable, str(VIZIER_PY), cwd=str(HERE), env=env,
+            t.proc = await asyncio.create_subprocess_exec(sys.executable, str(EAGLE_LIVE_PY), cwd=str(HERE), env=env,
                                                           stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log)
             log.close()
             deadline = time.time() + START_TIMEOUT
             while time.time() < deadline:
                 if t.proc.returncode is not None:
-                    raise web.HTTPBadGateway(text=f"tenant {t.id}: Vizier exited {t.proc.returncode} at start")
+                    raise web.HTTPBadGateway(text=f"tenant {t.id}: Eagle Live exited {t.proc.returncode} at start")
                 try:
                     async with self.session.get(f"http://127.0.0.1:{t.port}/health",
                                                 timeout=aiohttp.ClientTimeout(total=1)) as r:
@@ -201,7 +201,7 @@ class Hub:
                     pass
                 await asyncio.sleep(0.1)
             await self.stop(t)
-            raise web.HTTPGatewayTimeout(text=f"tenant {t.id}: Vizier did not answer /health in {START_TIMEOUT:.0f} s")
+            raise web.HTTPGatewayTimeout(text=f"tenant {t.id}: Eagle Live did not answer /health in {START_TIMEOUT:.0f} s")
 
     async def stop(self, t: Tenant) -> None:
         p = t.proc
@@ -215,13 +215,13 @@ class Hub:
             await p.wait()
 
     async def make_room(self, starting: str) -> None:
-        cap = int(os.environ.get("VIZIER_GATEWAY_MAX_RUNNING", "50"))
+        cap = int(os.environ.get("EAGLE_LIVE_GATEWAY_MAX_RUNNING", "50"))
         up = sorted((t for t in self.live.values() if t.running and t.id != starting), key=lambda t: (t.streams > 0, t.last))
         while len(up) >= cap and up and up[0].streams == 0:
             await self.stop(up.pop(0))
 
     async def cull(self) -> None:
-        idle = float(os.environ.get("VIZIER_GATEWAY_IDLE", "0"))
+        idle = float(os.environ.get("EAGLE_LIVE_GATEWAY_IDLE", "0"))
         if idle <= 0:
             return
         for t in list(self.live.values()):
@@ -238,8 +238,8 @@ def bearer(req) -> str:
 
 
 def admin_token() -> str:
-    tok = os.environ.get("VIZIER_GATEWAY_ADMIN_TOKEN", "")
-    f = os.environ.get("VIZIER_GATEWAY_ADMIN_TOKEN_FILE", "")
+    tok = os.environ.get("EAGLE_LIVE_GATEWAY_ADMIN_TOKEN", "")
+    f = os.environ.get("EAGLE_LIVE_GATEWAY_ADMIN_TOKEN_FILE", "")
     if not tok and f:
         try:
             tok = Path(f).expanduser().read_text().strip()
@@ -251,7 +251,7 @@ def admin_token() -> str:
 def require_admin(req) -> None:
     want = admin_token()
     if not want:
-        raise web.HTTPNotFound(text="admin API off: set VIZIER_GATEWAY_ADMIN_TOKEN or _FILE")
+        raise web.HTTPNotFound(text="admin API off: set EAGLE_LIVE_GATEWAY_ADMIN_TOKEN or _FILE")
     if not hmac.compare_digest(bearer(req), want):
         raise web.HTTPUnauthorized(text="admin token required")
 
@@ -419,7 +419,7 @@ async def by_name(req):
     tok = bearer(req) or q or req.cookies.get(COOKIE.format(tid), "")
     if not reg.check(tid, tok):
         raise web.HTTPUnauthorized(text="tenant token required: Authorization: Bearer <token>, ?token=, or /k/<token>/",
-                                   headers={"WWW-Authenticate": 'Bearer realm="vizier"'})
+                                   headers={"WWW-Authenticate": 'Bearer realm="eagle-live"'})
     req[PREFIX] = f"/t/{tid}"
     if q and req.method == "GET" and req.headers.get("Upgrade", "").lower() != "websocket":
         # a browser's first visit: keep the token in a cookie for /t/<id>/ and take it out of the address bar
@@ -486,11 +486,11 @@ def make_app(reg: Registry | None = None) -> web.Application:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Vizier gateway: one isolated Vizier per tenant behind one port")
+    ap = argparse.ArgumentParser(description="Eagle Live gateway: one isolated Eagle Live per tenant behind one port")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve")
-    s.add_argument("--host", default=os.environ.get("VIZIER_GATEWAY_HOST", "127.0.0.1"))
-    s.add_argument("--port", type=int, default=int(os.environ.get("VIZIER_GATEWAY_PORT", "8780")))
+    s.add_argument("--host", default=os.environ.get("EAGLE_LIVE_GATEWAY_HOST", "127.0.0.1"))
+    s.add_argument("--port", type=int, default=int(os.environ.get("EAGLE_LIVE_GATEWAY_PORT", "8780")))
     a = sub.add_parser("add")
     a.add_argument("id")
     sub.add_parser("list")

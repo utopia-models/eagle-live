@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ready-check.py: open every queue item in the real Vizier page, screenshot it with its text showing, and report the items that
+"""ready-check.py: open every queue item in the real Eagle Live page, screenshot it with its text showing, and report the items that
 do not render a script (the "No script" screen). Exit 1 when any fails; the failing ids are printed as JSON so the caller can pull them.
   python3 scripts/ready-check.py --server http://127.0.0.1:18787 --shots /tmp/ready [--secret-file F]  (needs playwright)"""
 import argparse, json, sys, urllib.request
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--server", default="http://127.0.0.1:18787")
-    ap.add_argument("--shots", default="/tmp/vizier-ready")
+    ap.add_argument("--shots", default="/tmp/eagle-live-ready")
     ap.add_argument("--chromium", help="browser executable when playwright's own build is not installed")
     a = ap.parse_args()
     shots = Path(a.shots); shots.mkdir(parents=True, exist_ok=True)

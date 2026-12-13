@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
-tmp = Path(tempfile.mkdtemp(prefix="vizier-prep-"))
+tmp = Path(tempfile.mkdtemp(prefix="eagle-live-prep-"))
 now = dt.datetime.now(dt.timezone.utc)
 ev = tmp / "ev.json"
 ev.write_text(json.dumps([{"summary": "AI interview: Mercor", "start": (now + dt.timedelta(hours=3)).isoformat(), "end": (now + dt.timedelta(hours=4)).isoformat()}]))
@@ -23,8 +23,8 @@ with wave.open(str(wav), "w") as w:
     w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i / 16000 * 2 * math.pi * 300)) if i % 64000 < 16000 else 0) for i in range(16000 * 100)))
 shots = Path(os.environ.get("SHOTS") or tmp); shots.mkdir(parents=True, exist_ok=True)
 port = free_port()
-env = {**os.environ, "VIZIER_DATA": str(tmp / "data"), "VIZIER_CAL_EVENTS_FILE": str(ev), "VIZIER_PRACTICE_PRELOAD": "0"}
-srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "vizier.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+env = {**os.environ, "EAGLE_LIVE_DATA": str(tmp / "data"), "EAGLE_LIVE_CAL_EVENTS_FILE": str(ev), "EAGLE_LIVE_PRACTICE_PRELOAD": "0"}
+srv = subprocess.Popen([sys.executable, str(ROOT / "server" / "eagle_live.py"), "--port", str(port)], env=env, cwd=ROOT / "server", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 S = f"http://127.0.0.1:{port}"
 for _ in range(60):
     try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
@@ -39,7 +39,7 @@ try:
         for name, (w, h) in {"1084x590": (1084, 590), "390x844": (390, 844)}.items():
             pg = b.new_page(viewport={"width": w, "height": h})
             posts = []
-            pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/api/vizier/voice" in r.url else None)
+            pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/api/eagle-live/voice" in r.url else None)
             pg.goto(S + "/app/"); pg.wait_for_selector("text=Calls", timeout=30000)
             pg.get_by_role("tab", name="Prep").click(); pg.wait_for_selector("text=Next interview", timeout=15000)
             pg.wait_for_selector("text=AI interview: Mercor", timeout=15000)

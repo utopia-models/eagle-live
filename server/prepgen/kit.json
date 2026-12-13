@@ -1,5 +1,5 @@
 {
-  "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote. Entry schema (also what resource-kit `interview_prep` entries export): id, qtypes, structure[], slots[{name,from,hint}], examples[{text,source}] (real answer text copied from the source, never invented), rules[], sources[]. Vizier prefers a live kit via VIZIER_KIT_JSON or VIZIER_KIT_MAP and falls back to this snapshot.",
+  "_about": "The three interview kit entries (utopia-models/resource-kit map.yaml, read 2026-12-10) distilled to the rules the generator prompts with and the copy gate checks. Each rule names its kit entry and source; none is a quote. Entry schema (also what resource-kit `interview_prep` entries export): id, qtypes, structure[], slots[{name,from,hint}], examples[{text,source}] (real answer text copied from the source, never invented), rules[], sources[]. Eagle Live prefers a live kit via EAGLE_LIVE_KIT_JSON or EAGLE_LIVE_KIT_MAP and falls back to this snapshot.",
   "entries": [
     {
       "id": "interview-ai-llm-agents",

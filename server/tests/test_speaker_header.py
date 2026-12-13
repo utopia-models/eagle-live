@@ -11,12 +11,12 @@ def load(tmp_path, monkeypatch):
     f.write_text("# Upwork Intro VSL · AI chief of staff · AI Automation Architect post · Take 1\n"
                  "\n"
                  "## [Host] Intro\nHi, I'm Alex.\n\n## [AI voice] Your post\nI read it.\n")
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(f)); monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(f)); monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
     for k in list(os.environ):
-        if k.startswith("VIZIER_") and k not in ("VIZIER_SPEAKER_SCRIPT", "VIZIER_DATA"):
+        if k.startswith("EAGLE_LIVE_") and k not in ("EAGLE_LIVE_SPEAKER_SCRIPT", "EAGLE_LIVE_DATA"):
             monkeypatch.delenv(k)
-    import vizier
-    return importlib.reload(vizier)
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def test_header_and_labelled_sections(tmp_path, monkeypatch):
@@ -47,7 +47,7 @@ def test_job_post_title(tmp_path, monkeypatch):
     """asks 2506: the job post title rides GET /speaker-script (post.md heading, run.json title, else the title line)."""
     m = load(tmp_path, monkeypatch)
     sp = tmp_path / "speaker-script.md"
-    sp.write_text("# Vizier speaker script: Clio expert to automate workflows (one-shot, #11180)\n\n## [Host] Intro\nHi.\n")
+    sp.write_text("# Eagle Live speaker script: Clio expert to automate workflows (one-shot, #11180)\n\n## [Host] Intro\nHi.\n")
     async def go():
         async with TestClient(TestServer(m.make_app())) as c:
             return await (await c.get("/speaker-script")).json()

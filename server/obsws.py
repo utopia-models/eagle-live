@@ -1,4 +1,4 @@
-"""One obs-websocket v5 request from the Vizier server (the take's start/stop; nothing else talks to OBS from here).
+"""One obs-websocket v5 request from the Eagle Live server (the take's start/stop; nothing else talks to OBS from here).
 
 `request(url, type, password)` opens the socket, identifies (with the auth challenge when OBS asks), sends ONE request,
 returns its response data and closes. A refused / unreachable OBS raises ObsError: a take that did not start says so.
@@ -28,7 +28,7 @@ async def request(url: str, req_type: str, password: str = "", timeout: float = 
                 a = (hello.get("d") or {}).get("authentication")
                 if a:
                     if not password:
-                        raise ObsError("OBS asks for a password and none is set (VIZIER_OBS_PASSWORD)")
+                        raise ObsError("OBS asks for a password and none is set (EAGLE_LIVE_OBS_PASSWORD)")
                     ident["authentication"] = _auth(password, a["salt"], a["challenge"])
                 await ws.send_json({"op": 1, "d": ident})
                 ok = await ws.receive_json()

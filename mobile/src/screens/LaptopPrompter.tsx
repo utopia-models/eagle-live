@@ -2,7 +2,7 @@
 // the line is moved only by his keys (Up / Down), every move is POSTed to /prompter/position (the cursor Eagle and the take's row_times follow; an unchanged one is
 // re-sent every 5 s), Right / Left step the queue (POST /queue/go). No take buttons: he starts and stops OBS himself; the position posts are what the take's row_times follow.
 // Arrow keys: the desktop app registers Up/Down/Left/Right/Tab as GLOBAL hotkeys (app/src/main.rs), so the page never sees them as key events; the app calls
-// window.vizierStep(+-1) / window.vizierPart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
+// window.eagleLiveStep(+-1) / window.eagleLivePart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
@@ -91,8 +91,8 @@ export default function LaptopPrompter() {
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey, true);   // one capture-phase listener (document + window would move twice)
-    const w = window as any; w.vizierStep = (d: number) => move(d); w.vizierPart = (d: number) => step(d > 0 ? 1 : -1);
-    return () => { window.removeEventListener("keydown", onKey, true); delete w.vizierStep; delete w.vizierPart; };
+    const w = window as any; w.eagleLiveStep = (d: number) => move(d); w.eagleLivePart = (d: number) => step(d > 0 ? 1 : -1);
+    return () => { window.removeEventListener("keydown", onKey, true); delete w.eagleLiveStep; delete w.eagleLivePart; };
   }, [move, step]);
   const act = useCallback((a: Act) => {
     switch (a) {

@@ -2,7 +2,7 @@
 import asyncio, importlib.util, os, queue, sys, time
 from pathlib import Path
 
-os.environ.setdefault("VIZIER_WRITE", "x")
+os.environ.setdefault("EAGLE_LIVE_WRITE", "x")
 spec = importlib.util.spec_from_file_location("call_stt", Path(__file__).with_name("call_stt.py"))
 C = importlib.util.module_from_spec(spec); sys.modules["call_stt"] = C; spec.loader.exec_module(C)
 

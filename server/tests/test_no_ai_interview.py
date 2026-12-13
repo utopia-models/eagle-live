@@ -1,5 +1,5 @@
-"""An interview that says "no AI" turns Vizier off for that call (ask 9452, Tyler 12-10: "when there's like an interview that says
-like no AI, then like Vizier acts in a different way, that is good"): the rule in the title, the brief or the invite notes arms the
+"""An interview that says "no AI" turns Eagle Live off for that call (ask 9452, Tyler 12-10: "when there's like an interview that says
+like no AI, then like Eagle Live acts in a different way, that is good"): the rule in the title, the brief or the invite notes arms the
 call in listen mode, refuses capture and draws no card; the next ordinary call is copilot again."""
 import datetime as dt
 import sys

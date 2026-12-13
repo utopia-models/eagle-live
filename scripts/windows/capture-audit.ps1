@@ -1,12 +1,12 @@
-# capture-audit.ps1: is Vizier invisible to screen capture right now? (issue 14720, the user 2026-11-17: "Vizier is
-# supposed to be invisible no matter what, only to me"). Run on ETH in the signed-in session (the vizier-pin task runs it
-# every minute; by hand over ssh: powershell -ExecutionPolicy Bypass -File C:\Users\Public\vizier\capture-audit.ps1).
+# capture-audit.ps1: is Eagle Live invisible to screen capture right now? (issue 14720, the user 2026-11-17: "Eagle Live is
+# supposed to be invisible no matter what, only to me"). Run on ETH in the signed-in session (the eagle-live-pin task runs it
+# every minute; by hand over ssh: powershell -ExecutionPolicy Bypass -File C:\Users\Public\eagle-live\capture-audit.ps1).
 #
-# One leg: every visible top-level window of vizier.exe (>= 50x50 px) reads WDA_EXCLUDEFROMCAPTURE (0x11) from
+# One leg: every visible top-level window of eagle-live.exe (>= 50x50 px) reads WDA_EXCLUDEFROMCAPTURE (0x11) from
 # GetWindowDisplayAffinity, the flag OBS display capture (DXGI and WGC), ffmpeg ddagrab, Chrome Remote Desktop and every
 # screenshot API honour. (The pixels leg compared a screen grab with the app's live.png; the snapshot path is deleted:
-# Vizier's own picture is one DevTools screenshot on request, fleet eagle/laptop/fast.py vizier.)
-# Output: one line, "capture-audit PASS|FAIL|SKIP ...", appended to C:\Users\Public\vizier\capture-audit.log (last 500
+# Eagle Live's own picture is one DevTools screenshot on request, fleet eagle/laptop/fast.py eagle-live.)
+# Output: one line, "capture-audit PASS|FAIL|SKIP ...", appended to C:\Users\Public\eagle-live\capture-audit.log (last 500
 # lines kept) and printed. Exit 0 PASS or SKIP, 1 FAIL. The capture is saved to capture-audit.png for a human to look at.
 param([string]$Server = "", [int]$Threshold = 8)
 $ErrorActionPreference = "Stop"
@@ -27,7 +27,7 @@ public class CA { public delegate bool EP(IntPtr h, IntPtr l);
       if(p==pid && IsWindowVisible(h)) o.Add(h); return true; }, IntPtr.Zero); return o; } }
 "@
 [CA]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null   # physical pixels, the same space as GetWindowRect
-$dir = "C:\Users\Public\vizier"; $log = Join-Path $dir "capture-audit.log"
+$dir = "C:\Users\Public\eagle-live"; $log = Join-Path $dir "capture-audit.log"
 function Say($verdict, $why) {
   $line = "$(Get-Date -Format o) capture-audit $verdict $why"
   $keep = @(); if (Test-Path $log) { $keep = @(Get-Content $log -Tail 499) }
@@ -36,8 +36,8 @@ function Say($verdict, $why) {
   exit ($(if ($verdict -eq "FAIL") { 1 } else { 0 }))
 }
 
-$procs = @(Get-Process vizier -ErrorAction SilentlyContinue)
-if (-not $procs) { Say "SKIP" "vizier.exe not running" }
+$procs = @(Get-Process eagle-live -ErrorAction SilentlyContinue)
+if (-not $procs) { Say "SKIP" "eagle-live.exe not running" }
 $main = [IntPtr]::Zero; $bad = @(); $seen = 0
 foreach ($p in $procs) {
   foreach ($h in [CA]::ForPid([uint32]$p.Id)) {
@@ -47,7 +47,7 @@ foreach ($p in $procs) {
     $t = New-Object System.Text.StringBuilder 256; [CA]::GetWindowText($h, $t, 256) | Out-Null
     $seen++
     if ($a -ne 0x11) { $bad += "hwnd $h '$t' affinity=0x$('{0:x}' -f $a)" }
-    if ($t.ToString() -eq "Eagle Live" -or $t.ToString() -eq "Utopia Vizier") { $main = $h; $mr = $r }
+    if ($t.ToString() -eq "Eagle Live" -or $t.ToString() -eq "Utopia Eagle Live") { $main = $h; $mr = $r }
   }
 }
 if ($bad) { Say "FAIL" ("affinity: " + ($bad -join "; ")) }

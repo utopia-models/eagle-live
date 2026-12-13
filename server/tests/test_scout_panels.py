@@ -1,5 +1,5 @@
-"""the deployment's issue 13798 ("Scout == Vizier"): a desk opens from Vizier, and
-the team's status shows in Vizier. The server side: /desks lists
+"""the deployment's issue 13798 ("Scout == Eagle Live"): a desk opens from Eagle Live, and
+the team's status shows in Eagle Live. The server side: /desks lists
 and opens desks through two commands, /agents summarizes a directory of liveness files. Nothing configured = the panel
 says so (never a made-up value)."""
 import asyncio
@@ -17,13 +17,13 @@ PY = sys.executable
 
 def load(tmp_path, monkeypatch, **env):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path))
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    import vizier
-    return importlib.reload(vizier)
+    import eagle_live
+    return importlib.reload(eagle_live)
 
 
 def test_settings_is_read_only_and_has_no_voice_agent(tmp_path, monkeypatch):
@@ -51,8 +51,8 @@ def test_desks_list_and_open_only_a_listed_desk(tmp_path, monkeypatch):
     listing.write_text(json.dumps([{"id": "upwork", "name": "Upwork", "agent": "upwork"},
                                    {"id": "cold-apps", "name": "Cold applications", "agent": "jobs"}]))
     opened = tmp_path / "opened.txt"
-    vz = load(tmp_path, monkeypatch, VIZIER_DESKS_CMD=f"cat {listing}",
-              VIZIER_DESK_OPEN_CMD=f"{PY} -c \"import sys; open('{opened}', 'a').write(sys.argv[1])\" {{id}}")
+    vz = load(tmp_path, monkeypatch, EAGLE_LIVE_DESKS_CMD=f"cat {listing}",
+              EAGLE_LIVE_DESK_OPEN_CMD=f"{PY} -c \"import sys; open('{opened}', 'a').write(sys.argv[1])\" {{id}}")
 
     async def go():
         async with TestClient(TestServer(vz.make_app())) as c:
@@ -74,7 +74,7 @@ def test_agents_summarize_each_liveness_file(tmp_path, monkeypatch):
         "externalEvent": "Upwork: a client reply"}}))
     (d / "jobs.json").write_text(json.dumps({"agent": "jobs", "fetchedAt": "2026-11-15T20:00:00Z"}))
     (d / "broken.json").write_text("{not json")
-    vz = load(tmp_path, monkeypatch, VIZIER_AGENTS_DIR=str(d))
+    vz = load(tmp_path, monkeypatch, EAGLE_LIVE_AGENTS_DIR=str(d))
 
     async def go():
         async with TestClient(TestServer(vz.make_app())) as c:
@@ -89,7 +89,7 @@ def test_agents_summarize_each_liveness_file(tmp_path, monkeypatch):
 def test_speaker_script_spoken_lines_and_no_changed_marks(tmp_path, monkeypatch):
     f = tmp_path / "ts.md"
     f.write_text("# v9\n\nShape: x\n\n## Do not say\n- no\n\n## 1 · Roadmap\n[horus] cue\nI am going.\nSecond line.\n")
-    vz = load(tmp_path, monkeypatch, VIZIER_SPEAKER_SCRIPT=str(f))
+    vz = load(tmp_path, monkeypatch, EAGLE_LIVE_SPEAKER_SCRIPT=str(f))
 
     async def go():
         async with TestClient(TestServer(vz.make_app())) as c:

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Dry run for the Calls tab: starts a fake call and posts a few made-up lines and two cards.
-Needs VIZIER_WRITE_SECRET (the write secret) in the environment; VIZIER_URL defaults to http://127.0.0.1:8786."""
+Needs EAGLE_LIVE_WRITE_SECRET (the write secret) in the environment; EAGLE_LIVE_URL defaults to http://127.0.0.1:8786."""
 import json, os, sys, time, urllib.request
 
-URL = os.environ.get("VIZIER_URL", "http://127.0.0.1:8786").rstrip("/")
-SECRET = os.environ.get("VIZIER_WRITE_SECRET", "")
+URL = os.environ.get("EAGLE_LIVE_URL", "http://127.0.0.1:8786").rstrip("/")
+SECRET = os.environ.get("EAGLE_LIVE_WRITE_SECRET", "")
 if not SECRET:
-    sys.exit("set VIZIER_WRITE_SECRET")
+    sys.exit("set EAGLE_LIVE_WRITE_SECRET")
 
 
 def post(path, body):
-    req = urllib.request.Request(URL + path, json.dumps(body).encode(), {"Content-Type": "application/json", "X-Vizier-Write": SECRET})
+    req = urllib.request.Request(URL + path, json.dumps(body).encode(), {"Content-Type": "application/json", "X-Eagle-Live-Write": SECRET})
     return json.load(urllib.request.urlopen(req, timeout=5))
 
 

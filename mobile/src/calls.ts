@@ -25,7 +25,7 @@ export function useCalls() {
       since.current = 0;
       while (!dead) {
         try {
-          const s: CallsState = await call("/api/vizier/calls/wait?since=" + since.current + "&timeout=20", undefined, 30000);
+          const s: CallsState = await call("/api/eagle-live/calls/wait?since=" + since.current + "&timeout=20", undefined, 30000);
           if (dead) return;
           since.current = s.updated_at || since.current; setSt(s); setErr("");
         } catch (e: any) { if (dead) return; setErr(String(e?.message ?? e)); await new Promise(r => setTimeout(r, 3000)); }

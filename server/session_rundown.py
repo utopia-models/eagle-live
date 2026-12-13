@@ -7,10 +7,10 @@ link, desk) and a Done / Skip with the outcome recorded. Prior art: broadcast ru
 agenda with a live now / next and outcomes.
 
 Sources, each one a function that can fail alone (a failed one is named in `errors`, the rest still render):
-  fleet     $VIZIER_DATA/session-sources.json, written by the fleet's queue feeder: {"t": epoch, "items": [{"id", "kind", "title", "why"?,
+  fleet     $EAGLE_LIVE_DATA/session-sources.json, written by the fleet's queue feeder: {"t": epoch, "items": [{"id", "kind", "title", "why"?,
             "usd"?, "minutes"?, "at"?: epoch, "ready"?: {"script_id"?, "link"?, "desk"?, "note"?}}]}. Kinds: terac, handshake, vsl,
             lead_video, account_video, network_video, loan, signing, call, task.
-  prompter  the script queue's ready scripts (server/vizier.py queue.json) -> one video block each, ready.script_id set.
+  prompter  the script queue's ready scripts (server/eagle_live.py queue.json) -> one video block each, ready.script_id set.
   calendar  today's events from /calendar/upcoming -> call blocks at their start time, with the Join link.
   plan      Eagle's session-plan.json items -> task blocks.
 Ranking: a timed block that is running or starts within DUE_MIN minutes comes first (it will not wait); then the blocks open any time, by

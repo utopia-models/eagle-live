@@ -1,4 +1,4 @@
-"""Replay test (2026-12-07): "[Vizier] is not at the front of the screen anymore ... whenever I click on the browser, it
+"""Replay test (2026-12-07): "[Eagle Live] is not at the front of the screen anymore ... whenever I click on the browser, it
 just goes behind the browser". Always-on-top is on by default, re-asserted on blur and on Alt+V; the pin button cannot
 turn it off."""
 import pathlib, re

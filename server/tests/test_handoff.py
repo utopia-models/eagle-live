@@ -1,4 +1,4 @@
-"""The hand-off (the user 2026-11-22): Down into [AI voice] -> POST /handoff runs VIZIER_HANDOFF_CMD once per take;
+"""The hand-off (the user 2026-11-22): Down into [AI voice] -> POST /handoff runs EAGLE_LIVE_HANDOFF_CMD once per take;
 POST /handoff {"done": true} (the voice agent's last line) stops the take through the /vsl switch."""
 import asyncio, importlib, os, sys, time
 from pathlib import Path
@@ -12,18 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @pytest.fixture
 def vz(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "speaker-script.md").write_text("# T\n\n## [Host] Intro\nHi.\n\n## [AI voice] Architecture diagram\nHere it is.\n")
-    monkeypatch.setenv("VIZIER_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
-    monkeypatch.setenv("VIZIER_HANDOFF_CMD", f"echo {{section}} {{line}} >> {tmp_path / 'ran.txt'}")
+    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
+    monkeypatch.setenv("EAGLE_LIVE_HANDOFF_CMD", f"echo {{section}} {{line}} >> {tmp_path / 'ran.txt'}")
     state = tmp_path / "rec.on"
-    monkeypatch.setenv("VIZIER_VSL_STATE", str(state))
-    monkeypatch.setenv("VIZIER_VSL_START_CMD", f"touch {state}")
-    monkeypatch.setenv("VIZIER_VSL_STOP_CMD", f"rm -f {state}")
-    import vizier
-    return importlib.reload(vizier), tmp_path
+    monkeypatch.setenv("EAGLE_LIVE_VSL_STATE", str(state))
+    monkeypatch.setenv("EAGLE_LIVE_VSL_START_CMD", f"touch {state}")
+    monkeypatch.setenv("EAGLE_LIVE_VSL_STOP_CMD", f"rm -f {state}")
+    import eagle_live
+    return importlib.reload(eagle_live), tmp_path
 
 
 def run(v, fn):
@@ -81,9 +81,9 @@ def test_done_stops_the_take(vz):
 
 
 def test_unconfigured_handoff_still_records_the_moment(vz, monkeypatch):
-    monkeypatch.delenv("VIZIER_HANDOFF_CMD")
-    import vizier
-    v = importlib.reload(vizier)
+    monkeypatch.delenv("EAGLE_LIVE_HANDOFF_CMD")
+    import eagle_live
+    v = importlib.reload(eagle_live)
     async def f(c):
         return await (await c.post("/handoff", json={"section": "s", "line": 3})).json()
     r = run(v, f)

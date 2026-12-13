@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""smoke.py: drive a BUILT vizier.exe on a real Windows box, the way its user does, before it is staged.
+"""smoke.py: drive a BUILT eagle-live.exe on a real Windows box, the way its user does, before it is staged.
 
-    python3 scripts/smoke/smoke.py --exe <vizier.exe> --host <ssh host of the Windows box> [--out DIR]
+    python3 scripts/smoke/smoke.py --exe <eagle-live.exe> --host <ssh host of the Windows box> [--out DIR]
         [--script FILE]
 
 What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0 only when every step passes):
-  1. Starts a Vizier server here (server/vizier.py, a temp VIZIER_DATA) holding a real script (--script), 25 desks and
+  1. Starts a Eagle Live server here (server/eagle_live.py, a temp EAGLE_LIVE_DATA) holding a real script (--script), 25 desks and
      25 agents (so every list is longer than the window), and a DRY VSL switch: start/stop only touch a state file, so
      Alt+R never reaches OBS. ssh -R makes it 127.0.0.1:<port> on the Windows box; ssh -L brings back the DevTools port.
-  2. Copies the exe to %PUBLIC%\\vizier\\smoke\\ and starts it in the signed-in user's desktop session (a scheduled
+  2. Copies the exe to %PUBLIC%\\eagle-live\\smoke\\ and starts it in the signed-in user's desktop session (a scheduled
      task) with `--smoke`: WebView2 opens a DevTools port in a profile of its own, no global shortcut is registered (the
-     user's own Vizier keeps running and keeps its keys), and `smoke_key` presses Alt+V / Alt+R through
+     user's own Eagle Live keeps running and keeps its keys), and `smoke_key` presses Alt+V / Alt+R through
      the same code the shortcuts run (main.rs hotkey()).
   3. Over the DevTools protocol, with real key and mouse-wheel input (Input.dispatchKeyEvent / dispatchMouseEvent):
      the page links to the server; the default view is VSLs; Tab visits
@@ -61,12 +61,12 @@ def fixture(d: Path, script: Path):
     (d / "desks.json").write_text(json.dumps(desks))
     (d / "scripts.md").write_text(script.read_text())
     state = d / "vsl-current.json"
-    return {"VIZIER_SPEAKER_SCRIPT": str(d / "scripts.md"),
-            "VIZIER_DATA": str(d / "data"), "VIZIER_SCRIPTS": str(d / "scripts.md"),
-            "VIZIER_AGENTS_DIR": str(d / "agents"), "VIZIER_DESKS_CMD": f"cat {shlex.quote(str(d / 'desks.json'))}",
-            "VIZIER_DESK_OPEN_CMD": "true",
-            "VIZIER_VSL_START_CMD": f"echo '{{}}' > {shlex.quote(str(state))}",
-            "VIZIER_VSL_STOP_CMD": f"rm -f {shlex.quote(str(state))}", "VIZIER_VSL_STATE": str(state)}, state
+    return {"EAGLE_LIVE_SPEAKER_SCRIPT": str(d / "scripts.md"),
+            "EAGLE_LIVE_DATA": str(d / "data"), "EAGLE_LIVE_SCRIPTS": str(d / "scripts.md"),
+            "EAGLE_LIVE_AGENTS_DIR": str(d / "agents"), "EAGLE_LIVE_DESKS_CMD": f"cat {shlex.quote(str(d / 'desks.json'))}",
+            "EAGLE_LIVE_DESK_OPEN_CMD": "true",
+            "EAGLE_LIVE_VSL_START_CMD": f"echo '{{}}' > {shlex.quote(str(state))}",
+            "EAGLE_LIVE_VSL_STOP_CMD": f"rm -f {shlex.quote(str(state))}", "EAGLE_LIVE_VSL_STATE": str(state)}, state
 
 
 class CDP:
@@ -128,7 +128,7 @@ async def until(fn, secs=10, step=0.2):
     return v
 
 
-MODE = "document.body.dataset.mode + '/' + (window.vizierPanels ? '' : '') + (document.querySelector('header .tab.on')||{}).id"
+MODE = "document.body.dataset.mode + '/' + (window.eagleLivePanels ? '' : '') + (document.querySelector('header .tab.on')||{}).id"
 
 
 async def scroll_check(c, out, sel, name):
@@ -156,7 +156,7 @@ async def sel_visible(c, pid):
 
 async def drive(c: CDP, out: Path, state: Path):
     await c.call("Page.enable"); await c.call("Runtime.enable"); await c.call("Log.enable")
-    ok("the page loaded", await until(lambda: c.js("!!window.vizierPanels"), 20))
+    ok("the page loaded", await until(lambda: c.js("!!window.eagleLivePanels"), 20))
     ok("the page linked to the server (feed)", await until(lambda: c.js("document.getElementById('dot').classList.contains('on')"), 15))
     got = await until(lambda: c.js("document.querySelectorAll('#p-tscript .row').length > 0"), 15)
     why = "" if got else await c.js("fetch(SERVER + '/speaker-script').then(r => r.status + ' ' + r.headers.get('access-control-allow-origin')).catch(e => 'fetch error: ' + e)")
@@ -166,13 +166,13 @@ async def drive(c: CDP, out: Path, state: Path):
     await c.shot(out, "start")
 
     # ---- Tab: CALLS -> SETTINGS -> VSLs -> CALLS (the tabs are exactly VSLs, Calls, SETTINGS: UTO-8666)
-    await c.js("window.vizierPanels.goTab('calls')"); await asyncio.sleep(0.25)
+    await c.js("window.eagleLivePanels.goTab('calls')"); await asyncio.sleep(0.25)
     seen = []
     for _ in range(3):
         await c.key("Tab"); await asyncio.sleep(0.25)
         m = await c.js("document.body.dataset.mode")
         seen.append(m); await c.shot(out, f"tab-{m}")
-    want = ["settings", "tscript", "calls"]   # DESKS and AGENTS are gone; the diagram and app are Chrome tabs, not Vizier tabs
+    want = ["settings", "tscript", "calls"]   # DESKS and AGENTS are gone; the diagram and app are Chrome tabs, not Eagle Live tabs
     labels = await c.js("[...document.querySelectorAll('header .tab:not([hidden])')].map(t=>t.textContent)")
     ok("Tab visits SETTINGS, VSLs and back to CALLS; the tabs are exactly VSLs, Calls, SETTINGS",
        seen == want and labels == ["VSLs", "Calls", "SETTINGS"], " > ".join(seen) + f"; tabs {labels}")
@@ -180,11 +180,11 @@ async def drive(c: CDP, out: Path, state: Path):
     # ---- every tab to the bottom: wheel, then keys with the selection on screen
 
     for tab, pid in (("settings", "p-settings"),):
-        await c.js(f"window.vizierPanels.goTab('{tab}')"); await asyncio.sleep(0.6)
+        await c.js(f"window.eagleLivePanels.goTab('{tab}')"); await asyncio.sleep(0.6)
         await until(lambda: c.js(f"document.querySelectorAll('#{pid} .row').length > 1"), 8)
         await scroll_check(c, out, f"#{pid}", tab.upper())
         n = await c.js(f"document.querySelectorAll('#{pid} .row').length")
-        await c.js(f"window.vizierPanels.panel['{tab}'].sel = 0; document.getElementById('{pid}').scrollTop = 0")
+        await c.js(f"window.eagleLivePanels.panel['{tab}'].sel = 0; document.getElementById('{pid}').scrollTop = 0")
         await c.js("drawSettings()" if tab == "settings" else "drawDesks()")
         bad = []
         for i in range(n + 1):
@@ -192,17 +192,17 @@ async def drive(c: CDP, out: Path, state: Path):
             if not (v and v["in"]): bad.append((i, v))
             if i < n: await c.key("ArrowDown")
         await c.shot(out, f"{tab}-arrows-bottom")
-        last = await c.js(f"window.vizierPanels.panel['{tab}'].sel")
+        last = await c.js(f"window.eagleLivePanels.panel['{tab}'].sel")
         ok(f"{tab.upper()}: arrow-down reaches the last row, and the selected row is on screen at every step",
            not bad and last == n - 1, f"{n} rows, last sel {last}" + (f", off screen at {bad[:2]}" if bad else ""))
-        # the global Down (main.rs -> vizierStep), the path the laptop takes while another app has focus
-        await c.js(f"window.vizierPanels.panel['{tab}'].sel = 0; document.getElementById('{pid}').scrollTop = 0; " + ("drawSettings()" if tab == "settings" else "drawDesks()"))
-        for _ in range(n): await c.js("window.vizierStep(1)")
+        # the global Down (main.rs -> eagleLiveStep), the path the laptop takes while another app has focus
+        await c.js(f"window.eagleLivePanels.panel['{tab}'].sel = 0; document.getElementById('{pid}').scrollTop = 0; " + ("drawSettings()" if tab == "settings" else "drawDesks()"))
+        for _ in range(n): await c.js("window.eagleLiveStep(1)")
         v = await sel_visible(c, pid)
-        ok(f"{tab.upper()}: the global Down (vizierStep) keeps the selected row on screen", v and v["in"], str(v))
+        ok(f"{tab.upper()}: the global Down (eagleLiveStep) keeps the selected row on screen", v and v["in"], str(v))
 
     # ---- Speaker Script: his spoken lines, read-only; arrows step the marked line
-    await c.js("window.vizierPanels.goTab('tscript')"); await asyncio.sleep(0.6)
+    await c.js("window.eagleLivePanels.goTab('tscript')"); await asyncio.sleep(0.6)
     await until(lambda: c.js("document.querySelectorAll('#p-tscript .row').length > 1"), 8)
     ts = await c.js("(()=>{const p=document.getElementById('p-tscript'),rs=[...p.querySelectorAll('.row')],r=rs[0]&&rs[0].getBoundingClientRect(),a=p.getBoundingClientRect();"
                     "return {n:rs.length,first:rs[0]&&rs[0].textContent.slice(0,40),on:r&&r.top>=a.top-1&&r.top<a.bottom,sel:p.querySelectorAll('.sel,.cur,.now').length,"
@@ -211,11 +211,11 @@ async def drive(c: CDP, out: Path, state: Path):
        bool(ts) and ts["n"] > 5 and ts["on"] and ts["sel"] == 1 and ts["unspoken"] == 0 and ts["top"] == 0, str(ts))
     ok("Speaker Script is longer than the window (so scrolling is tested)", ts["sh"] > ts["ch"] + 1, f"{ts['sh']} > {ts['ch']}")
     ok("Speaker Script: no title row inside the script (the first row is a section heading, never the script title; the title lives only in #jobhdr)",
-       await c.js("(()=>{const p=document.getElementById('p-tscript'),d=window.vizierPanels.panel.tscript.data,f=[...p.children].find(x=>!x.classList.contains('stale'));const t=((d&&(d.title||d.source))||'').trim();return !!f&&!!t&&f.textContent.trim()!==t})()"), "first child of #p-tscript")
+       await c.js("(()=>{const p=document.getElementById('p-tscript'),d=window.eagleLivePanels.panel.tscript.data,f=[...p.children].find(x=>!x.classList.contains('stale'));const t=((d&&(d.title||d.source))||'').trim();return !!f&&!!t&&f.textContent.trim()!==t})()"), "first child of #p-tscript")
     for _ in range(4): await c.key("ArrowDown")
-    await c.js("window.vizierTop()"); await asyncio.sleep(0.3)
+    await c.js("window.eagleLiveTop()"); await asyncio.sleep(0.3)
     top = await c.js("(()=>{const p=document.getElementById('p-tscript');return {cur:[...p.querySelectorAll('.row')].findIndex(x=>x.classList.contains('cur')),top:p.scrollTop,mode:document.body.dataset.mode}})()")
-    ok("Top button (vizierTop) lights line 0 of the Speaker Script, scrolls to the top and stays on the tab", top["cur"] == 0 and top["top"] == 0 and top["mode"] == "tscript", str(top))
+    ok("Top button (eagleLiveTop) lights line 0 of the Speaker Script, scrolls to the top and stays on the tab", top["cur"] == 0 and top["top"] == 0 and top["mode"] == "tscript", str(top))
     for _ in range(4): await c.key("ArrowDown")
     await c.key("Enter"); await asyncio.sleep(0.5)
     ro = await c.js("(()=>{const p=document.getElementById('p-tscript');return {sel:p.querySelectorAll('.sel,.cur,.now').length,mode:document.body.dataset.mode}})()")
@@ -223,16 +223,16 @@ async def drive(c: CDP, out: Path, state: Path):
     ok("Speaker Script: arrows and Enter step the marked line and stay on the tab", ro["sel"] >= 1 and ro["mode"] == "tscript", str(ro))
     await c.js("document.getElementById('p-tscript').scrollTop = 0"); await scroll_check(c, out, "#p-tscript", "Speaker Script")
     # edit one line on the server's copy: it shows up, with no 'changed HH:MM' mark
-    f = Path(FIX["VIZIER_SPEAKER_SCRIPT"]); f.write_text(f.read_text().replace("Middle line 2.", "Middle line 2, edited by the smoke."))
+    f = Path(FIX["EAGLE_LIVE_SPEAKER_SCRIPT"]); f.write_text(f.read_text().replace("Middle line 2.", "Middle line 2, edited by the smoke."))
     shown = await until(lambda: c.js("document.getElementById('p-tscript').textContent.includes('edited by the smoke')"), 12)
     ok("Speaker Script shows the edited line and no 'changed HH:MM' mark", shown and not await c.js("/changed \\d{1,2}:\\d\\d/.test(document.getElementById('p-tscript').textContent)"))
 
     # ---- every SETTINGS row that can change: change it, then change it back
-    await c.js("window.vizierPanels.goTab('settings')"); await asyncio.sleep(0.6)
-    rows = await c.js("window.vizierPanels.settingRows().map(r=>({k:r.k,ro:!!r.ro}))")
+    await c.js("window.eagleLivePanels.goTab('settings')"); await asyncio.sleep(0.6)
+    rows = await c.js("window.eagleLivePanels.settingRows().map(r=>({k:r.k,ro:!!r.ro}))")
     for i, r in enumerate(rows):
         if r["ro"]: continue
-        await c.js(f"window.vizierPanels.panel.settings.sel = {i}; drawSettings()")
+        await c.js(f"window.eagleLivePanels.panel.settings.sel = {i}; drawSettings()")
         before = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
         await c.key("ArrowRight"); await asyncio.sleep(0.5)
         after = await c.js(f"document.querySelectorAll('#p-settings .row')[{i}].querySelector('.v').textContent")
@@ -257,30 +257,30 @@ async def drive(c: CDP, out: Path, state: Path):
 async def run(a):
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.png"): f.unlink()
-    tmp = Path(tempfile.mkdtemp(prefix="vizier-smoke-"))
+    tmp = Path(tempfile.mkdtemp(prefix="eagle-live-smoke-"))
     env, state = fixture(tmp, Path(a.script)); FIX.update(env)
     sport, cport = free_port(), a.cdp_port
-    srv = subprocess.Popen([sys.executable, str(REPO / "server" / "vizier.py"), "--host", "127.0.0.1", "--port", str(sport)],
+    srv = subprocess.Popen([sys.executable, str(REPO / "server" / "eagle_live.py"), "--host", "127.0.0.1", "--port", str(sport)],
                            env={**os.environ, **env}, stdout=subprocess.DEVNULL, stderr=open(tmp / "server.log", "w"))
     tun = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", "-o", "ExitOnForwardFailure=yes", "-N",
                             "-R", f"127.0.0.1:{a.remote_port}:127.0.0.1:{sport}", "-L", f"127.0.0.1:{cport}:127.0.0.1:{cport}", a.host])
-    d = r"C:\Users\Public\vizier\smoke"
+    d = r"C:\Users\Public\eagle-live\smoke"
     # "ui": "bundled": the loader (app/ui/index.html) opens the exe's own app.html, never the page the live server serves
     cfg = {"server": f"http://127.0.0.1:{a.remote_port}", "ui": "bundled", "hideLabels": ["scout"]}
     try:
-        r = ps(a.host, f"New-Item -ItemType Directory -Force '{d}' | Out-Null; Stop-ScheduledTask vizier-smoke -ErrorAction SilentlyContinue; "
-                       f"Get-CimInstance Win32_Process -Filter \"name='vizier.exe'\" | Where-Object {{ $_.CommandLine -match '--smoke' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; 'ready'")
+        r = ps(a.host, f"New-Item -ItemType Directory -Force '{d}' | Out-Null; Stop-ScheduledTask eagle-live-smoke -ErrorAction SilentlyContinue; "
+                       f"Get-CimInstance Win32_Process -Filter \"name='eagle-live.exe'\" | Where-Object {{ $_.CommandLine -match '--smoke' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; 'ready'")
         if "ready" not in r.stdout: return ok("the Windows box is reachable", False, r.stderr.strip()[:200])
         (tmp / "smoke.json").write_text(json.dumps(cfg))
         (tmp / "window.json").write_text('{"x":60,"y":40,"w":900,"h":760}')   # a reader-sized window: the slot (or a rect an earlier run left) is too small to test scrolling in
-        for src, dst in ((a.exe, "vizier.exe"), (tmp / "smoke.json", "smoke.json"), (tmp / "window.json", "window.json")):
-            cp = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", str(src), f"{a.host}:C:/Users/Public/vizier/smoke/{dst}"], capture_output=True, text=True)
+        for src, dst in ((a.exe, "eagle-live.exe"), (tmp / "smoke.json", "smoke.json"), (tmp / "window.json", "window.json")):
+            cp = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", str(src), f"{a.host}:C:/Users/Public/eagle-live/smoke/{dst}"], capture_output=True, text=True)
             if cp.returncode: return ok(f"copy {dst} to the box", False, cp.stderr.strip()[:200])
-        user = a.user or ps(a.host, "(Get-ScheduledTask vizier-app).Principal.UserId").stdout.strip()
-        r = ps(a.host, f"""$a = New-ScheduledTaskAction -Execute '{d}\\vizier.exe' -Argument '--smoke --smoke-port={cport} --config={d}\\smoke.json' -WorkingDirectory '{d}'
+        user = a.user or ps(a.host, "(Get-ScheduledTask eagle-live-app).Principal.UserId").stdout.strip()
+        r = ps(a.host, f"""$a = New-ScheduledTaskAction -Execute '{d}\\eagle-live.exe' -Argument '--smoke --smoke-port={cport} --config={d}\\smoke.json' -WorkingDirectory '{d}'
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::FromMinutes(15))
 $p = New-ScheduledTaskPrincipal -UserId '{user}' -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName vizier-smoke -Action $a -Settings $s -Principal $p -Force | Out-Null; Start-ScheduledTask vizier-smoke; 'started'""")
+Register-ScheduledTask -TaskName eagle-live-smoke -Action $a -Settings $s -Principal $p -Force | Out-Null; Start-ScheduledTask eagle-live-smoke; 'started'""")
         if not ok("the built exe started in the user's session (--smoke)", "started" in r.stdout, (r.stderr or r.stdout).strip()[:200]): return
         async with aiohttp.ClientSession() as http:
             async def page():
@@ -300,18 +300,18 @@ Register-ScheduledTask -TaskName vizier-smoke -Action $a -Settings $s -Principal
                 for l in list(dict.fromkeys(c.log))[:15]: print("  page log:", l)
                 pump.cancel()
     finally:
-        ps(a.host, "Stop-ScheduledTask vizier-smoke -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \"name='vizier.exe'\" | "
+        ps(a.host, "Stop-ScheduledTask eagle-live-smoke -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \"name='eagle-live.exe'\" | "
                    "Where-Object { $_.CommandLine -match '--smoke' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
-                   "Unregister-ScheduledTask vizier-smoke -Confirm:$false -ErrorAction SilentlyContinue")
+                   "Unregister-ScheduledTask eagle-live-smoke -Confirm:$false -ErrorAction SilentlyContinue")
         tun.terminate(); srv.terminate()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--exe", required=True); ap.add_argument("--host", required=True)
-    ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "vizier-smoke"))
+    ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "eagle-live-smoke"))
     ap.add_argument("--script", default=str(Path(__file__).with_name("sample-script.md")))
-    ap.add_argument("--user", default="", help="Windows user the app runs as (default: the vizier-app task's)")
+    ap.add_argument("--user", default="", help="Windows user the app runs as (default: the eagle-live-app task's)")
     ap.add_argument("--cdp-port", type=int, default=9339); ap.add_argument("--remote-port", type=int, default=18799)
     a = ap.parse_args()
     asyncio.run(run(a))

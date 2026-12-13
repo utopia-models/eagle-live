@@ -11,13 +11,13 @@ Eagle Live is the screen. Everything that hears or thinks lives outside it and t
 ## The call path
 
 ```
- capture/vizier_capture.py (laptop: `them` = what the computer plays, `me` = the mic)
+ capture/eagle_live_capture.py (laptop: `them` = what the computer plays, `me` = the mic)
    ──publishes──▶ LiveKit room call-<uuid> (one per call, opened by POST /calls, deleted at call end)
    ──subscribes──▶ stt/call_stt.py (one streaming recognizer per track)
    ──POST /calls/transcript──▶ Eagle Live server ──▶ Calls tab
 ```
 
-With `VIZIER_MEDIA=local` (the default) there is no media server and no room: a connector posts lines itself. Eagle Live
+With `EAGLE_LIVE_MEDIA=local` (the default) there is no media server and no room: a connector posts lines itself. Eagle Live
 never joins an agent's voice room; the old talk room (talk.js, Alt+E / Alt+M, `/talk/*`) and the raw-PCM
 `calls_cap.py` capture are deleted.
 
@@ -38,12 +38,12 @@ A raise without a notice leaves the default in place. This is a product setting,
 - **Seq restarts per call.** A window that connects mid-call gets the call's last 8 lines; windows dedupe by `seq`.
 - **Call audio never reaches the server.** It goes from the capture agent to the call's own room and the STT worker; the
   server gets text. Practice answers are the exception: the practice page uploads the answer's audio for transcription.
-- **Model keys are the customer's.** The mock interviewer, debrief and Prep packs call the model `VIZIER_LLM` names
-  (`cli`, `anthropic`, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `VIZIER_TOKEN` to
+- **Model keys are the customer's.** The mock interviewer, debrief and Prep packs call the model `EAGLE_LIVE_LLM` names
+  (`cli`, `anthropic`, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `EAGLE_LIVE_TOKEN` to
   stop anyone else on the network from posting to your screen.
 
 ## Latency
 
 `POST /lines` takes an optional `t_audio_end` (epoch seconds when the speech ended); the line then carries `final_s`
 (time from end of speech to the line on the server), and `POST /bullets` with `t_audio_end` shows the time to the
-bullets on the card. Both land in `$VIZIER_LOG` (jsonl), so p50/p90 are read from the log, not estimated.
+bullets on the card. Both land in `$EAGLE_LIVE_LOG` (jsonl), so p50/p90 are read from the log, not estimated.

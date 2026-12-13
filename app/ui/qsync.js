@@ -10,7 +10,7 @@ let pullAt = 0, headSent = false, SERVER = "", rev = -1, etag = "", have = false
 let lastPos = "", lastPosAt = 0, posFlight = 0, posPending = null;
 const idbp = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 let dbp = null;
-const db = () => dbp || (dbp = new Promise((res, rej) => { const o = indexedDB.open("vizier-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); }));
+const db = () => dbp || (dbp = new Promise((res, rej) => { const o = indexedDB.open("eagle-live-lq", 1); o.onupgradeneeded = () => { o.result.createObjectStore("rows", { keyPath: "id" }); o.result.createObjectStore("meta"); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); }));
 async function store(d) {   // rows + the order + rev in ONE transaction: the page never reads half a delta
   try {
     const x = await db(), t = x.transaction(["rows", "meta"], "readwrite"), rows = t.objectStore("rows"), meta = t.objectStore("meta");

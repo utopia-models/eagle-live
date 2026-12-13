@@ -40,9 +40,9 @@ def test_rehearsal_replays_a_call_and_reports(tmp_path):
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
     (tmp_path / "sec").write_text("sek\n")
     import os
-    env = {k: v for k, v in os.environ.items() if not k.startswith("VIZIER_")}
-    env.update(VIZIER_DATA=str(tmp_path / "d"), VIZIER_WRITE_SECRET_FILE=str(tmp_path / "sec"))
-    srv = subprocess.Popen([sys.executable, str(ROOT / "server/vizier.py"), "--port", str(port)], env=env)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
+    env.update(EAGLE_LIVE_DATA=str(tmp_path / "d"), EAGLE_LIVE_WRITE_SECRET_FILE=str(tmp_path / "sec"))
+    srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)], env=env)
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -64,7 +64,7 @@ def test_rehearsal_replays_a_call_and_reports(tmp_path):
                     if l["speaker"] == "THEM" and l["text"].endswith("?") and l["id"] not in seen:
                         seen.add(l["id"])
                         req = urllib.request.Request(url + "/calls/card", data=json.dumps({"asked": l["text"], "say": "an answer", "next": ""}).encode(),
-                                                     headers={"Content-Type": "application/json", "X-Vizier-Write": "sek"})
+                                                     headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "sek"})
                         urllib.request.urlopen(req).read()
                 time.sleep(0.1)
         threading.Thread(target=copilot, daemon=True).start()

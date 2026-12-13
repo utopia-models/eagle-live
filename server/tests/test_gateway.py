@@ -1,5 +1,5 @@
-"""The gateway (server/gateway.py): many tenants on one host, one real vizier.py process each, nothing shared.
-These tests start real tenant processes, so they also prove an unchanged vizier.py runs behind the prefix."""
+"""The gateway (server/gateway.py): many tenants on one host, one real eagle_live.py process each, nothing shared.
+These tests start real tenant processes, so they also prove an unchanged eagle_live.py runs behind the prefix."""
 import asyncio
 import json
 import os
@@ -20,10 +20,10 @@ A = {"Authorization": f"Bearer {ADMIN}"}
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     for k in list(os.environ):
-        if k.startswith("VIZIER_"):
+        if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("VIZIER_GATEWAY_ROOT", str(tmp_path / "gw"))
-    monkeypatch.setenv("VIZIER_GATEWAY_ADMIN_TOKEN", ADMIN)
+    monkeypatch.setenv("EAGLE_LIVE_GATEWAY_ROOT", str(tmp_path / "gw"))
+    monkeypatch.setenv("EAGLE_LIVE_GATEWAY_ADMIN_TOKEN", ADMIN)
     return tmp_path
 
 
@@ -65,7 +65,7 @@ def test_admin_api_needs_the_admin_token_and_shows_no_token(env):
 def test_two_tenants_share_nothing(env):
     async def f(c):
         ann, bob = await add(c, "ann"), await add(c, "bob")
-        wa = {**bear(ann), "X-Vizier-Write": ann["write_secret"]}
+        wa = {**bear(ann), "X-Eagle-Live-Write": ann["write_secret"]}
         assert (await c.post("/t/ann/calls/start", json={"title": "Ann's call"}, headers=wa)).status == 200
         assert (await c.post("/t/ann/lines", json={"ch": "them", "text": "What is your rate?"}, headers=bear(ann))).status == 200
         q = await c.post("/t/ann/queue", headers=wa, json={"source": "t", "items": [{"id": "s1", "title": "Ann", "text": "## [Me] Intro\nHi Sam,"}]})
@@ -75,7 +75,7 @@ def test_two_tenants_share_nothing(env):
         b_q = await (await c.get("/t/bob/queue", headers=bear(bob))).json()
         a_q = await (await c.get("/t/ann/queue", headers=bear(ann))).json()
         # Ann's write secret does not write to Bob, and Ann's token does not open Bob's path
-        cross_w = await c.post("/t/bob/queue", headers={**bear(bob), "X-Vizier-Write": ann["write_secret"]},
+        cross_w = await c.post("/t/bob/queue", headers={**bear(bob), "X-Eagle-Live-Write": ann["write_secret"]},
                                json={"source": "t", "items": [{"id": "x", "title": "x", "text": "## x\nhi"}]})
         cross_t = await c.get("/t/bob/health", headers=bear(ann))
         return a_txt, b_txt, a_q, b_q, cross_w.status, cross_t.status
@@ -96,13 +96,13 @@ def test_auth_forms_cookie_capability_url_and_redirects(env):
         page = await c.get("/t/ann/")
         cap = await c.get(f"/k/{ann['token']}/health")
         wrongkey = await c.get("/k/nope/health")
-        app = await c.get("/t/ann/app", allow_redirects=False)     # vizier.py redirects /app -> /app/
+        app = await c.get("/t/ann/app", allow_redirects=False)     # eagle_live.py redirects /app -> /app/
         return none.status, first.status, first.headers.get("Location"), first.cookies, after.status, \
             await page.text(), cap.status, wrongkey.status, app.headers.get("Location")
     none, st, loc, cookies, after, page, cap, wrongkey, app_loc = run(f)
-    assert none == 401 and st == 302 and loc == "/t/ann/" and "vizier_t_ann" in cookies
-    assert cookies["vizier_t_ann"]["path"] == "/t/ann/" and cookies["vizier_t_ann"]["httponly"]
-    assert after == 200 and "<title>Vizier</title>" in page
+    assert none == 401 and st == 302 and loc == "/t/ann/" and "eagle_live_t_ann" in cookies
+    assert cookies["eagle_live_t_ann"]["path"] == "/t/ann/" and cookies["eagle_live_t_ann"]["httponly"]
+    assert after == 200 and "<title>Eagle Live</title>" in page
     assert cap == 200 and wrongkey == 401
     assert app_loc == "/t/ann/app/"
 
@@ -110,7 +110,7 @@ def test_auth_forms_cookie_capability_url_and_redirects(env):
 def test_feed_websocket_through_the_gateway(env):
     async def f(c):
         ann = await add(c, "ann")
-        await c.post("/t/ann/calls/start", json={}, headers={**bear(ann), "X-Vizier-Write": ann["write_secret"]})
+        await c.post("/t/ann/calls/start", json={}, headers={**bear(ann), "X-Eagle-Live-Write": ann["write_secret"]})
         ws = await c.ws_connect(f"/k/{ann['token']}/feed")
         first = await ws.receive_json(timeout=5)
         await c.post("/t/ann/lines", json={"ch": "me", "text": "hello there"}, headers=bear(ann))
@@ -124,15 +124,15 @@ def test_feed_websocket_through_the_gateway(env):
 
 
 def test_tenant_process_is_isolated_from_the_operator(env, monkeypatch):
-    monkeypatch.setenv("VIZIER_SPEAKER_SCRIPT", "/etc/operator-only.md")
-    monkeypatch.setenv("VIZIER_STT", "off")
-    monkeypatch.setenv("VIZIER_GATEWAY_PASS_ENV", "VIZIER_STT")
+    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", "/etc/operator-only.md")
+    monkeypatch.setenv("EAGLE_LIVE_STT", "off")
+    monkeypatch.setenv("EAGLE_LIVE_GATEWAY_PASS_ENV", "EAGLE_LIVE_STT")
     reg = gw.Registry(env / "gw")
     reg.add("ann")
     e = gw.tenant_env(reg, "ann", 1234, "internal")
-    assert "VIZIER_SPEAKER_SCRIPT" not in e and e["VIZIER_STT"] == "off"
-    assert e["VIZIER_DATA"] == str(env / "gw" / "tenants" / "ann") and e["VIZIER_HOST"] == "127.0.0.1"
-    assert e["VIZIER_TOKEN"] == "internal"
+    assert "EAGLE_LIVE_SPEAKER_SCRIPT" not in e and e["EAGLE_LIVE_STT"] == "off"
+    assert e["EAGLE_LIVE_DATA"] == str(env / "gw" / "tenants" / "ann") and e["EAGLE_LIVE_HOST"] == "127.0.0.1"
+    assert e["EAGLE_LIVE_TOKEN"] == "internal"
 
     async def f(c):
         ann = await add(c, "bob")

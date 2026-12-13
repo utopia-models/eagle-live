@@ -1,8 +1,8 @@
 // Up / Down / PageUp / PageDown scroll the screen in front (Prep, Session, Calendar). Tyler 12-11: "I can't even scroll up and down on the prep tab."
 // Why it broke: the desktop app (app/src/main.rs, plain_keys) registers plain Up / Down as GLOBAL hotkeys while the window is on screen, so the page
-// never gets those keydowns; main.rs calls window.vizierStep(+-1) instead, and only the Prompter defined it. Each screen that uses this hook pushes
+// never gets those keydowns; main.rs calls window.eagleLiveStep(+-1) instead, and only the Prompter defined it. Each screen that uses this hook pushes
 // itself on a stack while mounted; the top one scrolls (Prep card -> Drill -> Back hands the keys back to the card). The Prompter keeps its own
-// vizierStep: it is only bound while no scroll screen is mounted (one tab at a time). Plain keydown (a browser, the web build) does the same.
+// eagleLiveStep: it is only bound while no scroll screen is mounted (one tab at a time). Plain keydown (a browser, the web build) does the same.
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { rowAction, scrollDelta, STEP } from "./arrowScrollKeys";
@@ -46,10 +46,10 @@ export function useArrowScroll(rows?: Rows) {
     const w = window as any;
     if (!stack.length) { window.addEventListener("keydown", onKey, true); }
     const ent: Ent = { go, rows: rr };
-    stack.push(ent); w.vizierStep = step;
+    stack.push(ent); w.eagleLiveStep = step;
     return () => {
       const i = stack.lastIndexOf(ent); if (i >= 0) stack.splice(i, 1);
-      if (!stack.length) { window.removeEventListener("keydown", onKey, true); if (w.vizierStep === step) delete w.vizierStep; }
+      if (!stack.length) { window.removeEventListener("keydown", onKey, true); if (w.eagleLiveStep === step) delete w.eagleLiveStep; }
     };
   }, []);
   return { ref, onScroll: (e: any) => { y.current = e.nativeEvent.contentOffset.y; }, scrollEventThrottle: 50 };
