@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Eagle can shape the Session tab's run-of-show and close its blocks (UTO-16488, ask 10458).** `set_session_plan` items take a
+  block's fields (kind, usd, minutes, at / end as "HH:MM" Cairo, ISO or epoch, ready), so "afternoon block 13:14 to 15:15" or "the
+  Terac $44 study" become a timed or paid block instead of an untimed $0 task. New MCP tool `session_block` (POST /session/block) marks a
+  block done / skip / open with its outcome; `session_rundown` now prints each block's $ and start. MCP server 0.4.0.
+- `AGENTS.md` and the Eagle persona now name where the Session tab lives (`mobile/src/screens/Session.tsx`, `Rundown.tsx`,
+  `server/session_rundown.py`), not the legacy Eagle Eye page, so Eagle can change Eagle Live itself with the person.
+
 ### Fixed
 - **Plain arrows and Tab work whenever Vizier is open and not minimized (ask 8824).** `sync_plain_keys` marked the keys registered even when the OS refused one, and treated a minimized window as visible. It now checks each key, counts only a successful register, retries on the 2 s keeper tick, and releases the keys while minimized. Not compiled here (no cargo on the seat); needs a build on the Windows runner.
 

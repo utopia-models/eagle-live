@@ -38,7 +38,7 @@ TOKEN = os.environ.get("VIZIER_TOKEN", "")
 PUSH = os.environ.get("VIZIER_MCP_PUSH", "") == "1"
 PUSH_CH = {c.strip() for c in os.environ.get("VIZIER_MCP_PUSH_CH", "me,them").split(",") if c.strip()}
 POLL_S = float(os.environ.get("VIZIER_MCP_POLL_S", "0.5"))
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PERSONA = os.environ.get("VIZIER_PERSONA", "").strip()
 PERSONA_DIR = os.environ.get("VIZIER_PERSONA_DIR", "").strip()
 PERSONA_OVERLAY = os.environ.get("VIZIER_PERSONA_OVERLAY", "").strip()
@@ -196,7 +196,21 @@ TOOLS = [
          "goal": {"type": "string", "description": "what the user and Eagle are on this session, one plain sentence"},
          "items": {"type": "array", "items": {"type": "object", "required": ["title"], "properties": {
              "id": {"type": "string"}, "title": {"type": "string"}, "detail": {"type": "string"},
-             "signal": {"type": "string"}, "done": {"type": "boolean"}}}}}}},
+             "signal": {"type": "string"}, "done": {"type": "boolean"},
+             "kind": {"type": "string", "enum": ["terac", "handshake", "vsl", "lead_video", "account_video", "network_video", "loan",
+                                                 "signing", "call", "task"],
+                      "description": "the run-of-show block this item is (default task)"},
+             "usd": {"type": "number", "description": "what the block pays, e.g. 44 for a $44 study; ranks it by money per minute"},
+             "minutes": {"type": "integer", "description": "estimated minutes"},
+             "at": {"type": "string", "description": "start: \"HH:MM\" on today's Cairo clock (as the person says it), ISO time or epoch s"},
+             "end": {"type": "string", "description": "end, same forms; with at it sets the minutes"},
+             "ready": {"type": "object", "description": "the material for the block: {script_id?, link?, desk?, note?}"}}}}}}},
+    {"name": "session_block",
+     "description": "Mark one run-of-show block done or skipped with its outcome (or open it again), as the person's Done / Skip tap does. "
+                    "id is the block id session_rundown prints (e.g. plan:terac, fleet:upw). Returns the new now and next.",
+     "inputSchema": {"type": "object", "required": ["id", "state"], "properties": {
+         "id": {"type": "string"}, "state": {"type": "string", "enum": ["done", "skip", "open"]},
+         **_str("outcome", "one line: what came of it ($44 paid, sent, no-show)")}}},
     {"name": "session_rundown",
      "description": "Read today's run of show: the blocks in order (what to record, which calls, the plan) with now and next. "
                     "Start a session here: it says what the user is doing now and what comes next.",
@@ -231,6 +245,13 @@ TOOLS = [
      "description": "The Calls tab now: whether a call is open, its title and mode, the brief, the post-call panel and the last transcript lines.",
      "inputSchema": {"type": "object", "properties": {}}},
 ]
+
+
+def _hm(t: float) -> str:
+    """A block's start on the Cairo clock, the clock the Session tab shows."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    return dt.datetime.fromtimestamp(t, ZoneInfo("Africa/Cairo")).strftime("%H:%M")
 
 
 def call_tool(name: str, a: dict) -> str:
@@ -280,9 +301,13 @@ def call_tool(name: str, a: dict) -> str:
     if name == "set_session_plan":
         r = http("POST", "/session/plan", {"title": a.get("title", ""), "goal": a.get("goal"), "items": a.get("items")})
         return f"session plan set: {r.get('items')} items"
+    if name == "session_block":
+        r = http("POST", "/session/block", {"id": a.get("id", ""), "state": a.get("state", ""), "outcome": a.get("outcome", "")})
+        return f"{a.get('id')} is {a.get('state')}; now: {r.get('now') or 'none'}, next: {r.get('next') or 'none'}"
     if name == "session_rundown":
         r = http("GET", "/session/rundown")
-        rows = [f"{b.get('position', i + 1)}. [{b.get('role') or b.get('state')}] {b.get('title')} ({b.get('kind')}, {b.get('minutes')} min) {b.get('id')}"
+        rows = [f"{b.get('position', i + 1)}. [{b.get('role') or b.get('state')}] {b.get('title')} ({b.get('kind')}, {b.get('minutes')} min"
+                f"{', $' + format(b['usd'], 'g') if b.get('usd') else ''}{', ' + _hm(b['at']) if b.get('at') else ''}) {b.get('id')}"
                 for i, b in enumerate(r.get("blocks", []))]
         return f"{r.get('day')}: {len(rows)} block(s)\n" + ("\n".join(rows) or "(none)")
     if name == "queue_list":
