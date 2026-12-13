@@ -11,7 +11,7 @@ import { call, TAILNET } from "../api";
 import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, stepFont, stepSpeed, transportKey, type Act } from "../transport";
 import { follow } from "../follow";
-import { itemLinks, type ItemLinks } from "../itemLinks";
+import { itemLinks, LIVE_DEMO, SYSTEM_DESIGN, type ItemLinks } from "../itemLinks";
 import { useListen } from "../voice";
 
 type View_ = { id: string; title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
@@ -50,7 +50,7 @@ const openUrl = async (url: string) => {
   if (typeof window !== "undefined") window.open(url, "_blank", "noopener");
 };
 function useItemLinks(id: string): ItemLinks {
-  const [l, setL] = useState<ItemLinks>({ diagram: "", demo: "" });
+  const [l, setL] = useState<ItemLinks>({ systemDesign: "", demo: "" });
   useEffect(() => {
     setL(itemLinks(id, null, TAILNET)); if (!id) return; let off = false;
     call("/queue", undefined, 8000).then(d => { const it = (d?.items ?? []).find((x: any) => x?.id === id); if (!off) setL(itemLinks(id, it?.meta, TAILNET)); }).catch(() => {});
@@ -166,7 +166,7 @@ export default function LaptopPrompter() {
     <View className="flex-1" style={{ minHeight: 0 }}>
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}</Text></View>
-        {[["Open diagram", links.diagram], ["Open demo", links.demo]].filter(x => x[1]).map(([t, u]) => (
+        {[[LIVE_DEMO, links.demo], [SYSTEM_DESIGN, links.systemDesign]].filter(x => x[1]).map(([t, u]) => (
           <Pressable key={t} accessibilityRole="link" accessibilityLabel={t} onPress={() => openUrl(u)} {...({ dataSet: { hit: "1" }, title: u } as any)} className="rounded-md border border-primary px-3 py-1">
             <Text className="text-[14px] font-semibold text-primary">{t}</Text>
           </Pressable>))}
