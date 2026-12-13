@@ -459,7 +459,8 @@ document.addEventListener("keydown", e => {   // CALLS and the panels: Tab, arro
 const PAUSE_KEYS = new Set(["p", "P", "b", "B", ".", "F5", "Enter", "Pause", "MediaPlayPause"]);
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || mode !== "rec" || !takes.length) return;
-  if (rtab !== "script" && e.key !== " " && e.key !== "Escape") return;   // CONTEXT / DO NOT SAY: arrows scroll the page
+  if (rtab !== "script" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { $("doc").scrollTop += (e.key === "ArrowDown" ? 1 : -1) * 140; e.preventDefault(); return; }   // CONTEXT / DO NOT SAY: Up / Down scroll the text (ask 8823)
+  if (rtab !== "script" && e.key !== " " && e.key !== "Escape") return;
   const k = e.key;
   if (e.ctrlKey && (k === "+" || k === "=")) setFont(4);
   else if (e.ctrlKey && (k === "-" || k === "_")) setFont(-4);
