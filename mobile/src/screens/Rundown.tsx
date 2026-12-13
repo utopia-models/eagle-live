@@ -83,7 +83,6 @@ export default function Rundown() {
   if (!r) return <Text className="text-muted-foreground">{err ? `Cannot read the run-of-show: ${err}` : "Reading the run-of-show…"}</Text>;
   return (
     <View className="gap-2">
-      <Text className="text-[11px] font-bold uppercase tracking-wider text-primary">Run-of-show · today</Text>
       <Summary_ s={r.summary} />
       {r.blocks.length === 0 && <Text className="text-muted-foreground">No blocks yet. The fleet puts today's money work here: Terac, Handshake, VSLs, videos, loans, calls.</Text>}
       {r.blocks.map(b => <Row key={b.id} b={b} onSet={set} />)}

@@ -8,12 +8,13 @@ import { Platform } from "react-native";
 import { rowAction, scrollDelta, STEP } from "./arrowScrollKeys";
 
 type Go = (dy: number) => void;
-/** A screen with rows (Session): Up / Down move the selected row instead of scrolling; Enter opens it, Escape closes it. PageUp / PageDown still scroll. */
-export type Rows = { move(d: 1 | -1): void; open(): void; close(): void };
+/** A screen with rows (Session): once a row is selected Up / Down move it instead of scrolling; Enter opens it, Escape closes it. PageUp / PageDown always scroll. */
+/** move() returns false when the key is not a row move (no row selected, past either end): the page scrolls instead (ask 10469). */
+export type Rows = { move(d: 1 | -1): boolean | void; open(): void; close(): void };
 type Ent = { go: Go; rows: { current?: Rows } };
 const stack: Ent[] = [];
 const top = () => stack[stack.length - 1];
-const step = (d: number) => { const t = top(), r = t?.rows.current; if (r) r.move(d > 0 ? 1 : -1); else t?.go((d > 0 ? 1 : -1) * STEP); };
+const step = (d: number) => { const t = top(), r = t?.rows.current; if (r && r.move(d > 0 ? 1 : -1) !== false) return; t?.go((d > 0 ? 1 : -1) * STEP); };
 const onKey = (e: KeyboardEvent) => {
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || !top()) return;
@@ -22,7 +23,8 @@ const onKey = (e: KeyboardEvent) => {
   if (r && ra) {
     // a focused button keeps its own Enter (a click); the row list takes Enter only from the page
     if (ra.kind === "open" && (tag === "BUTTON" || tag === "A")) return;
-    if (ra.kind === "move") r.move(ra.d); else if (ra.kind === "open") r.open(); else r.close();
+    if (ra.kind === "move") { if (r.move(ra.d) === false) { top().go(ra.d * STEP); e.preventDefault(); return; } }   // not a row move: scroll the page
+    else if (ra.kind === "open") r.open(); else r.close();
     e.preventDefault(); e.stopPropagation(); return;   // not also the focused row's own press
   }
   const dy = scrollDelta(e.key, mods);
