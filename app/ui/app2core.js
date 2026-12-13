@@ -172,6 +172,7 @@ function callsPostHtml(pc) {
     + `<b class="k">Follow-up</b><p><span class="fu">${e(st)}</span></p>${fu.draft ? `<pre class="draft">${e(fu.draft)}</pre>` : ""}`
     + (pc.build ? `<b class="k">Build</b><p>${e(pc.build)}</p>` : "") + `</div>`;
 }
+const CALLS_LAG_WARN_S = 10;   // transcript lag (s) that shows the BEHIND banner
 function callsRender(st, now, clearedAt) {
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), cut = clearedAt || 0;
   const mode = st && CALLS_MODES[st.mode] ? st.mode : "copilot", quiet = mode === "listen";   // listen-only: a card is never drawn, whatever arrives
@@ -187,6 +188,10 @@ function callsRender(st, now, clearedAt) {
       + (usedN ? `<div class="usedn">${usedN} used</div>` : ""),
     dead: !!(st && st.active && mode !== "brief" && st.capture && !st.capture.alive),
     deadMsg: st && st.capture ? "NOT LISTENING" + (st.capture.hb_age != null ? " · no audio for " + Math.round(st.capture.hb_age) + " s" : st.capture.line_age != null ? " · no transcript for " + Math.round(st.capture.line_age) + " s" : " · no transcript yet") : "",
+    // The STT worker reports its decode lag on every heartbeat (capture.stt_lag, s). Past CALLS_LAG_WARN_S the lines on screen are
+    // that far behind the room (12-11 Kyle call: ~2 min on an overloaded Ra, ask 10545): say so on the banner, not only in a log.
+    behind: !!(st && st.active && mode !== "brief" && st.capture && st.capture.alive && typeof st.capture.stt_lag === "number" && st.capture.stt_lag > CALLS_LAG_WARN_S),
+    behindMsg: st && st.capture && typeof st.capture.stt_lag === "number" ? "TRANSCRIPT " + Math.round(st.capture.stt_lag) + " s BEHIND" : "",
     openCards: open.length, newestId: cards.reduce((m, c) => Math.max(m, c.id), 0),
     hasBrief: !!(st && String(st.brief || "").trim()), brief: callsMd(st && st.brief),
     hasPost: !!(st && st.postcall), post: callsPostHtml(st && st.postcall), postAt: (st && st.postcall && st.postcall.ended_at) || 0,
@@ -245,7 +250,7 @@ async function pollCalls() {
   if (av.view) setCallsView(av.view);
   $("callstitle").textContent = r.title; $("callslive").classList.toggle("on", r.listening);
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
-  $("callsdead").hidden = !r.dead; $("callsdead").textContent = r.deadMsg;
+  $("callsdead").hidden = !(r.dead || r.behind); $("callsdead").textContent = r.dead ? r.deadMsg : r.behindMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
   const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
