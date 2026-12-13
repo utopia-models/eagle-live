@@ -46,7 +46,7 @@ function useItemLinks(id: string): ItemLinks {
   return l;
 }
 export default function LaptopPrompter() {
-  const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44);
+  const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44), fails = useRef(0);
   const [flash, setFlash] = useState(""), [vh, setVh] = useState(600);   // vh: the scroll viewport height (above the control bar); as bottom padding it lets the last cue reach the top
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
@@ -59,8 +59,8 @@ export default function LaptopPrompter() {
     try {
       const d = await call("/speaker-script", undefined, 8000), n = flat(d);
       if (n.sha !== sha.current) { sha.current = n.sha; setCur(0); }   // a new script starts on its first line; otherwise only his keys move the line
-      setV(n); setErr("");
-    } catch (e: any) { setErr(String(e?.message ?? e)); }
+      setV(n); setErr(""); fails.current = 0;
+    } catch (e: any) { if (++fails.current >= 2) setErr(String(e?.message ?? e)); } // show the banner only after two misses in a row
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
 
@@ -142,7 +142,7 @@ export default function LaptopPrompter() {
             <Text className="text-[14px] font-semibold text-primary">{t}</Text>
           </Pressable>))}
       </View>
-      {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
+      {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live, retrying ({err})</Text>}
       <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
         <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator onContentSizeChange={() => align(false)} contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
           {lines.length === 0 && <Text className="text-[28px] font-semibold text-muted-foreground">{err ? "No script yet." : "Loading the script..."}</Text>}
