@@ -123,3 +123,29 @@ def test_stop_switches_the_background_filter_off(vz):
         return out
     out = run(v, tmp, f)
     assert out["bg_filter"]["scene"] == "VSL" and out["bg_filter"]["off"] == ["Chroma Key"] and out["bg_filter"]["still_on"] == []
+
+
+def test_stop_after_obs_was_stopped_by_hand_still_closes_the_take_and_clears_the_filter(vz):
+    """OBS refuses StopRecord (already stopped in OBS itself): the take is closed, row_times written, background filter still switched off."""
+    v, tmp = vz
+
+    async def go():
+        obs = TestServer(fake_obs.make_app()); await obs.start_server()
+        v.OBS_URL = f"ws://127.0.0.1:{obs.port}"
+        real = v.obsws.request
+        try:
+            await v.take_do(True, {"dir": str(tmp / "take")})
+            obs.app["rec"] = False   # stopped in OBS itself
+
+            async def refuse(url, kind, pw, **kw):
+                if kind == "StopRecord":
+                    raise v.obsws.ObsError("Output not active")
+                return await real(url, kind, pw, **kw)
+            v.obsws.request = refuse
+            return (await v.take_do(False, {}))[0]
+        finally:
+            v.obsws.request = real
+            await obs.close()
+    out = asyncio.run(go())
+    assert out["already_recording"] is True and out["sent"] is None and (tmp / "take" / "row_times.json").exists()
+    assert out["bg_filter"]["off"] == ["Chroma Key"]
