@@ -351,6 +351,8 @@ function lineTop(i) { const p = paras()[i]; return p ? p.offsetTop - $("text").c
 function goLine(i) {
   const n = paras().length; if (!n) return;
   i = Math.max(0, Math.min(n - 1, i)); $("text").scrollTop = lineTop(i); mark();
+  // A step is exactly one line: if the scroll clamped (short pad, tall coach/build bar below) mark() lands on an earlier line and Down seems to do nothing, so the line stepped to IS the current one (ask 10613)
+  if (curIdx !== i) { const ps = paras(); if (ps[curIdx]) ps[curIdx].classList.remove("cur"); if (ps[i]) ps[i].classList.add("cur"); curIdx = i; reportPos(); }
 }
 function mark() {   // the current line = the last paragraph whose top is at or above the reading line
   const ps = paras(), y = $("text").scrollTop + $("text").clientHeight * READ_AT + 2;
