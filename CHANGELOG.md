@@ -6,6 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Session tab: Up / Down scroll again, and the page says what it is (ask 10469, UTO-16476).** On the Session tab Up / Down always moved the log's selected row, so once a row was picked (or the log was reached) the session card, the status strip and the run-of-show above it could not be reached by keys (8x Down then 8x Up left the page at 644 px, not 0). Up / Down now scroll the page until a row is clicked; past either end of the log, or after Escape, they scroll again (`rowStep`, `Rows.move` returning false). The tab now opens on the session card (who, goal, started, steps done, Now), then "What Eagle is doing", "Today's plan" and "What happened", each under a heading with one line on what it is. app/expo-web rebuilt.
 - **Plain arrows and Tab work whenever Vizier is open and not minimized (ask 8824).** `sync_plain_keys` marked the keys registered even when the OS refused one, and treated a minimized window as visible. It now checks each key, counts only a successful register, retries on the 2 s keeper tick, and releases the keys while minimized. Not compiled here (no cargo on the seat); needs a build on the Windows runner.
 
 - Call STT: a phone on speaker into the laptop mic no longer puts the far end's words on Tyler's side (UTO-16353; the 12-11 Kyle
