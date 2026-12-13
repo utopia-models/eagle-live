@@ -162,11 +162,62 @@ def src_calendar(events: list, now: dt.datetime) -> list:
     return out
 
 
+PLAN_BLOCK_KEYS = ("kind", "usd", "minutes", "at", "end", "ready")
+
+
 def src_plan(plan) -> list:
+    """Eagle's plan items -> blocks. An item may carry a block's own fields (UTO-16488, Tyler 12-11: "afternoon block 13:14 to 15:15 ...
+    another block for the Kyle screen ... the Terac $44 study"): kind, usd, minutes, at / end (epoch s) and ready; without them it is a task."""
     if not isinstance(plan, dict) or not isinstance(plan.get("items"), list):
         return []
-    return [{"id": it.get("id") or i, "kind": "task", "title": it.get("title"), "why": it.get("detail") or ""}
+    return [{"id": it.get("id") or i, "kind": it.get("kind") or "task", "title": it.get("title"), "why": it.get("detail") or "",
+             **{k: it[k] for k in PLAN_BLOCK_KEYS[1:] if it.get(k) not in (None, "", {})}}
             for i, it in enumerate(plan["items"]) if isinstance(it, dict) and not it.get("done")]
+
+
+def clock_at(v, now: dt.datetime) -> float | None:
+    """A block's start or end as Eagle gives it: epoch seconds, an ISO time, or "HH:MM" on today's Cairo clock (what the person says aloud).
+    None when it is empty or not a time."""
+    if v in (None, ""):
+        return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v) if v > 0 else None
+    s = str(v).strip()
+    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", s)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+        if h > 23 or mi > 59:
+            return None
+        return now.astimezone(CAIRO).replace(hour=h, minute=mi, second=0, microsecond=0).timestamp()
+    try:
+        t = dt.datetime.fromisoformat(s)
+    except ValueError:
+        try:
+            return float(s) if float(s) > 0 else None
+        except ValueError:
+            return None
+    return (t if t.tzinfo else t.replace(tzinfo=CAIRO)).timestamp()
+
+
+def plan_block_fields(x: dict, now: dt.datetime) -> dict:
+    """The block fields of one POST /session/plan item, cleaned: kind (a known one), usd, minutes, at / end (resolved by clock_at), ready."""
+    out: dict = {}
+    if x.get("kind") in KINDS:
+        out["kind"] = x["kind"]
+    for k in ("usd", "minutes"):
+        if _num(x.get(k)):
+            out[k] = round(_num(x.get(k)), 2) if k == "usd" else int(_num(x.get(k)))
+    at, end = clock_at(x.get("at"), now), clock_at(x.get("end"), now)
+    if at:
+        out["at"] = at
+        if end and end > at:
+            out["end"] = end
+            out.setdefault("minutes", max(5, int((end - at) // 60)))
+    r = x.get("ready") if isinstance(x.get("ready"), dict) else {}
+    r = {k: _text(r.get(k), 300) for k in ("script_id", "link", "desk", "note") if r.get(k)}
+    if r:
+        out["ready"] = r
+    return out
 
 
 # ---- state ----
