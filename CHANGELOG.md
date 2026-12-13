@@ -7,6 +7,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Call STT: a phone on speaker into the laptop mic no longer puts the far end's words on Tyler's side (UTO-16353; the 12-11 Kyle
+  call, where every line was ME and the card's "Asked" quoted Tyler). While the `them` track carries no speech, each `me` segment
+  is judged by its sound (`Phone` in `stt/call_stt.py`): a voice coming out of a phone's speaker has almost no energy under 250 Hz,
+  while Tyler at the laptop mic does. Those segments are posted as THEM. The cut is learned per call, every score is logged, and a
+  band-limited mic (a Bluetooth headset) is never relabelled. `VIZIER_STT_SPEAKERPHONE=off` turns it off.
+
 - Desktop app: the deploy smoke test (`scripts/deploy-app.sh --stage`) passes again after the bundled UI was removed
   (UTO-14403; it failed 2/5 on Ra 12-11 ~21:30Z). The loader ignored the smoke config's `"ui": "bundled"` and only took an
   https server as the UI origin, so the smoke instance went to the real Ra (Expo `/app/`, no `window.vizierPanels`) instead
