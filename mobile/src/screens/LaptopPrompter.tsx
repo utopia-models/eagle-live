@@ -4,13 +4,14 @@
 // Arrow keys: the desktop app registers Up/Down/Left/Right/Tab as GLOBAL hotkeys (app/src/main.rs), so the page never sees them as key events; the app calls
 // window.vizierStep(+-1) / window.vizierPart(+-1) instead (the same hooks the classic page defines). Both paths are bound here.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
 import { call, TAILNET } from "../api";
 import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, stepFont, stepSpeed, transportKey, type Act } from "../transport";
 import { follow } from "../follow";
+import { itemLinks, type ItemLinks } from "../itemLinks";
 import { useListen } from "../voice";
 
 type View_ = { id: string; title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
@@ -41,14 +42,21 @@ function ContextStrip({ id, open, setOpen }: { id: string; open: boolean; setOpe
     </Pressable>
   );
 }
-// A teardown script carries its diagram: the rundown (fleet eagle/video/rundown.py) names it in meta.diagram and the server serves it flat from app/ui as /ui/dia-<slug>.png.
-// The queue id `universe:teardown-NN-<slug>` is the convention, so the strip needs no server change; no such file = no strip.
-const diagramOf = (id: string) => { const m = /^universe:teardown-\d+-(.+)$/.exec(id || ""); return m ? `${TAILNET}/ui/dia-${m[1]}.png` : ""; };
-function DiagramStrip({ src }: { src: string }) {
-  const [ok, setOk] = useState(true);
-  useEffect(() => setOk(true), [src]);
-  if (!ok) return null;
-  return <View className="border-b border-border bg-white px-4 py-1" style={{ height: 150 }}><Image accessibilityLabel="The system diagram" source={{ uri: src }} resizeMode="contain" style={{ width: "100%", height: "100%" } as any} onError={() => setOk(false)} /></View>;
+// The diagram and the demo are links in the header (Tyler 12-13: "no diagram, just put a link to it"): the desktop app's open_url command opens the browser (its webview
+// never leaves Eagle Live), a plain page uses window.open. The item's meta comes from GET /queue (items[].meta).
+const openUrl = async (url: string) => {
+  const t = typeof window !== "undefined" ? (window as any).__TAURI__?.core : undefined;
+  if (t) { try { await t.invoke("open_url", { url }); return; } catch {} }
+  if (typeof window !== "undefined") window.open(url, "_blank", "noopener");
+};
+function useItemLinks(id: string): ItemLinks {
+  const [l, setL] = useState<ItemLinks>({ diagram: "", demo: "" });
+  useEffect(() => {
+    setL(itemLinks(id, null, TAILNET)); if (!id) return; let off = false;
+    call("/queue", undefined, 8000).then(d => { const it = (d?.items ?? []).find((x: any) => x?.id === id); if (!off) setL(itemLinks(id, it?.meta, TAILNET)); }).catch(() => {});
+    return () => { off = true; };
+  }, [id]);
+  return l;
 }
 function ContextPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [c, setC] = useState<Ctx | null>(null);
@@ -153,13 +161,17 @@ export default function LaptopPrompter() {
   const lines = v?.lines ?? [];
   const script = v ? (v.count ? `Script ${v.pos + 1} of ${v.count}` : "Script") : "Loading";
   const hit = { dataSet: { hit: "1" } } as any;
+  const links = useItemLinks(v?.id || "");
   return (
     <View className="flex-1" style={{ minHeight: 0 }}>
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}</Text></View>
+        {[["Open diagram", links.diagram], ["Open demo", links.demo]].filter(x => x[1]).map(([t, u]) => (
+          <Pressable key={t} accessibilityRole="link" accessibilityLabel={t} onPress={() => openUrl(u)} {...({ dataSet: { hit: "1" }, title: u } as any)} className="rounded-md border border-primary px-3 py-1">
+            <Text className="text-[14px] font-semibold text-primary">{t}</Text>
+          </Pressable>))}
       </View>
       {!!v?.id && <ContextStrip id={v.id} open={ctxOpen} setOpen={setCtxOpen} />}
-      {!!diagramOf(v?.id || "") && <DiagramStrip src={diagramOf(v?.id || "")} />}
       {!!err && <Text className="px-4 py-1 text-sm text-destructive">Cannot reach Eagle Live: {err}</Text>}
       <View className="flex-1" style={{ minHeight: 0 }} onLayout={e => { h.current = e.nativeEvent.layout.height; setVh(h.current); }}>
         <ScrollView ref={scroller} {...hit} style={[{ minHeight: 0 }, mirror ? ({ transform: [{ scaleX: -1 }] } as any) : null]} showsVerticalScrollIndicator onContentSizeChange={() => align(false)} contentContainerStyle={{ paddingTop: 8, paddingBottom: vh, paddingHorizontal: 48 }}>
