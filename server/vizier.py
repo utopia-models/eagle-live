@@ -896,7 +896,7 @@ async def take_do(start: bool, b: dict) -> tuple[dict, int]:
     out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
     if already:
         out["already_recording"] = True   # OBS records something we did not start: adopt it for row_times, send nothing
-    if not start and not already:
+    if not start:   # also when OBS was already stopped by hand: the background filter must still go off (unreachable stop with no take returned above)
         out["bg_filter"] = await bg_filter_off()
     if start:
         # the row on screen when recording begins is the first arrival
