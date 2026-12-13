@@ -5,7 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Eagle Live opens on the Calendar (UTO-16472, ask 10470).** The laptop and phone app's Calendar tab is now the first tab and the home screen (Granola's shape: meetings coming up on top, past calls under them). The next meeting sits on top with a countdown ("in 4 min", "now"); every meeting with a video link has a **Join** button that calls `POST /calendar/join` (arms the call with the event's Prep, starts capture unless the no-AI policy bars it), opens the meeting (the desktop's `open_url`, the phone's Linking) and brings the Calls tab to the front. Who is in each meeting shows under its title. Web build `app/expo-web` rebuilt.
+
 ### Fixed
+- Past calls inside the Calendar tab answered "HTTP 404" on the laptop: the web build reads `/api/vizier/calls/recordings` from the same origin, and the server registered the recordings reads only at the bare path. They now answer at both (UTO-16472).
 - **Plain arrows and Tab work whenever Vizier is open and not minimized (ask 8824).** `sync_plain_keys` marked the keys registered even when the OS refused one, and treated a minimized window as visible. It now checks each key, counts only a successful register, retries on the 2 s keeper tick, and releases the keys while minimized. Not compiled here (no cargo on the seat); needs a build on the Windows runner.
 
 - Call STT: a phone on speaker into the laptop mic no longer puts the far end's words on Tyler's side (UTO-16353; the 12-11 Kyle
