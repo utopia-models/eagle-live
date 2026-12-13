@@ -522,13 +522,19 @@ fn sync_plain_keys(app: &tauri::AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     if smoke() { return; }
     let Some(w) = app.get_webview_window("main") else { return };
-    let want = w.is_visible().unwrap_or(true);
-    if want == PLAIN_ON.load(Ordering::SeqCst) { return; }
+    // On screen = shown and not minimized (Windows reports a minimized window as visible).
+    let want = w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
     let gs = app.global_shortcut();
+    // Per key, not per flag: a register that failed (another process held the key, the OS was busy) used to be
+    // recorded as done, so the arrows stayed dead while Vizier was open until a restart (ask 8824). Now only a
+    // successful register counts, and the 2 s keeper retries the rest.
+    let mut all = true;
     for (k, _) in plain_keys() {
-        let _ = if want { gs.register(k) } else { gs.unregister(k) };
+        let on = gs.is_registered(k);
+        if want && !on { all &= gs.register(k).is_ok(); }
+        else if !want && on { let _ = gs.unregister(k); }
     }
-    PLAIN_ON.store(want, Ordering::SeqCst);
+    PLAIN_ON.store(want && all, Ordering::SeqCst);
 }
 
 /// What a global shortcut does, by name: the one place both the shortcuts and the smoke test (`smoke_key`) run.
