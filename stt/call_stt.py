@@ -8,7 +8,12 @@ The worker polls GET /calls/media. While a call has a room it asks POST /calls/<
 subscribe-only token for that room alone (never an agent room), joins, and runs one streaming recognizer per audio track
 (sherpa-onnx, NeMo FastConformer streaming transducer, CPU). Each utterance is one transcript line: its interim text updates
 the same line (`id`), the final closes it. The side is the track's name (`me` -> ME, `them` -> THEM), never a guess (Granola's way: microphone = Me, system audio = Them), with one
-exception: a `me` line that repeats a recent `them` line is the speakers heard by the mic, and is dropped. Each track has its own decode worker. While
+exception: a `me` line that repeats a recent `them` line is the speakers heard by the mic, and is dropped. Second exception, a phone on
+speaker (12-11, the Kyle call: the phone lay on the desk on speaker, the `them` track was silent and every line was ME, so "Asked" quoted
+Tyler): while the `them` track carries no speech, each `me` segment is judged by its sound, not by whose voice it is. A voice that
+comes out of a phone's speaker is band-limited (the phone network passes about 300-3400 Hz, wideband calls up to ~7 kHz, and a phone
+speaker plays almost nothing under ~250 Hz), while Tyler talking into the laptop's mic carries his voice's fundamental there. A segment
+with almost no energy under 250 Hz is THEM (class Phone). Each track has its own decode worker. While
 audio arrives it POSTs /calls/heartbeat {"source": "THEM:loop"} every ~2 s, so a dead chain shows NOT LISTENING and a quiet
 room does not. When the call ends (or a new call opens) it leaves the room; between calls it holds nothing.
 
@@ -24,6 +29,10 @@ env (or stt.json beside this file):
   percentile of the track's RMS over the last 10 s, so a noisy speakerphone room closes on its own pauses, not on the fixed RMS)
   VIZIER_STT_ECHO_S (12: a `me` line whose words are >= VIZIER_STT_ECHO_OVERLAP (0.7) found in one `them` line of the last this-many seconds is the
   far end coming back through the room mic: it is dropped, never shown as ME)
+  VIZIER_STT_SPEAKERPHONE (auto: judge `me` segments by band while the `them` track has had no speech for VIZIER_STT_THEM_QUIET_S (60) s;
+  off: the track's name only; on: always judge). VIZIER_STT_PHONE_DB (-20: a segment whose 80-250 Hz energy is under this many dB
+  below its 300-3400 Hz energy is the phone; once both kinds have been heard, at least VIZIER_STT_PHONE_GAP_DB (6) dB apart, the cut
+  is the midpoint between them, learned from the call). Every score is logged ("band -9.1 dB -> ME"), so the cut is tuned from the journal.
   VIZIER_STT_LAG_LIGHT_S (5: when the decode queue is this far behind, skip interims and decode finals only)
   Every final logs its decode lag (now minus the segment's end). The unit is Type=notify with WatchdogSec: the main loop pings systemd.
 deps: pip install livekit numpy sherpa-onnx
@@ -69,6 +78,9 @@ def cfg() -> dict:
             "dump_dir": e("VIZIER_STT_DUMP_DIR"),
             "echo_s": float(e("VIZIER_STT_ECHO_S", "12")), "echo_overlap": float(e("VIZIER_STT_ECHO_OVERLAP", "0.7")),
             "lag_light_s": float(e("VIZIER_STT_LAG_LIGHT_S", "5")),
+            "speakerphone": (e("VIZIER_STT_SPEAKERPHONE") or c.get("speakerphone") or "auto").lower(),
+            "them_quiet_s": float(e("VIZIER_STT_THEM_QUIET_S", "60")),
+            "phone_db": float(e("VIZIER_STT_PHONE_DB", "-20")), "phone_gap_db": float(e("VIZIER_STT_PHONE_GAP_DB", "6")),
             "floor_mult": float(e("VIZIER_STT_FLOOR_MULT", "1.5")),
             "threads": int(e("VIZIER_STT_THREADS", "2")), "rms": float(e("VIZIER_STT_RMS", "450")),
             "quiet": float(e("VIZIER_STT_QUIET_S", "0.5")), "max_s": float(e("VIZIER_STT_MAX_S", "8"))}
@@ -130,6 +142,90 @@ class Echo:
         return any(now - t <= self.window_s and len(mine & ws) / len(mine) >= self.overlap for t, ws in self.them.values())
 
 
+class Phone:
+    """Is a `me` segment Tyler at the laptop's mic, or the far end playing out of a phone on speaker into that mic?
+
+    Not a voiceprint (that was tried, d009d8e..214adb3, and lost to the room): the channel's sound. The far end reaches the room through the
+    phone network and a phone's speaker: a narrowband call passes 300-3400 Hz, a wideband (HD voice) call up to 7 kHz, and in both a
+    phone's small speaker plays almost nothing under 250 Hz. Tyler's own voice at the laptop mic has its fundamental (~100-150 Hz) and
+    first harmonic there. The band over 4 kHz is not used: an HD-voice call has it. band_db = 10 log10(energy in 80-250 Hz / energy in
+    300-3400 Hz), over the segment's loud frames with the segment's own quiet frames subtracted as the room's noise (fan, 60 Hz hum). Low = phone. The cut starts at `phone_db` and is learned per call: once the scores of the
+    last segments form two groups at least `gap_db` apart (two-means), the cut is the midpoint between the groups."""
+    N = 512
+    MIN_S = 0.6
+    KEEP = 200
+
+    def __init__(self, c: dict):
+        import numpy as np
+        self.np = np
+        self.mode = c.get("speakerphone", "auto")
+        self.quiet_s = c.get("them_quiet_s", 60.0)
+        self.cut0, self.gap = c.get("phone_db", -20.0), c.get("phone_gap_db", 6.0)
+        self.scores: collections.deque = collections.deque(maxlen=self.KEEP)
+        self.them_t = None   # monotonic time of the newest `them` utterance in this call (None: none yet)
+        f = np.fft.rfftfreq(self.N, 1 / 16000)
+        self.out_band = (f >= 80) & (f < 250)
+        self.in_band = (f >= 300) & (f < 3400)
+        self.win = np.hanning(self.N).astype(np.float32)
+
+    def active(self, now: float) -> bool:
+        """Judge `me` by band now? Only while the call's audio is not on its own `them` track."""
+        if self.mode == "off":
+            return False
+        if self.mode == "on":
+            return True
+        return self.them_t is None or now - self.them_t > self.quiet_s
+
+    def band_db(self, x) -> float | None:
+        np = self.np
+        x = np.asarray(x, dtype=np.float32)
+        n = len(x) // self.N
+        if n < int(self.MIN_S * 16000 / self.N):
+            return None
+        fr = x[: n * self.N].reshape(n, self.N) * self.win
+        p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
+        e = p.sum(axis=1)
+        loud = e >= np.percentile(e, 50)
+        noise = p[e <= np.percentile(e, 15)].mean(axis=0)
+        sp = np.maximum(p[loud].mean(axis=0) - noise, 0.0)
+        ib = float(sp[self.in_band].sum())
+        if ib <= 0:
+            return None
+        return float(10 * np.log10(max(float(sp[self.out_band].sum()), ib * 1e-5) / ib))   # floor -50 dB
+
+    def cut(self) -> float:
+        """The phone / Tyler cut: the midpoint of the two groups of recent scores when they are clearly two, else the default."""
+        np = self.np
+        if len(self.scores) < 6:
+            return self.cut0
+        v = np.array(self.scores, dtype=np.float32)
+        lo, hi = float(v.min()), float(v.max())
+        a, b = v, v[:0]
+        for _ in range(20):
+            m = (lo + hi) / 2
+            a, b = v[v < m], v[v >= m]
+            if not len(a) or not len(b):
+                break
+            lo, hi = float(a.mean()), float(b.mean())
+        if len(a) >= 2 and len(b) >= 2 and hi - lo >= self.gap:
+            return (lo + hi) / 2
+        if len(v) >= 12 and float(np.median(v)) < self.cut0:
+            # a dozen segments and every one sounds like a phone: it is the mic that is band-limited (a Bluetooth headset), not the
+            # far end, because Tyler always talks in a call. Nothing is relabelled.
+            return float("-inf")
+        return self.cut0
+
+    def judge(self, x, learn: bool = True) -> tuple[str, float | None]:
+        """("them" | "me", band_db). Too short to judge is "me"."""
+        db = self.band_db(x)
+        if db is None:
+            return "me", None
+        side = "them" if db < self.cut() else "me"
+        if learn:
+            self.scores.append(db)
+        return side, db
+
+
 class Track:
     """One audio track's decode worker: its own queue, thread and recognizer, so `me` and `them` never wait for each other."""
 
@@ -156,6 +252,7 @@ class Ears:
         self.n = 0
         self.heard: dict[str, float] = {}   # side -> monotonic time of the last audio frame
         self.echo = Echo(c.get("echo_s", 12.0), c.get("echo_overlap", 0.7))
+        self.phone = Phone(c)
         for t in self.tracks.values():
             threading.Thread(target=self.work, args=(t,), name=f"decode-{t.side}", daemon=True).start()
 
@@ -209,6 +306,8 @@ class Ears:
             if rms < c["rms"]:
                 return
             self.n += 1
+            if side == "them":
+                self.phone.them_t = now   # the far end has its own track in this call: labels come from the track again
             u = {"key": f"{side}-{self.n}", "side": side, "loud": now, "t0": now, "buf": [f]}
             s["u"] = u
             u["buf"] = list(s["pre"]) + [f]
@@ -227,6 +326,19 @@ class Ears:
 
     def is_echo(self, u: dict, text: str) -> bool:
         return u["side"] == "me" and self.echo.is_echo(text, u["t0"])
+
+    def label(self, u: dict, final: bool) -> str:
+        """The side a line is drawn on: the track's name, except a `me` segment on a speakerphone call that sounds like the phone (Phone).
+        Interims are judged on the audio so far (once per second of it, not learned from); the final on the whole segment."""
+        if u["side"] != "me" or not self.phone.active(u["t0"]):
+            return u["side"]
+        buf = list(u["buf"])
+        n = sum(len(b) for b in buf)
+        if not final and u.get("judged_n", -16000) + 16000 > n:
+            return u.get("label", "me")
+        side, db = self.phone.judge(self.np.concatenate(buf) if buf else buf, learn=final)
+        u["judged_n"], u["label"], u["db"] = n, side, db
+        return side
 
     def work(self, tr: Track) -> None:
         streams: dict[str, tuple] = {}
@@ -268,7 +380,7 @@ class Ears:
                             self.echo.hear_them(u["key"], text, u["t0"])
                         elif self.is_echo(u, text):
                             continue   # the far end through the mic: not drawn, not even as an interim
-                        self.loop.call_soon_threadsafe(self.emit, u["side"], u["key"], text, False)
+                        self.loop.call_soon_threadsafe(self.emit, self.label(u, False), u["key"], text, False)
                         u["shown"] = True
             except Exception:  # noqa: BLE001
                 log.exception("decode")
@@ -292,6 +404,12 @@ class Ears:
                 self.loop.call_soon_threadsafe(self.emit, side, u["key"], None, True)   # an interim was drawn: take it back
             log.info("line %s ME dropped: echo of THEM (%s)", u["key"], text[:60])
         else:
+            shown = self.label(u, True)
+            if shown != side:
+                log.info("line %s speakerphone: band %.1f dB (cut %.1f) -> %s", u["key"], u.get("db") or 0.0, self.phone.cut(), SIDES[shown])
+            elif u.get("db") is not None:
+                log.info("line %s speakerphone: band %.1f dB (cut %.1f) -> ME", u["key"], u["db"], self.phone.cut())
+            side = shown
             self.loop.call_soon_threadsafe(self.emit, side, u["key"], text, True)
         tr.lag = time.monotonic() - u.get("end", time.monotonic())
         log.info("line %s %s audio %.1f s decode %.1f s (rtf %.2f) lag %.1f s -> %s", u["key"], side.upper(), dur, dec_s,
@@ -545,6 +663,7 @@ async def main() -> None:
             shared["ears"] = Ears(c, loop, emit)
         e = shared["ears"]
         e.loop, e.emit, e.heard = loop, emit, {}
+        e.phone.them_t = None   # a new call: speakerphone until its `them` track carries speech
         return e
 
     log.info("vizier call STT: server %s, model %s, max segment %.0f s, quiet %.1f s", c["url"], c["model"].name, c["max_s"], c["quiet"])
