@@ -4,7 +4,7 @@ Modes: full (cards + build lane), listen+build, notes-only, off. Pure functions;
 Every started call defaults to `full`; where the invite bars AI (bars_ai) the default is `off`. The user lowers freely and raises only with a logged one-line notice.
 
 Tenant settings (UTO-12635): nothing here names one company's domain, contacts or build lane. Read at call time from the
-environment (or `eagle_live.env` through `eagle_live.py --config`):
+environment (or `eagle-live.env` through `eagle_live.py --config`):
   EAGLE_LIVE_BUILD_DOMAIN   the domain a build preview's sandbox subdomain sits under. Unset: `localhost`, so the default preview
                         is `<slug>.localhost` on the user's own machine (browsers resolve *.localhost to loopback).
   EAGLE_LIVE_BUILD_CAP_USD  the spend cap a build job carries (default 25).

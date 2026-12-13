@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""smoke.py: drive a BUILT eagle_live.exe on a real Windows box, the way its user does, before it is staged.
+"""smoke.py: drive a BUILT eagle-live.exe on a real Windows box, the way its user does, before it is staged.
 
-    python3 scripts/smoke/smoke.py --exe <eagle_live.exe> --host <ssh host of the Windows box> [--out DIR]
+    python3 scripts/smoke/smoke.py --exe <eagle-live.exe> --host <ssh host of the Windows box> [--out DIR]
         [--script FILE]
 
 What it does (every step is a PASS/FAIL line, with a screenshot in --out; exit 0 only when every step passes):
@@ -269,15 +269,15 @@ async def run(a):
     cfg = {"server": f"http://127.0.0.1:{a.remote_port}", "ui": "bundled", "hideLabels": ["scout"]}
     try:
         r = ps(a.host, f"New-Item -ItemType Directory -Force '{d}' | Out-Null; Stop-ScheduledTask eagle-live-smoke -ErrorAction SilentlyContinue; "
-                       f"Get-CimInstance Win32_Process -Filter \"name='eagle_live.exe'\" | Where-Object {{ $_.CommandLine -match '--smoke' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; 'ready'")
+                       f"Get-CimInstance Win32_Process -Filter \"name='eagle-live.exe'\" | Where-Object {{ $_.CommandLine -match '--smoke' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; 'ready'")
         if "ready" not in r.stdout: return ok("the Windows box is reachable", False, r.stderr.strip()[:200])
         (tmp / "smoke.json").write_text(json.dumps(cfg))
         (tmp / "window.json").write_text('{"x":60,"y":40,"w":900,"h":760}')   # a reader-sized window: the slot (or a rect an earlier run left) is too small to test scrolling in
-        for src, dst in ((a.exe, "eagle_live.exe"), (tmp / "smoke.json", "smoke.json"), (tmp / "window.json", "window.json")):
+        for src, dst in ((a.exe, "eagle-live.exe"), (tmp / "smoke.json", "smoke.json"), (tmp / "window.json", "window.json")):
             cp = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", str(src), f"{a.host}:C:/Users/Public/eagle-live/smoke/{dst}"], capture_output=True, text=True)
             if cp.returncode: return ok(f"copy {dst} to the box", False, cp.stderr.strip()[:200])
         user = a.user or ps(a.host, "(Get-ScheduledTask eagle-live-app).Principal.UserId").stdout.strip()
-        r = ps(a.host, f"""$a = New-ScheduledTaskAction -Execute '{d}\\eagle_live.exe' -Argument '--smoke --smoke-port={cport} --config={d}\\smoke.json' -WorkingDirectory '{d}'
+        r = ps(a.host, f"""$a = New-ScheduledTaskAction -Execute '{d}\\eagle-live.exe' -Argument '--smoke --smoke-port={cport} --config={d}\\smoke.json' -WorkingDirectory '{d}'
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::FromMinutes(15))
 $p = New-ScheduledTaskPrincipal -UserId '{user}' -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName eagle-live-smoke -Action $a -Settings $s -Principal $p -Force | Out-Null; Start-ScheduledTask eagle-live-smoke; 'started'""")
@@ -300,7 +300,7 @@ Register-ScheduledTask -TaskName eagle-live-smoke -Action $a -Settings $s -Princ
                 for l in list(dict.fromkeys(c.log))[:15]: print("  page log:", l)
                 pump.cancel()
     finally:
-        ps(a.host, "Stop-ScheduledTask eagle-live-smoke -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \"name='eagle_live.exe'\" | "
+        ps(a.host, "Stop-ScheduledTask eagle-live-smoke -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \"name='eagle-live.exe'\" | "
                    "Where-Object { $_.CommandLine -match '--smoke' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
                    "Unregister-ScheduledTask eagle-live-smoke -Confirm:$false -ErrorAction SilentlyContinue")
         tun.terminate(); srv.terminate()

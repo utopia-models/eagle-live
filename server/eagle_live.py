@@ -27,8 +27,8 @@ every window on /feed redraws. The full contract is docs/openapi.yaml; connector
         GET  /events (SSE, one `cursor` event per move) · GET /cursor?since=<seq>&timeout=<s> (long-poll) · $EAGLE_LIVE_DATA/cursor.jsonl (one row per move)
   WS    /feed     ← {"type": "status"|"line"|"interim"|"suggestion"|"delta"|"done"|"cancel"|"script", ..., "t"}
 
-Configuration is environment variables, optionally loaded from a KEY=VALUE file (see eagle_live.env.example):
-`--config <file>`, else $EAGLE_LIVE_CONFIG, else ./eagle_live.env if it exists. A variable already set wins over the file.
+Configuration is environment variables, optionally loaded from a KEY=VALUE file (see eagle-live.env.example):
+`--config <file>`, else $EAGLE_LIVE_CONFIG, else ./eagle-live.env if it exists. A variable already set wins over the file.
 Set EAGLE_LIVE_TOKEN to require `Authorization: Bearer <token>` on every POST.
 
   eagle_live.py [--host 127.0.0.1] [--port 8786]
@@ -93,7 +93,7 @@ def _config_arg() -> str | None:
             return sys.argv[i + 1]
         if a.startswith("--config="):
             return a.split("=", 1)[1]
-    return os.environ.get("EAGLE_LIVE_CONFIG") or ("eagle_live.env" if Path("eagle_live.env").is_file() else None)
+    return os.environ.get("EAGLE_LIVE_CONFIG") or ("eagle-live.env" if Path("eagle-live.env").is_file() else None)
 
 
 CONFIG_FILE = load_config(_config_arg()) if __name__ == "__main__" else None
@@ -2121,7 +2121,7 @@ async def api_take_log(req):
 # GET /approval (read-only): the live speaker script's sha, the gate report the pipeline wrote (EAGLE_LIVE_GATE_REPORT, JSON:
 # {"sha", "gates": {"<id>": {"pass": bool, "advisory": bool, "findings": [str]}}, "references": [{"id","title","source",
 # "status"}]}), the diff from the previous kept version, the approval record and `ready`: the refusals that stop Ready.
-# POST /approve needs its OWN secret in `X-Eagle Live-Approve` (file EAGLE_LIVE_APPROVE_SECRET_FILE, held by the approver only, never
+# POST /approve needs its OWN secret in `X-Eagle-Live-Approve` (file EAGLE_LIVE_APPROVE_SECRET_FILE, held by the approver only, never
 # the write secret) and `X-Eagle-Live-Who` in EAGLE_LIVE_APPROVERS (default "architect,agent"). It records who/when/sha in the
 # approval file and appends the same row to EAGLE_LIVE_APPROVAL_LOG. An approval is bound to the script's sha: any later edit
 # makes the take draft again.
@@ -2146,7 +2146,7 @@ def approve_secret() -> str:
 
 def approve_allowed(req) -> bool:
     sec = approve_secret()
-    return bool(sec) and hmac.compare_digest(req.headers.get("X-Eagle Live-Approve", "").strip(), sec)
+    return bool(sec) and hmac.compare_digest(req.headers.get("X-Eagle-Live-Approve", "").strip(), sec)
 
 
 def read_json(p: Path | None):
@@ -2230,7 +2230,7 @@ async def approve(req):
     if me and me["via"] != "secret" and ("approve" in me["roles"] or "owner" in me["roles"]):
         who = me["user"]   # a user's own token with the approve (or owner) role names the approver; no list to match
     elif not approve_allowed(req):
-        return bad("approve needs a Eagle Live token with the approve role, or the X-Eagle Live-Approve secret (held by the approver only)", 403)
+        return bad("approve needs a Eagle Live token with the approve role, or the X-Eagle-Live-Approve secret (held by the approver only)", 403)
     else:
         who = re.sub(r"[^\w.@-]", "", req.headers.get("X-Eagle-Live-Who", "") or "")[:32]
         if who not in APPROVERS:

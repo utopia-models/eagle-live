@@ -7,7 +7,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 W = {"X-Eagle-Live-Write": "w-secret", "X-Eagle-Live-Who": "horus"}
-A = {"X-Eagle Live-Approve": "a-secret", "X-Eagle-Live-Who": "architect"}
+A = {"X-Eagle-Live-Approve": "a-secret", "X-Eagle-Live-Who": "architect"}
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_ready_needs_gates_and_approval_then_edit_revokes(vz):
         report(d, sha)
         r0 = await (await c.get("/approval")).json()
         assert r0["ready"]["refusals"] == ["approval: this script version is not approved"]
-        assert (await c.post("/approve", headers={"X-Eagle Live-Approve": "no", "X-Eagle-Live-Who": "architect"})).status == 403
+        assert (await c.post("/approve", headers={"X-Eagle-Live-Approve": "no", "X-Eagle-Live-Who": "architect"})).status == 403
         assert (await c.post("/approve", headers={**A, "X-Eagle-Live-Who": "horus"})).status == 403
         assert (await c.post("/approve", json={"sha": "stale"}, headers=A)).status == 409
         ok = await c.post("/approve", json={"sha": sha}, headers=A)

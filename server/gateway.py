@@ -35,7 +35,7 @@ Settings (environment):
     EAGLE_LIVE_GATEWAY_MAX_RUNNING at most this many tenant processes at once; the longest-idle one is stopped first (50)
     EAGLE_LIVE_GATEWAY_PASS_ENV    comma-separated EAGLE_LIVE_* names copied from the gateway's environment into every tenant
                                (for example EAGLE_LIVE_STT,EAGLE_LIVE_MEDIA). No other EAGLE_LIVE_* setting of the operator reaches
-                               a tenant. A tenant's own settings go in <root>/tenants/<id>/eagle_live.env (KEY=VALUE).
+                               a tenant. A tenant's own settings go in <root>/tenants/<id>/eagle-live.env (KEY=VALUE).
 """
 from __future__ import annotations
 
@@ -152,7 +152,7 @@ def tenant_env(reg: Registry, tid: str, port: int, internal: str) -> dict:
     d = reg.data_dir(tid)
     env.update({"EAGLE_LIVE_HOST": "127.0.0.1", "EAGLE_LIVE_PORT": str(port), "EAGLE_LIVE_DATA": str(d),
                 "EAGLE_LIVE_TOKEN": internal, "EAGLE_LIVE_WRITE_SECRET_FILE": str(d / "write-secret"),
-                "EAGLE_LIVE_CONFIG": str(d / "eagle_live.env"), "EAGLE_LIVE_TENANT": tid})
+                "EAGLE_LIVE_CONFIG": str(d / "eagle-live.env"), "EAGLE_LIVE_TENANT": tid})
     return env
 
 

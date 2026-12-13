@@ -474,11 +474,11 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let up = Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp);
     // Plain Tab / arrows are global WHILE EAGLE_LIVE IS VISIBLE and released while minimized (issue 17206, replacing #17021;
     // plain_keys / sync_plain_keys). Alt+T is back (the reader 2026-11-24): it clicks Top. Alt+Up / Alt+Down stay global; Alt+V pops Eagle Live up / hides it, always.
-    let eagle-live = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Eagle Live up / hide it
+    let eagle_live_sc = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Eagle Live up / hide it
     let interact = Shortcut::new(Some(Modifiers::ALT), Code::KeyC);   // Alt+C: Interact (click-through off / on)
     let top = Shortcut::new(Some(Modifiers::ALT), Code::KeyT);      // Alt+T: exactly the Top button (the reader 2026-11-24, brought back)
         tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts([down, up, eagle-live, top, interact])
+        .with_shortcuts([down, up, eagle_live_sc, top, interact])
         .expect("Alt+Up / Alt+Down / Alt+V / Alt+T")
         .with_handler(move |app, sc, ev| {
             if ev.state() != ShortcutState::Pressed {
@@ -486,7 +486,7 @@ fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             }
             let plain = plain_keys().into_iter().find(|(k, _)| k == sc).map(|(_, n)| n);
             let name = if let Some(n) = plain { n }
-                else if sc == &eagle-live { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
+                else if sc == &eagle_live_sc { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
                 else if sc == &down { "down" } else if sc == &up { "up" }
                 else { "" };
             hotkey(app, name);

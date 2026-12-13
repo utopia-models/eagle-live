@@ -3,7 +3,7 @@
 **A live call copilot and teleprompter that any agent can drive over HTTP or MCP.**
 
 Formerly **Eagle Live** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file
-`server/eagle_live.py`, the `EAGLE_LIVE_*` variables, the `X-Eagle Live-*` headers and the Android id `com.utopia.eagle-live` keep the
+`server/eagle_live.py`, the `EAGLE_LIVE_*` variables, the `X-Eagle-Live-*` headers and the Android id `com.utopia.eagle-live` keep the
 old name; everything a user sees says Eagle Live.
 
 Eagle Live is one always-on-top window, hidden from screen capture, for people who talk to clients, interviewers or a

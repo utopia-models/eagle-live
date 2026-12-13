@@ -9,7 +9,7 @@ HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_te
 
 def test_type_ceiling_is_28px():
     assert re.search(r"const TYPE_MAX = 28;", HTML)
-    assert "Math.min(TYPE_MAX, +store.get(\"eagle_live.type2\")" in HTML, "a stored larger size must be clamped at load"
+    assert "Math.min(TYPE_MAX, +store.get(\"eagle-live.type2\")" in HTML, "a stored larger size must be clamped at load"
     assert "Math.min(TYPE_MAX, fontPx + d)" in HTML, "Ctrl+= must stop at the ceiling"
     assert not re.search(r"Math\.min\(40,", HTML)
 

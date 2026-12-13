@@ -41,7 +41,7 @@ async def read(cdp):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", help="ssh host of the Windows box running eagle_live.exe")
+    ap.add_argument("--host", help="ssh host of the Windows box running eagle-live.exe")
     ap.add_argument("--cdp", help="host:port of an already reachable DevTools endpoint")
     ap.add_argument("--port", type=int, default=9340, help="the app's EAGLE_LIVE_CDP_PORT on that box")
     a = ap.parse_args()

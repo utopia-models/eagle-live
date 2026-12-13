@@ -92,7 +92,7 @@ def test_probe_falls_back_to_mtime(tmp_path):   # a file ffprobe reads but with 
 
 **Files:**
 - Modify: `eagle/recorder/phone_pull.py` (`target`, `script_of`, `push`, `once`)
-- Test: `eagle/recorder/tests/test_phone_pull_link.py` (uses `fakes.FakeEagle Live` serving `/queue` and `/api/eagle-live/take-log`)
+- Test: `eagle/recorder/tests/test_phone_pull_link.py` (uses `fakes.FakeEagleLive` serving `/queue` and `/api/eagle-live/take-log`)
 
 **Interfaces:**
 - Consumes: `take_link.probe`, `take_link.link` (Task 2); Eagle Live `GET /api/eagle-live/take-log?since=<ms>` → `{"rows": [...]}`; Eagle Live `GET /queue?views=1` item `view.sections[].lines[]`; `oneshot.take_match.verdict(rows, words, others)`.

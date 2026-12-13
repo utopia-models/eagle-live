@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Eagle Live",
+  "productName": "eagle-live",
   "version": "0.3.2",
   "identifier": "ai.utopiamodels.eagle-live",
   "build": { "frontendDist": ["ui/index.html"] },

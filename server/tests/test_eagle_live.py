@@ -32,7 +32,7 @@ def run(app, fn):
 
 
 def test_load_config_sets_without_overriding(vz, tmp_path, monkeypatch):
-    f = tmp_path / "eagle_live.env"
+    f = tmp_path / "eagle-live.env"
     f.write_text("# comment\n\nEAGLE_LIVE_A=1\nexport EAGLE_LIVE_B='two words'\nEAGLE_LIVE_C=\"q\"\nEAGLE_LIVE_KEEP=file\nnot a pair\nEAGLE_LIVE_D=~/x\nEAGLE_LIVE_E=$EAGLE_LIVE_A/y\n")
     monkeypatch.setenv("EAGLE_LIVE_KEEP", "env")
     assert vz.load_config(f) == f
