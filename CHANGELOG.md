@@ -6,6 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Plain arrows and Tab work whenever Vizier is open and not minimized (ask 8824).** `sync_plain_keys` marked the keys registered even when the OS refused one, and treated a minimized window as visible. It now checks each key, counts only a successful register, retries on the 2 s keeper tick, and releases the keys while minimized. Not compiled here (no cargo on the seat); needs a build on the Windows runner.
 
 - Call STT: a phone on speaker into the laptop mic no longer puts the far end's words on Tyler's side (UTO-16353; the 12-11 Kyle
   call, where every line was ME and the card's "Asked" quoted Tyler). While the `them` track carries no speech, each `me` segment
