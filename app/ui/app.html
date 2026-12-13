@@ -124,7 +124,7 @@
   #text .mark { font-size:.5em; font-weight:700; color:var(--primary); letter-spacing:.04em; vertical-align:middle; opacity:.8; }
   #text p.cue.cur { opacity:.55; color:var(--primary); }
   #text .padtop { height:10%; }
-  #text .pad { height:75%; }
+  #text .pad { height:100%; }   /* >= the reading line to the bottom: the last lines can still reach the reading line (ask 10613) */
   /* the reading line (READ_AT, a third of the way down), marked by an arrow in the margin: the current line is the one on it */
   #readline { position:absolute; left:0; right:0; top:calc(10% + .7em); height:0; font-size:var(--type); pointer-events:none; }
   #readline::before { content:""; position:absolute; left:6px; top:-6px; border:6px solid transparent; border-left:11px solid var(--hi); }
