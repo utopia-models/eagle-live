@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 URL = os.environ.get("EAGLE_LIVE_URL", "http://127.0.0.1:8786").rstrip("/")
@@ -241,6 +242,10 @@ TOOLS = [
     {"name": "take_stop",
      "description": "Stop the recording and close the take.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "recall_past_answers",
+     "description": "Cross-call memory: what Tyler said on past recorded calls when asked something like `question` (empty = the open "
+                    "call's last THEM question). Each hit names the call it came from; use it to keep answers consistent across calls.",
+     "inputSchema": {"type": "object", "properties": {**_str("question", "optional question text"), "k": {"type": "integer", "default": 3}}}},
     {"name": "calls_state",
      "description": "The Calls tab now: whether a call is open, its title and mode, the brief, the post-call panel and the last transcript lines.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -341,6 +346,14 @@ def call_tool(name: str, a: dict) -> str:
     if name in ("take_start", "take_stop"):
         r = http("POST", "/take/start" if name == "take_start" else "/take/stop", {})
         return json.dumps({k: r.get(k) for k in ("ok", "sent", "already_recording", "take_dir") if k in r})
+    if name == "recall_past_answers":
+        qs = urllib.parse.urlencode({k: v for k, v in (("q", a.get("question") or ""), ("k", str(a.get("k") or 3))) if v})
+        r = http("GET", "/calls/memory?" + qs)
+        hits = r.get("hits") or []
+        if r.get("suppressed"):
+            return "listen-only call: no assistance"
+        head = f"asked: {r.get('question') or '(no question yet)'}; {len(hits)} past answer(s) from {r.get('calls', 0)} recorded call(s)"
+        return head + "".join(f"\n[{h.get('title') or h.get('rec')}] they asked: {h.get('asked')}\n  you said: {h.get('said')}" for h in hits)
     if name == "calls_state":
         r = http("GET", "/calls/state")
         tr = r.get("transcript") or []

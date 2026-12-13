@@ -55,6 +55,7 @@ import obsws
 import player
 import practice
 import callrec
+import callmemory
 import callrooms
 import calendar_view
 import session_data
@@ -2741,7 +2742,7 @@ async def calls_state(req):
     return web.json_response({"ok": True, "room": await room_view(), "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
                               "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
-                              "analysis": calls_analysis_view()})
+                              "analysis": calls_analysis_view(), "memory": calls_memory_view()})
 
 
 # Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
@@ -2868,7 +2869,7 @@ def _open_call(title, media: dict | None = None) -> None:
     _CALLS_PARTIAL.clear()
     CALLS["title"] = _calls_text(title, 200)
     CALLS["active"] = True
-    CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+    CALLS["rec_id"] = new_rec_id()
     CALLS["media"] = media
     _rec_meta(started_at=time.time())
     _calls_save()
@@ -3591,17 +3592,29 @@ def rec_dir() -> Path:
     return DATA / "calls"
 
 
+def new_rec_id() -> str:
+    """A recording id: the start second, with -2, -3 ... when a recording of that second exists (two calls opened in one second
+    must not share a file: the memory would then hide the earlier call from the later one)."""
+    base = rid = time.strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while (rec_dir() / f"{rid}.jsonl").exists():
+        n += 1
+        rid = f"{base}-{n}"
+    return rid
+
+
 def _rec_line(line: dict) -> None:
     if not line.get("final") or not rec_on():
         return
     if not CALLS.get("rec_id"):
-        CALLS["rec_id"] = time.strftime("%Y%m%d-%H%M%S")
+        CALLS["rec_id"] = new_rec_id()
     key = (CALLS["rec_id"], line["id"])
     if key in _REC_SEEN:
         return
     _REC_SEEN.add(key)
     try:
-        callrec.append_line(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "started_at": time.time()}, line)
+        callrec.append_line(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "started_at": time.time(),
+                                                         "event_id": CALLS.get("event_id", "")}, line)
     except OSError:
         pass
 
@@ -3609,9 +3622,36 @@ def _rec_line(line: dict) -> None:
 def _rec_meta(**kw) -> None:
     if CALLS.get("rec_id") and rec_on():
         try:
-            callrec.write_meta(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "cards": CALLS.get("cards", []), **kw})
+            callrec.write_meta(rec_dir(), CALLS["rec_id"], {"title": CALLS.get("title", ""), "event_id": CALLS.get("event_id", ""),
+                                                            "cards": CALLS.get("cards", []), **kw})
         except (OSError, ValueError):
             pass
+
+
+def calls_memory_view(question: str | None = None, k: int = 3) -> dict:
+    """Cross-call memory (callmemory.py, UTO-18114): what Tyler said on past recorded calls when asked something close to the open
+    call's latest THEM question (or `question`). Listen-only mode gets none: it bans assistance."""
+    if calls_no_cards():
+        return {"suppressed": True, "mode": "listen"}
+    q = callmemory.last_question(CALLS["transcript"]) if question is None else question
+    try:
+        hits = callmemory.recall(rec_dir(), q, k=k, exclude_rec=CALLS.get("rec_id", "") if CALLS.get("active") else "",
+                                 event_id=CALLS.get("event_id", ""))
+        st = callmemory.stats(rec_dir())
+    except (OSError, ValueError):
+        hits, st = [], {"calls": 0, "pairs": 0}
+    return {"question": q[:400], "hits": hits, **st}
+
+
+async def calls_memory(req):
+    """GET /calls/memory?q=<text>&k=<1..10>: past answers to a question across every recorded call; no q = the open call's last
+    THEM question. Same auth as /calls/recordings (they read the same files)."""
+    try:
+        k = max(1, min(10, int(req.query.get("k", "3"))))
+    except ValueError:
+        return bad("k must be an integer")
+    q = req.query.get("q")
+    return web.json_response({"ok": True, "active": bool(CALLS["active"]), **calls_memory_view(q[:400] if q else None, k)})
 
 
 async def rec_list(req):
@@ -3704,6 +3744,7 @@ def make_app() -> web.Application:
     r.add_post("/calls/used", calls_used)
     r.add_post("/calls/postcall", calls_postcall_set)
     for _pre in ("", "/api/eagle-live"):   # the app's Past calls (Calendar tab) reads /api/eagle-live/calls/recordings on the laptop, same origin (UTO-16472)
+        r.add_get(_pre + "/calls/memory", calls_memory)
         r.add_get(_pre + "/calls/recordings", rec_list)
         r.add_get(_pre + "/calls/recordings/{id}", rec_get)
         r.add_get(_pre + "/calls/recordings/{id}/analysis", rec_analysis)
