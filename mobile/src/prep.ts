@@ -74,3 +74,11 @@ export function dueSummary(total: number, st: DrillState, now: number): { due: n
 
 /** The words to read for a question: its full spoken answer, else the outcome line of its story card, else empty. */
 export const answerText = (p: PackFull, q: Question): string => (q.a ?? "").trim() || cardFor(p, q)?.outcome?.trim() || "";
+
+/** A story card reads as a real question then the real answer, word for word (Tyler, ask 10332: "it should be a real question then a real
+ * answer I can read verbatim"): the pack's first question told with this story that has a full written answer. No such question: undefined,
+ * and the card is not shown (a hook and a rough number are not something he can say). */
+export const storyQA = (p: PackFull, c: Card): { q: Question; a: string } | undefined => {
+  const q = (p.questions ?? []).find(x => x.story === c.id && (x.a ?? "").trim());
+  return q ? { q, a: q.a!.trim() } : undefined;
+};
