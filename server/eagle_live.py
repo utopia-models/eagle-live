@@ -63,6 +63,7 @@ import session_rundown
 import livecoach
 import practice_live
 import item_context
+import video_status
 from prepgen import profile as prof, generate as pgen
 
 HERE = Path(__file__).resolve().parent
@@ -1769,6 +1770,45 @@ async def queue_item_context(req):
     if not it:
         return bad("no such script in the queue", 404)
     return web.json_response(item_context.build(it, spoken_sections))
+
+
+# ---------- per-script video status (Tyler 12-14) ----------
+# GET /queue/status -> {statuses: {id: {status, length_s?, video?, thumb?}}}: the chip on every script (video_status.STATUSES); GET /queue/timeline?id= -> the stage rows,
+# the video and its QA findings; GET /queue/video?id= and /queue/thumb?id= serve the final cut and its frame (Range requests: FileResponse). All read from the Universe
+# pipeline and its take records (video_status.py); a stage with no data says "not tracked yet". The pipeline read is cached 8 s and runs off the event loop.
+def _queue_item(i: str):
+    return next((x for x in queue_load()["items"] if x["id"] == i), None)
+
+
+async def queue_status(req):
+    q = queue_load()
+    return web.json_response(await asyncio.to_thread(video_status.statuses, q["items"]))
+
+
+async def queue_timeline(req):
+    it = _queue_item(req.query.get("id", ""))
+    if not it:
+        return bad("no such script in the queue", 404)
+    ctx = item_context.build({**it, "meta": it.get("meta") or {}}, spoken_sections)
+    info = {"script_version": ctx.get("script_version"), "words": ctx.get("words"), "seconds": ctx.get("seconds"), "sha": sha_of(it["text"])}
+    return web.json_response(await asyncio.to_thread(video_status.timeline, it, info))
+
+
+async def _queue_media(req, kind: str):
+    if not _queue_item(req.query.get("id", "")):
+        return bad("no such script in the queue", 404)
+    p = await asyncio.to_thread(video_status.video_file if kind == "file" else video_status.thumb_file, req.query["id"])
+    if not p:
+        return bad("this script has no final cut yet" if kind == "file" else "no frame for this script", 404)
+    return web.FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+
+async def queue_video(req):
+    return await _queue_media(req, "file")
+
+
+async def queue_thumb(req):
+    return await _queue_media(req, "thumb")
 
 
 def meta_problem(title: str, meta: dict) -> str | None:
@@ -3832,6 +3872,9 @@ def make_app() -> web.Application:
     r.add_get("/queue", queue_get)
     r.add_get("/api/eagle-live/queue", queue_get)
     r.add_get("/queue/item-context", queue_item_context)
+    for _p, _h in (("status", queue_status), ("timeline", queue_timeline), ("video", queue_video), ("thumb", queue_thumb)):
+        r.add_get("/queue/" + _p, _h)
+        r.add_get("/api/eagle-live/queue/" + _p, _h)
     r.add_post("/api/eagle-live/sync", api_sync)
     r.add_get("/api/eagle-live/take-log", api_take_log)
     r.add_post("/queue", queue_put)
