@@ -14,6 +14,8 @@ import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, ste
 import { follow } from "../follow";
 import { itemLinks, LIVE_DEMO, SYSTEM_DESIGN, UNIVERSE, UNIVERSE_URL, type ItemLinks } from "../itemLinks";
 import { useListen } from "../voice";
+import { Chip, TimelineDrawer } from "../components/VideoDrawer";
+import { applyStatus, isDrawerKey, isOpen, loadDrawer, saveDrawer, setOpen, type StatusMap } from "../videoStatus";
 
 type View_ = { id: string; title: string; sha: string; label: string; lines: string[]; pos: number; count: number };
 const post = (path: string, body: unknown = {}, ms = 10000) => call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, ms);
@@ -58,6 +60,10 @@ export default function LaptopPrompter() {
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
   const [voice, setVoice] = useState(false), [voiceNote, setVoiceNote] = useState("");
+  // per-script video status (chips) and the timeline drawer: statuses are cached like the scripts, so a toggle draws its chip at once; the drawer is collapsed unless this script was opened
+  const [vs, setVs] = useState<StatusMap>(() => { try { return JSON.parse(window.localStorage.getItem("eagle-live.vstatus.v1") || "{}"); } catch { return {}; } });
+  const [drawer, setDrawer] = useState(loadDrawer);
+  const drawerRef = useRef(drawer); drawerRef.current = drawer;
   const sha = useRef(store.current.items[store.current.last]?.sha ?? ""), override = useRef<{ id: string; until: number } | null>(null),
     goPending = useRef<{ id: string; cid: string } | null>(null), goRun = useRef(false), curRef = useRef(0), vRef = useRef<View_ | null>(null), scroller = useRef<any>(null), h = useRef(600);
   curRef.current = cur; vRef.current = v;
@@ -84,6 +90,12 @@ export default function LaptopPrompter() {
     } catch { /* offline: what is cached still reads and toggles */ }
   }, []);
   useEffect(() => { pull(); load(); const t = setInterval(() => { load(); pull(); }, 3000); return () => clearInterval(t); }, [load, pull]);
+  useEffect(() => {   // the chips: one small read every 6 s, never on a toggle's path; a failed read keeps the chips held
+    let off = false;
+    const read = () => call("/queue/status", undefined, 8000).then(d => { if (off) return; setVs(p => { const n = applyStatus(p, d); try { window.localStorage.setItem("eagle-live.vstatus.v1", JSON.stringify(n)); } catch {} return n; }); }).catch(() => {});
+    read(); const t = setInterval(read, 6000); return () => { off = true; clearInterval(t); };
+  }, []);
+  const toggleDrawer = useCallback(() => { const id = vRef.current?.id; if (!id) return; setDrawer(d => { const n = setOpen(d, id, !isOpen(d, id)); saveDrawer(n); return n; }); }, []);
 
   // tell Ra which script is up, in the background and never blocking the draw: the newest toggle wins, the same cid is retried so a repeat is not applied twice
   const runGo = useCallback(async () => {
@@ -134,6 +146,7 @@ export default function LaptopPrompter() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       const mods = { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+      if (isDrawerKey(e.key, mods)) { toggleDrawer(); e.preventDefault(); return; }
       const t = transportKey(e.key, mods);
       if (t) { if (!(e.target as HTMLElement)?.closest?.("button,[role=button]") || t !== "play") { actRef.current(t); e.preventDefault(); } return; }
       const a = keyAction(e.key, mods); if (!a) return;
@@ -143,7 +156,7 @@ export default function LaptopPrompter() {
     window.addEventListener("keydown", onKey, true);   // one capture-phase listener (document + window would move twice)
     const w = window as any; w.eagleLiveStep = (d: number) => move(d); w.eagleLivePart = (d: number) => step(d > 0 ? 1 : -1); w.eagleLiveGoto = (id: string) => pick(id);
     return () => { window.removeEventListener("keydown", onKey, true); delete w.eagleLiveStep; delete w.eagleLivePart; delete w.eagleLiveGoto; };
-  }, [move, step, pick]);
+  }, [move, step, pick, toggleDrawer]);
   const act = useCallback((a: Act) => {
     switch (a) {
       case "play": if (playing || count > 0) { setPlaying(false); setCount(0); } else if ((vRef.current?.lines.length ?? 0) > 0) setCount(3); break;
@@ -186,7 +199,7 @@ export default function LaptopPrompter() {
   return (
     <View className="flex-1" style={{ minHeight: 0 }}>
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
-        <View className="min-w-0 flex-1"><Text className="text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}{words ? " · " + words : ""}</Text></View>
+        <View className="min-w-0 flex-1"><View className="flex-row items-center gap-2"><Text className="min-w-0 shrink text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text>{!!v?.id && <Chip id={v.id} e={vs[v.id]} />}</View><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}{words ? " · " + words : ""}</Text></View>
         {[[UNIVERSE + " ↗", links.universe ? UNIVERSE_URL : ""], [LIVE_DEMO, links.demo], [SYSTEM_DESIGN, links.systemDesign]].filter(x => x[1]).map(([t, u]) => (
           <Pressable key={t} accessibilityRole="link" accessibilityLabel={t} onPress={() => openUrl(u)} {...({ dataSet: { hit: "1" }, title: u } as any)} className="rounded-md border border-primary px-3 py-1">
             <Text className="text-[14px] font-semibold text-primary">{t}</Text>
@@ -201,6 +214,9 @@ export default function LaptopPrompter() {
               className={cn("mb-4 font-semibold", i < cur ? "text-foreground/30" : i === cur ? "text-foreground" : "text-muted-foreground")} style={{ fontSize: font, lineHeight: font * 1.35 }}>{t}</Text>
           ))}
         </ScrollView>
+        {!!v?.id && isOpen(drawer, v.id) && (
+          <TimelineDrawer id={v.id} tab={drawer.tab} setTab={t => setDrawer(d => { const n = { ...d, tab: t }; saveDrawer(n); return n; })} statuses={vs}
+            scripts={store.current.order.map(i => ({ id: i, label: store.current.items[i]?.label || i }))} onPick={pick} onClose={toggleDrawer} />)}
         {count > 0 && <View pointerEvents="none" className="absolute inset-0 items-center justify-center bg-background/70"><Text className="text-[96px] font-bold text-primary">{count}</Text></View>}
         {!!flash && <View className="absolute bottom-4 self-center rounded-full bg-card px-4 py-2"><Text className="text-base">{flash}</Text></View>}
       </View>
@@ -220,6 +236,10 @@ export default function LaptopPrompter() {
           <Ctl label={mirror ? "Mirror on" : "Mirror"} icon="⇋" hot={HOTKEY.mirror} on={mirror} onPress={() => act("mirror")} />
           <Ctl label={voice ? "Voice follow on" : "Voice follow"} icon="🎙" hot="" on={voice} onPress={() => setVoice(x => !x)} />
         </Group>
+        <View className="ml-auto flex-row items-center gap-2">
+          {!!v?.id && !isOpen(drawer, v.id) && <Chip id={v.id} e={vs[v.id]} small />}
+          <Ctl label={v?.id && isOpen(drawer, v.id) ? "Timeline open" : "Timeline"} icon={v?.id && isOpen(drawer, v.id) ? "▾" : "▴"} hot="T" on={!!v?.id && isOpen(drawer, v.id)} onPress={toggleDrawer} />
+        </View>
         {voice && !!voiceNote && <Text className="text-xs text-muted-foreground">{voiceNote}</Text>}
       </View>
     </View>
