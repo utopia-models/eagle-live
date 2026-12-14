@@ -107,7 +107,7 @@ def answer_prompt(p: Profile, j: Job, kind: str, question: str, feedback: list[F
     lo, hi = KIT["kinds"][kind]["words"]
     fb = ("\nYOUR LAST DRAFT FAILED THESE CHECKS, fix every one:\n" + "\n".join(f"- {f.why}" for f in feedback)) if feedback else ""
     return (
-        f"Write the exact words the candidate says aloud, first person, to answer this question in a {j.format.lower()} for the {j.role} role at {j.company}.\n"
+        f"Write the EXACT WORDS the candidate says aloud, first person, a script to practice out loud word for word (never a summary, outline or bullets), to answer this question in a {j.format.lower()} for the {j.role} role at {j.company}.\n"
         f"QUESTION: {question}\n\nCANDIDATE (the ONLY source of facts; never invent a number, employer, tool, date or place):\n" + "\n".join(p.prompt_lines()) + "\n\n"
         f"JOB POST:\n{j.post_text[:4000] or '(none)'}\n\nCOMPANY RESEARCH:\n{j.research[:2000] or '(none)'}\n\n{kit}\n\n{ex}"
         f"FORM: {lo}-{hi} words of natural speech in complete sentences, contractions, no bullet points, no labels, no stage directions, no quotation marks. "
@@ -235,7 +235,7 @@ async def generate(p: Profile, j: Job, ask: Ask | None = None) -> dict:
     title = f"{j.company} {j.role}: interview prep"
     return {"venue": j.venue or slug(j.company), "title": title,
             "interview": {"when": j.when, "role": j.role, "role_source": j.role_source, "format": j.format, "rules": "Answer what is asked, then stop or ask a question back. Logistics only if asked."},
-            "stories": [], "questions": questions,
+            "stories": [], "questions": questions, "script_band": True,
             "cards": [{"id": f"a{i}", "tier": "main", "hook": x["q"], "number": "", "exact": "", "beat": "", "outcome": x["a"]} for i, x in enumerate(questions)],
             "ask_them": [{"id": f"a{i + 1}", "q": q} for i, q in enumerate(pl["asks"])],
             "process": {"themes": [{"name": "Likely questions", "questions": [x["id"] for x in questions], "source": sources[0] if sources else ""}],

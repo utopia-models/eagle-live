@@ -82,3 +82,6 @@ export const storyQA = (p: PackFull, c: Card): { q: Question; a: string } | unde
   const q = (p.questions ?? []).find(x => x.story === c.id && (x.a ?? "").trim());
   return q ? { q, a: q.a!.trim() } : undefined;
 };
+
+/** A script paragraph (prep, Tyler 12-14: "the exact words I should use"): a whole quoted spoken answer of 40+ words, set larger than body text. */
+export const isScript = (t: string): boolean => /^".{40,}"$/.test(t.trim()) && t.trim().split(/\s+/).length >= 40;

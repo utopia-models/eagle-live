@@ -64,3 +64,13 @@ test("answerText gives the full answer, falls back to the story outcome, else em
   assert.equal(answerText(p, { id: "q2", q: "?", a: "", story: "s1" }), "the outcome");
   assert.equal(answerText(p, { id: "q3", q: "?" }), "");
 });
+
+// UTO-19330 (Tyler 12-14, "the exact words I should use, no summary or bullet points"): a quoted spoken paragraph in a brief is a script,
+// set large; a bullet or a short quoted line is not.
+import { isScript } from "./prep.ts";
+test("isScript: a long quoted spoken paragraph is a script, a bullet or a short quote is not", () => {
+  const para = '"' + "I'm the founder and lead engineer of Utopia Models and the core of what I've built is a fleet of agents that does real work. ".repeat(2).trim() + '"';
+  assert.equal(isScript(para), true);
+  assert.equal(isScript("- Situation: a fleet of agents"), false);
+  assert.equal(isScript('"Look at the camera."'), false);
+});

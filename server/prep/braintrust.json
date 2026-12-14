@@ -109,7 +109,7 @@
     "result": "False signals eliminated."
    },
    "note": "The blog quotes this follow-up: 'Can you provide a more specific example of how you resolved the data conflict?'",
-   "a": "The specific fix: replace an indirect check with a direct connection-status gauge. I checked it against a real outage, not just a green dashboard. The roll-up stuck at 0% was fixed separately from the DB check. Result: no more false health signals.",
+   "a": "The specific fix: replace an indirect check with a direct connection-status gauge. I checked it against a real outage, not just a green dashboard. The roll-up stuck at 0% was fixed separately from the DB check. The result is that there are no more false health signals.",
    "theme": "Debugging and root cause"
   },
   {
@@ -219,7 +219,7 @@
     "result": "55 s to 40 ms."
    },
    "note": "Inferred technical question; not a quoted one.",
-   "a": "I measure first; the exporter's cost was 55 s per scrape. I removed work from the request path: background polling, cached reads. I added Grafana dashboards and 13 alert rules to keep watch. Result: 40 ms scrapes.",
+   "a": "I measure first; the exporter's cost was 55 s per scrape. I removed work from the request path: background polling, cached reads. I added Grafana dashboards and 13 alert rules to keep watch. The result was scrapes that finish in 40 milliseconds.",
    "theme": "Ownership and measured results"
   },
   {
