@@ -38,7 +38,7 @@ test("the accent capsule is Clear sky cyan with dark ink, never white; the grey 
 test("Clear sky roles (brand eagle-tokens.css, Radix slate + cyan dark)", () => {
   assert.equal(theme.background, "#111113"); assert.equal(theme.panel, "#18191b"); assert.equal(theme.foreground, "#edeef0");
   assert.equal(theme.mutedForeground, "#b0b4ba"); assert.equal(theme.primary, "#00a2c7"); assert.equal(theme.primaryForeground, "#111113");
-  assert.equal(theme.success, "#71d083"); assert.equal(theme.destructive, "#ff9592");
+  assert.equal(theme.success, "#1fd8a4"); assert.equal(theme.destructive, "#ff949d");   // brand #41: jade + ruby, aligned to the one cyan
 });
 test("the accent is cyan (no gold) and the background is dark", () => {
   const [r, , b] = parse(theme.primary); assert.ok(b > r + 60, "blue-green dominates, no red/gold");
@@ -49,7 +49,7 @@ test("tailwind.config.js takes every colour from theme.json", () => {
   assert.equal(c.background, theme.background); assert.equal(c.primary.DEFAULT, theme.primary); assert.equal(c.card, theme.card); assert.equal(c.muted.foreground, theme.mutedForeground);
 });
 test("no gold, sand or the old Cluely blue left in the source", () => {
-  const old = ["#81b6ff", "#0544a9", "#022c70", "#18171c", "#1f1e25", "#031a45", "#0c44a1", "207,226,255", "#0a0e16", "#e8edf6", "#9fabc0", "#6f7b91", "#5b9bff", "#06101f", "#ff5c6c", "#ffc53d", "#111110", "#eeeeec", "#222221", "#2a2a28", "#b5b3ad", "#3b3a37", "#6f6d66", "#31312e", "255,197,61", "#e5484d", "#30a46c"];
+  const old = ["#71d083", "#ff9592", "#81b6ff", "#0544a9", "#022c70", "#18171c", "#1f1e25", "#031a45", "#0c44a1", "207,226,255", "#0a0e16", "#e8edf6", "#9fabc0", "#6f7b91", "#5b9bff", "#06101f", "#ff5c6c", "#ffc53d", "#111110", "#eeeeec", "#222221", "#2a2a28", "#b5b3ad", "#3b3a37", "#6f6d66", "#31312e", "255,197,61", "#e5484d", "#30a46c"];
   const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = d + "/" + f; return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|js|json)$/.test(f) && !f.endsWith(".test.ts") ? [p] : []; });
   const files = [...walk("src"), "tailwind.config.js", "app.config.ts", "global.css"].filter(f => { try { statSync(f); return true; } catch { return false; } });
   for (const f of files) { const t = readFileSync(f, "utf8").toLowerCase(); for (const o of old) assert.ok(!t.includes(o.toLowerCase()), `${f} still has ${o}`); }

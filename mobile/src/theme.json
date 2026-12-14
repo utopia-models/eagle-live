@@ -1,5 +1,5 @@
 {
-  "_doc": "The one palette: Clear sky, the Eagle products palette (Tyler card 808bd36d, 12-14; https://brand.utopiamodels.ai/v1/eagle-tokens.css = Radix Colors slate + cyan dark, https://www.radix-ui.com/colors), on the same glass shapes as before (Cluely's pill, ring and 5-layer shadow). Glass fills are Radix slateA steps as rgba. tailwind.config.js, app.config.ts, glass.ts and the screens read it; theme.test.ts holds contrast and 'no old palette'.",
+  "_doc": "The one palette: Clear sky, the Eagle products palette (Tyler card 808bd36d, 12-14; https://brand.utopiamodels.ai/v1/eagle-tokens.css = Radix Colors slate + cyan dark, jade success, ruby error, https://www.radix-ui.com/colors), on the same glass shapes as before (Cluely's pill, ring and 5-layer shadow). Glass fills are Radix slateA steps as rgba. tailwind.config.js, app.config.ts, glass.ts and the screens read it; theme.test.ts holds contrast and 'no old palette'.",
   "background": "#111113",
   "panel": "#18191b",
   "foreground": "#edeef0",
@@ -15,6 +15,6 @@
   "blueBottom": "#00a2c7",
   "greyTop": "#2e3135",
   "greyBottom": "#272a2d",
-  "destructive": "#ff9592",
-  "success": "#71d083"
+  "destructive": "#ff949d",
+  "success": "#1fd8a4"
 }

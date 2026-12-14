@@ -1,5 +1,5 @@
 /* Eagle Live shared design tokens: "Clear sky", the Eagle products palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css,
-   Radix Colors slate + cyan dark, https://www.radix-ui.com/colors), copied exactly (UTO-19710, Tyler card 808bd36d 12-14: Clear sky on every
+   Radix Colors slate + cyan dark, jade success, ruby error; https://www.radix-ui.com/colors), copied exactly (UTO-19710, Tyler card 808bd36d 12-14: Clear sky on every
    Eagle product). Kept as literal values so the desktop page works offline during a recording. Variable names are shadcn/ui's
    (https://ui.shadcn.com/docs/theming). design/tokens.css is the source; app/ui/tokens.css is its served copy (server/tests/test_tokens.py
    asserts they are byte-equal). One accent: cyan-9, with DARK ink on it. No gold. brand-lint (.brand-lint.json) allows colour literals only here. */
@@ -15,8 +15,8 @@
   --primary: #00a2c7;               /* --eagle-color-accent (cyan-9) */
   --primary-foreground: #111113;    /* --eagle-color-accent-ink: dark ink on the accent, never white */
   --link: #4ccce6;                  /* --eagle-color-link (cyan-11) */
-  --destructive: #e5484d;           /* red-9: record */
-  --success: #71d083;               /* --eagle-color-success (grass-11): ring and tint only */
+  --destructive: #e54666;           /* ruby-9: record */
+  --success: #1fd8a4;               /* --eagle-color-success (jade-11): ring and tint only */
   --radius: 10px;
   --font-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
