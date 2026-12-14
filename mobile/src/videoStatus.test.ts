@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHIPS, STATUSES, applyStatus, chipOf, chipText, emptyDrawer, findingLine, isDrawerKey, isOpen, mmss, setOpen } from "./videoStatus";
+import { CHIPS, STATUSES, applyStatus, splitQueue, chipOf, chipText, emptyDrawer, findingLine, isDrawerKey, isOpen, mmss, setOpen } from "./videoStatus";
 import { transportKey } from "./transport";
 import { keyAction } from "./prompterKeys";
 
@@ -35,4 +35,10 @@ test("the drawer's open state is per script and collapsed by default", () => {
 });
 test("a finding reads as one sentence line", () => {
   assert.equal(findingLine({ n: 2, t: 12, says: "Hi", picture: "the app", matches: false, why: "generic" }), '2 · 0:12 · does not match · says "Hi" · shows the app · generic');
+});
+test("finished scripts leave the queue and link to Universe; the open script stays", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const st: any = { a: { status: "final", finished: true, url: "u" }, b: { status: "redo" }, c: { status: "kept", finished: true } };
+  assert.deepEqual(splitQueue(items, st), { queue: [{ id: "b" }], finished: [{ id: "a" }, { id: "c" }] });
+  assert.deepEqual(splitQueue(items, st, "a").queue.map(i => i.id), ["a", "b"]);
 });

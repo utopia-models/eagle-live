@@ -69,8 +69,8 @@ def test_endpoints_read_the_pipeline_and_serve_the_final_cut(vz, monkeypatch):
     async def f(c):
         await put(c, [{"id": "universe:a", "title": "A", "text": script(1), "meta": {"touch": "universe"}}, {"id": "b", "title": "B", "text": script(2), "meta": {}}])
         s = await (await c.get("/queue/status")).json()
-        assert s["statuses"]["universe:a"] == {"status": "final", "length_s": 75.7, "video": True, "thumb": True}
-        assert s["statuses"]["b"] == {"status": "not_recorded"} and s["fresh"] is True
+        assert s["statuses"]["universe:a"] == {"status": "final", "finished": True, "url": "https://universe.utopiamodels.ai/set/universe:a", "length_s": 75.7, "video": True, "thumb": True}
+        assert s["statuses"]["b"] == {"status": "not_recorded", "finished": False, "url": None} and s["fresh"] is True
         t = await (await c.get("/queue/timeline?id=universe:a")).json()
         assert t["status"] == "final" and t["video"]["length_s"] == 75.7 and t["findings"][0]["says"] == "Hello"
         r = await c.get("/queue/video?id=universe:a", headers={"Range": "bytes=2-4"})
@@ -119,3 +119,19 @@ def test_broll_reads_the_registry(tmp_path):
     rec = {**REC, "t": {**REC["t"], "screen_clips": [{"id": "a"}, {"id": "b"}, {"id": "zz"}]}}
     b = {r["key"]: r for r in V.stage_rows(IT, ROW, [rec], None, None, {"sha": "x"}, reg)}["broll"]
     assert b["shots"] == [2, 3] and "shots 2 of 3" in b["text"] and b["state"] == "pending"
+
+
+def test_one_id_scheme_and_variants_map_to_the_script():
+    assert V.canon_id("universe:x::A") == "universe:x" and V.canon_id("x") == "universe:x" and V.canon_id("universe:x") == "universe:x"
+    assert V.set_url("universe:x::B") == "https://universe.utopiamodels.ai/set/universe:x"
+    rows = {"universe:x": {"id": "universe:x"}, "universe:x::A": {"id": "universe:x::A", "video_url": "/api/universe/file/a.mp4"}}
+    assert V._row_of(rows, "universe:x")["id"] == "universe:x::A" and V._row_of(rows, "universe:y") is None
+    assert V._row_of({"universe:x": {"video_url": "/f"}, "universe:x::A": {"video_url": "/g"}}, "x")["video_url"] == "/f"
+
+
+def test_set_url_uses_the_sets_universe_names():
+    u = {"rows": [{"id": "universe:eagle-course-s01-pick", "set": {"id": "eagle-course-s01"}}], "sets": [{"id": "eagle-course-1", "scripts": ["universe:eagle-course-1-v2-course-intro"]}]}
+    m = V.set_map(u)
+    assert V.set_url("universe:eagle-course-s01-pick", m) == "https://universe.utopiamodels.ai/set/eagle-course-s01"
+    assert V.set_url("universe:eagle-course-1-v2-course-intro::A", m).endswith("/set/eagle-course-1")
+    assert V.set_url("universe:zz", m).endswith("/set/universe:zz")

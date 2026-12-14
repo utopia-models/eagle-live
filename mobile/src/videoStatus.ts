@@ -20,7 +20,7 @@ export const CHIPS: Record<Status, { glyph: string; label: string; tone: Tone }>
 };
 export const chipOf = (s?: string) => CHIPS[(STATUSES as readonly string[]).includes(s ?? "") ? (s as Status) : "not_recorded"];
 
-export type Entry = { status: Status; length_s?: number; video?: boolean; thumb?: boolean };
+export type Entry = { status: Status; finished?: boolean; url?: string | null; length_s?: number; video?: boolean; thumb?: boolean };
 export type StatusMap = Record<string, Entry>;
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
 /** "Final cut 1:16" for a final cut with a length, else the word alone. */
@@ -50,3 +50,9 @@ export const STAGE_MARK: Record<Stage["state"], string> = { done: "✓", held: "
 export type Finding = { n?: number; t?: number; says?: string; picture?: string; matches?: boolean; why?: string };
 export const findingLine = (f: Finding) => `${f.n ?? "?"} · ${typeof f.t === "number" ? mmss(f.t) : "--:--"} · ${f.matches ? "matches" : "does not match"} · says "${f.says ?? ""}" · shows ${f.picture ?? "?"}${f.why ? " · " + f.why : ""}`;
 export const NO_FINDINGS = "Per-sentence review findings: not tracked yet for this render.";
+
+/** The script list splits in two: still to record (the queue) and finished in Universe (a link to its set page, never a copy of the video). */
+export const splitQueue = <T extends { id: string }>(items: T[], st: StatusMap, currentId = ""): { queue: T[]; finished: T[] } => {
+  const done = (i: T) => !!st[i.id]?.finished && i.id !== currentId;
+  return { queue: items.filter(i => !done(i)), finished: items.filter(done) };
+};

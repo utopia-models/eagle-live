@@ -7,7 +7,7 @@ import { Text } from "./ui/text";
 import { cn } from "../lib/utils";
 import theme from "../theme.json";
 import { call, TAILNET } from "../api";
-import { NO_FINDINGS, STAGE_MARK, chipOf, chipText, findingLine, mmss, type Entry, type Finding, type Stage } from "../videoStatus";
+import { NO_FINDINGS, STAGE_MARK, chipOf, chipText, findingLine, mmss, splitQueue, type Entry, type Finding, type Stage } from "../videoStatus";
 
 const BORDER = { dim: "border-border", base: "border-border", strong: "border-primary bg-primary/20", alert: "border-destructive" } as const;
 const TEXT = { dim: "text-muted-foreground", base: "text-foreground", strong: "text-foreground", alert: "text-destructive" } as const;
@@ -75,11 +75,21 @@ export function TimelineDrawer({ id, tab, setTab, scripts, statuses, onPick, onC
         <Pressable accessibilityRole="button" accessibilityLabel="Close the timeline" onPress={onClose} {...({ title: "Close (T)" } as any)} className="rounded-full px-3 py-1"><Text className="text-[12px] font-semibold text-muted-foreground">Close · T</Text></Pressable>
       </View>
       <ScrollView style={{ minHeight: 0 }} contentContainerStyle={{ padding: 12, gap: 10 }} showsVerticalScrollIndicator>
-        {tab === "scripts" ? scripts.map(s => (
-          <Pressable key={s.id} accessibilityRole="button" onPress={() => onPick(s.id)} className={cn("flex-row items-center gap-3 rounded-lg px-2 py-1.5", s.id === id && "bg-white/10")}>
-            <Text className="min-w-0 flex-1 text-[13px]" numberOfLines={1}>{s.label}</Text>
-            <Chip id={s.id} e={statuses[s.id]} small />
-          </Pressable>)) : (
+        {tab === "scripts" ? (() => { const { queue, finished } = splitQueue(scripts, statuses, id); const open = (u: string) => { if (typeof window !== "undefined") window.open(u, "_blank", "noopener"); return; };
+          return (<>
+            {queue.map(s => (
+              <Pressable key={s.id} accessibilityRole="button" onPress={() => onPick(s.id)} className={cn("flex-row items-center gap-3 rounded-lg px-2 py-1.5", s.id === id && "bg-white/10")}>
+                <Text className="min-w-0 flex-1 text-[13px]" numberOfLines={1}>{s.label}</Text>
+                <Chip id={s.id} e={statuses[s.id]} small />
+              </Pressable>))}
+            {finished.length > 0 && <Text className="pt-2 text-[12px] font-bold text-muted-foreground">Finished in Universe</Text>}
+            {finished.map(s => (
+              <Pressable key={s.id} accessibilityRole="link" onPress={() => statuses[s.id]?.url && open(statuses[s.id].url as string)} className="flex-row items-center gap-3 rounded-lg px-2 py-1.5">
+                <Text className="min-w-0 flex-1 text-[13px]" numberOfLines={1}>{s.label}</Text>
+                <Chip id={s.id} e={statuses[s.id]} small />
+                <Text className="text-[12px] font-semibold text-primary">Universe ↗</Text>
+              </Pressable>))}
+          </>); })() : (
           <View className="flex-row flex-wrap gap-4">
             {tl?.video && <Player id={id} length={tl.video.length_s} readAt={tl.read_at} />}
             <View className="min-w-[280px] flex-1 gap-1.5">

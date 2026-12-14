@@ -17,6 +17,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -41,9 +42,11 @@ def _get_json(url: str, timeout: float = 2.5):
 
 def read_state() -> dict:
     """One fresh read of the pipeline: {rows: {id: row}, recs: {id: [take record, newest last]}, played: {id: record}, ok, error}."""
-    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "ok": True, "error": ""}
+    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "setmap": {}, "ok": True, "error": ""}
     try:
-        out["rows"] = {r["id"]: r for r in _get_json(API + "/api/universe").get("rows", []) if r.get("id")}
+        u = _get_json(API + "/api/universe")
+        out["rows"] = {r["id"]: r for r in u.get("rows", []) if r.get("id")}
+        out["setmap"] = set_map(u)
     except Exception as e:  # noqa: BLE001  the pipeline's UI being down is said, and the last good read is kept by the caller
         out.update(ok=False, error=f"the Universe API did not answer ({type(e).__name__})")
     try:
@@ -316,13 +319,54 @@ def thumb_file(item_id: str) -> Path | None:
     return _media(snapshot()["rows"].get(item_id), "thumb")
 
 
+UNIVERSE_SITE = os.environ.get("EAGLE_LIVE_UNIVERSE_SITE", "https://universe.utopiamodels.ai").rstrip("/")
+FINISHED = ("final", "shown", "kept")   # a rendered cut that passed, was shown, or was kept: Universe owns it from here, the queue keeps only what is still to record
+
+
+def canon_id(item_id: str) -> str:
+    """One id scheme, universe:<script-id>: a bare script id gains the prefix and a variant (`::A`) maps to its script."""
+    i = str(item_id or "").split("::", 1)[0]
+    return i if i.startswith("universe:") or not i or ":" in i else "universe:" + i
+
+
+def set_map(u: dict) -> dict:
+    """{script id: set id} exactly as Universe's own `sets[].id` / `rows[].set.id` say (a set id comes from the module identity, never from the course number)."""
+    m = {}
+    for r in u.get("rows") or []:
+        if isinstance(r.get("set"), dict) and r["set"].get("id") and r.get("id"):
+            m[r["id"]] = r["set"]["id"]
+    for st in u.get("sets") or []:
+        for sc in st.get("scripts") or []:
+            if st.get("id"):
+                m[sc] = st["id"]
+    return m
+
+
+def set_url(item_id: str, setmap: dict | None = None) -> str:
+    """The Universe set page of a script (universe.utopiamodels.ai/set/<id>); /module/<id> redirects to it."""
+    m = setmap or {}
+    cid = canon_id(item_id)
+    sid = m.get(item_id) or m.get(cid) or cid
+    return f"{UNIVERSE_SITE}/set/{urllib.parse.quote(sid, safe=':')}"
+
+
+def _row_of(rows: dict, item_id: str) -> dict | None:
+    """The script's own row, else its newest variant row that has a render (a ::A cut is the script's cut until the base is rendered)."""
+    cid = canon_id(item_id)
+    row = rows.get(item_id) or rows.get(cid)
+    if row and row.get("video_url"):
+        return row
+    vs = [r for k, r in rows.items() if k.startswith(cid + "::") and r.get("video_url")]
+    return vs[-1] if vs else row
+
+
 def statuses(items: list[dict], snap: dict | None = None) -> dict:
     s = snap or snapshot()
     out = {}
     for it in items:
-        row = s["rows"].get(it["id"])
+        row = _row_of(s["rows"], it["id"])
         st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), s["played"].get(it["id"]), _media(row, "file") is not None)
-        e: dict = {"status": st}
+        e: dict = {"status": st, "finished": st in FINISHED, "url": set_url(it["id"], s.get("setmap")) if row else None}
         if st in ("final", "shown", "kept") and _media(row, "file"):
             e.update(length_s=row.get("length_s"), video=True, thumb=bool(_media(row, "thumb")))
         out[it["id"]] = e
@@ -331,7 +375,7 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
 
 def timeline(item: dict, script_info: dict, snap: dict | None = None) -> dict:
     s = snap or snapshot()
-    row, recs, played = s["rows"].get(item["id"]), live_recs(s["recs"].get(item["id"], [])), s["played"].get(item["id"])
+    row, recs, played = _row_of(s["rows"], item["id"]), live_recs(s["recs"].get(item["id"], [])), s["played"].get(item["id"])
     last = (real_takes(recs) or [{}])[-1]
     words = words_of_take(last["take_id"]) if last.get("take_id") else None
     has_file = bool(_media(row, "file"))
