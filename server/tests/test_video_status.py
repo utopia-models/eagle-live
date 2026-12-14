@@ -135,3 +135,9 @@ def test_set_url_uses_the_sets_universe_names():
     assert V.set_url("universe:eagle-course-s01-pick", m) == "https://universe.utopiamodels.ai/set/eagle-course-s01"
     assert V.set_url("universe:eagle-course-1-v2-course-intro::A", m).endswith("/set/eagle-course-1")
     assert V.set_url("universe:zz", m).endswith("/set/universe:zz")
+
+
+def test_a_set_row_serves_only_its_current_script():
+    rows = {"universe:m1": {"id": "universe:m1", "video_url": "/api/universe/file/x.mp4", "set": {"id": "universe:m1", "scripts": ["universe:a", "universe:b"], "current": "universe:b"}}}
+    assert V._row_of(rows, "universe:b")["id"] == "universe:m1" and V._row_of(rows, "universe:a") is None
+    assert V.set_map({"rows": list(rows.values())})["universe:a"] == "universe:m1"
