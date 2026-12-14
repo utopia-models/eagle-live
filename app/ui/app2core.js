@@ -252,6 +252,7 @@ async function pollCalls() {
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
   $("callsdead").hidden = !(r.dead || r.behind); $("callsdead").textContent = r.dead ? r.deadMsg : r.behindMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
+  $("callsviews").hidden = !(r.hasBrief || r.hasPost);   // a lone "Live" button is a tab with nothing to switch to: shown only beside Brief / After call
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
   const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
   if (key === callsKey) return;
@@ -356,8 +357,6 @@ function lineTop(i) { const p = paras()[i]; return p ? p.offsetTop - $("text").c
 function goLine(i) {
   const n = paras().length; if (!n) return;
   i = Math.max(0, Math.min(n - 1, i)); $("text").scrollTop = lineTop(i); mark();
-  // A step is exactly one line: if the scroll clamped (short pad, tall coach/build bar below) mark() lands on an earlier line and Down seems to do nothing, so the line stepped to IS the current one (ask 10613)
-  if (curIdx !== i) { const ps = paras(); if (ps[curIdx]) ps[curIdx].classList.remove("cur"); if (ps[i]) ps[i].classList.add("cur"); curIdx = i; reportPos(); }
 }
 function mark() {   // the current line = the last paragraph whose top is at or above the reading line
   const ps = paras(), y = $("text").scrollTop + $("text").clientHeight * READ_AT + 2;
@@ -405,10 +404,10 @@ window.eagleLivePart = d => { if (PANELS.includes(mode)) return panelChange(d); 
 window.eagleLiveTop = () => {   // the TOP button (Alt+T is gone, issue 17206): line 0 of the CURRENT script, lit, panel scrolled to the top (Tab / S switch tabs)
   if (mode === "tscript") { tsCur = 0; drawTscript(); $("p-tscript").scrollTop = 0; reportTs(); }
 };
-window.eagleLiveTab = () => {   // Tab in the page: VSLs -> Calls -> SETTINGS -> VSLs (the order of the row at the top)
+window.eagleLiveTab = () => {   // Tab in the page: Calendar -> VSLs -> Calls -> SETTINGS -> Calendar (the order of the row at the top)
   // (the deployment's issue 13798; the user 2026-11-15 3:13 PM, "I can't tab over to script": the script is in the cycle).
-  const order = ["calls", ...PANELS], cur = mode;
-  goTab(cur === "context" ? "calls" : order[(order.indexOf(cur) + 1) % order.length]);
+  const order = ["cal", "tscript", "calls", "settings"], cur = mode;   // the visual order of the row: Calendar, VSLs, Calls, SETTINGS (Calendar was skipped)
+  goTab(order.includes(cur) ? order[(order.indexOf(cur) + 1) % order.length] : "calls");
 };   // the app's global Alt+Down / Alt+Up (main.rs)
 function goTake(i) { t = takes.length ? (i + takes.length) % takes.length : 0; built = ""; curIdx = 0; lastPos = ""; render(); }
 let last = 0, looping = false, pos = 0;   // pos: fractional scroll (scrollTop rounds to device pixels)
