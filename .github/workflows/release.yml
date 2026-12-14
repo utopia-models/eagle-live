@@ -14,7 +14,10 @@ on:
 permissions:
   contents: write
 jobs:
+  brand-lint:   # fleet-zzuz9: no release with gold or a colour outside design/tokens.css
+    uses: utopia-models/brand/.github/workflows/brand-lint.yml@main
   windows:
+    needs: brand-lint
     runs-on: windows-latest
     defaults:
       run:

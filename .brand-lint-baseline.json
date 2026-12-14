@@ -1,0 +1,16 @@
+{
+  "app/ui/app.html": 3,
+  "app/ui/app2.css": 1,
+  "app/ui/app2core.js": 2,
+  "app/ui/index.html": 14,
+  "app/ui/practice.html": 15,
+  "mobile/src/App.tsx": 1,
+  "mobile/src/desktop.ts": 2,
+  "mobile/src/lib/glass.ts": 15,
+  "mobile/src/screens/PastCalls.tsx": 1,
+  "mobile/src/screens/Session.tsx": 1,
+  "mobile/src/winbuttons.ts": 2,
+  "server/feed.html": 8,
+  "server/player.html": 4,
+  "server/prompter.html": 10
+}
