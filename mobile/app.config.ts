@@ -1,6 +1,6 @@
 import type { ExpoConfig } from "expo/config";
 
-// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.eagle-live, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (dark glass + one blue accent; no flat gold).
+// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.eagle-live, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (Clear sky: Radix slate + cyan; no gold).
 // It reads the Eagle Live queue from Ra through the Eagle host (/api/eagle-live/*), the same two routes Eagle Eye uses:
 // the tailnet IP over http first (WireGuard encrypts it, no DNS to break), the public origin + Cloudflare Access service token as the fallback.
 import theme from "./src/theme.json";

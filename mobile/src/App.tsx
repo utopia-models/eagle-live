@@ -125,7 +125,7 @@ function WindowButtons() {
         </Pressable>
       ))}
       {tip && (
-        <View pointerEvents="none" className="absolute right-0 top-[42px] z-50 rounded-lg px-2.5 py-1.5" style={{ backgroundColor: "rgba(20,19,26,0.92)" }}>
+        <View pointerEvents="none" className="absolute right-0 top-[42px] z-50 rounded-lg px-2.5 py-1.5" style={{ backgroundColor: "rgba(17,17,19,0.92)" }}>
           <Text numberOfLines={1} className="text-[12px] text-white">{tip}</Text>
         </View>
       )}

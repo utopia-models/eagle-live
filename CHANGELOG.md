@@ -6,6 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Clear sky palette on every Eagle Live surface (UTO-19710, fleet-v2z4w; Tyler card 808bd36d, 12-14).** The laptop/phone app (`mobile/src/theme.json`, glass, `app/expo-web` rebuilt), the classic page (`design/tokens.css` = `app/ui/tokens.css`), the prompter, the feed, the practice page and the launcher take the brand's Eagle palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css: Radix Colors slate + cyan dark, https://www.radix-ui.com/colors). The accent is cyan-9 `#00a2c7` with dark ink `#111113` on it, never white; muted text is slate-11. No gold.
 - **Window look: no background rectangle, a thin inset scrollbar (Tyler 12-14).** `tauri.conf.json` drops `windowEffects` (the blur-behind painted a rectangle behind the pill and the card), the two panels (pill, card) are the only things drawn (almost solid fill, no drop shadow), and the web build styles every scrollbar as a 6 px pill 4 px in from the card edge with the track pulled 12 px off the rounded corners and no arrow buttons, so it is never clipped. References: `docs/ui-reference/`. Needs an exe rebuild (`scripts/deploy-app.sh`); the web part is live on merge.
 
 ### Added

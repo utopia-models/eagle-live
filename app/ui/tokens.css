@@ -1,22 +1,22 @@
-/* Eagle Live shared design tokens: a mirror of the Utopia brand library (https://brand.utopiamodels.ai/v1/tokens.css), Vercel Geist dark
-   (https://vercel.com/geist/colors), copied exactly (fleet-zzuz9, Tyler 12-14: no yellow or gold anywhere). Kept as literal values so the
-   desktop page works offline during a recording. Variable names are shadcn/ui's (https://ui.shadcn.com/docs/theming).
-   design/tokens.css is the source; app/ui/tokens.css is its served copy (server/tests/test_tokens.py asserts they are byte-equal).
-   The accent is Geist's primary, gray-1000; no colour accent. brand-lint (.brand-lint.json) allows colour literals only here. */
+/* Eagle Live shared design tokens: "Clear sky", the Eagle products palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css,
+   Radix Colors slate + cyan dark, https://www.radix-ui.com/colors), copied exactly (UTO-19710, Tyler card 808bd36d 12-14: Clear sky on every
+   Eagle product). Kept as literal values so the desktop page works offline during a recording. Variable names are shadcn/ui's
+   (https://ui.shadcn.com/docs/theming). design/tokens.css is the source; app/ui/tokens.css is its served copy (server/tests/test_tokens.py
+   asserts they are byte-equal). One accent: cyan-9, with DARK ink on it. No gold. brand-lint (.brand-lint.json) allows colour literals only here. */
 :root {
-  --background: #0a0a0a;            /* --uto-color-bg (geist background-100) */
-  --foreground: #ededed;            /* --uto-color-ink (gray-1000) */
-  --card: #1a1a1a;                  /* --uto-color-surface (gray-100) */
-  --card-foreground: #ededed;
-  --muted: #1f1f1f;                 /* gray-200 */
-  --muted-foreground: #a1a1a1;      /* --uto-color-ink-2 (gray-900) */
-  --border: #2e2e2e;                /* gray-400 */
-  --faint: #878787;                 /* gray-600 */
-  --primary: #ededed;               /* --uto-color-accent: Geist primary, gray-1000 */
-  --primary-foreground: #0a0a0a;    /* --uto-color-accent-ink */
-  --link: #52a8ff;                  /* --uto-color-link (blue-900) */
-  --destructive: #e5484d;           /* geist red-700: record */
-  --success: #62c073;               /* --uto-color-success: ring and tint only */
+  --background: #111113;            /* --eagle-color-bg (slate-1) */
+  --foreground: #edeef0;            /* --eagle-color-text (slate-12) */
+  --card: #18191b;                  /* --eagle-color-surface (slate-2) */
+  --card-foreground: #edeef0;
+  --muted: #212225;                 /* --eagle-color-surface-2 (slate-3) */
+  --muted-foreground: #b0b4ba;      /* --eagle-color-muted (slate-11) */
+  --border: #363a3f;                /* --eagle-color-border (slate-6) */
+  --faint: #b0b4ba;                 /* slate-11: muted / placeholder text (brand: never slate-10) */
+  --primary: #00a2c7;               /* --eagle-color-accent (cyan-9) */
+  --primary-foreground: #111113;    /* --eagle-color-accent-ink: dark ink on the accent, never white */
+  --link: #4ccce6;                  /* --eagle-color-link (cyan-11) */
+  --destructive: #e5484d;           /* red-9: record */
+  --success: #71d083;               /* --eagle-color-success (grass-11): ring and tint only */
   --radius: 10px;
   --font-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
