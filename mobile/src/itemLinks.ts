@@ -2,9 +2,17 @@
 //   "Live demo"     = meta.demo_url            (absent for a teardown of an outside company)
 //   "System design" = meta.system_design_url   (the hosted tyleryouk.com/for/<tag>/system-design/ page)
 // Old producers: meta.diagram_url (hosted) then meta.diagram (a path the server serves, e.g. /ui/dia-<slug>.png, resolved against the server base), then the teardown id convention.
-export type ItemLinks = { systemDesign: string; demo: string; universe: boolean };
+export type ItemLinks = { systemDesign: string; demo: string; universe: boolean; universeUrl: string };
 export const UNIVERSE = "Universe", UNIVERSE_URL = "https://universe.utopiamodels.ai";
 export const LIVE_DEMO = "Live demo", SYSTEM_DESIGN = "System design";
+// The Universe page of a script is the page of its video SET (Tyler 12-14: "it should go directly to the page associated with the script"; every version of a course module is one set).
+// Same derivation as eagle/universe/module_page.py set_of: course number + module, never "v2" in a name; any other id is its own set.
+const COURSE = /^universe:(eagle-course)-s?0*(\d+)(?:-|$)/;
+export function setOf(id: string): string {
+  const base = String(id || "").split("::")[0], m = COURSE.exec(base);
+  return m ? `universe:${m[1]}-${m[2]}` : base;
+}
+export const universeUrl = (id: string) => (id ? `${UNIVERSE_URL}/module/${encodeURIComponent(setOf(id))}` : UNIVERSE_URL);
 const https = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u.trim()) ? u.trim() : "");
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i;
 const TAG = /^https:\/\/(?:tyleryouk\.com\/for|demos\.(?:tyleryouk\.com|utopiamodels\.ai))\/([0-9a-z][0-9a-z-]*)(?:\/|$)/;
@@ -19,5 +27,5 @@ export function itemLinks(id: string, meta: any, base: string): ItemLinks {
   const systemDesign = page(m.system_design_url) || page(m.diagram_url) || (tag ? `https://tyleryouk.com/for/${tag}/system-design/` : "");
   const str = (x: unknown) => (typeof x === "string" ? x : ""), src = str(m.source).toLowerCase();
   const universe = /^universe:/.test(id || "") || m.touch === "universe" || src.startsWith("universe") || src.startsWith("teardown");
-  return { systemDesign, demo, universe };
+  return { systemDesign, demo, universe, universeUrl: universe ? universeUrl(id) : "" };
 }

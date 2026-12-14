@@ -918,7 +918,7 @@ fn hit_rects(rects: Vec<serde_json::Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// The Calendar tab's Join (UTO-13840): open a meeting address in the default browser. Only https:// addresses, passed to the shell
+/// The Calendar tab's Join (UTO-13840): open an address in Chrome (the default browser when Chrome is absent). Only https:// addresses, passed to the shell
 /// as one argument (rundll32 url.dll,FileProtocolHandler), never through a command line parser.
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -928,6 +928,14 @@ fn open_url(url: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // Chrome first (the laptop's logged-in browser; Windows' default can be Edge), the default handler only when Chrome is not installed.
+        let pf = [std::env::var("ProgramFiles").ok(), std::env::var("ProgramFiles(x86)").ok(), std::env::var("LocalAppData").ok()];
+        for base in pf.iter().flatten() {
+            let exe = std::path::Path::new(base).join("Google").join("Chrome").join("Application").join("chrome.exe");
+            if exe.is_file() {
+                return std::process::Command::new(exe).arg(&url).creation_flags(0x0800_0000).spawn().map(|_| ()).map_err(|e| e.to_string());
+            }
+        }
         std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).creation_flags(0x0800_0000)
             .spawn().map_err(|e| e.to_string())?;
         Ok(())
