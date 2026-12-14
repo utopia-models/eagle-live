@@ -54,13 +54,23 @@ def words_of(text: str, spoken_sections) -> int:
     return sum(len(str(l).split()) for sec in spoken_sections(text) for l in sec["lines"])
 
 
+def too_long(text: str, spoken_sections) -> str | None:
+    """Tyler 12-13: a video is about 2 minutes, 5 minutes is the absolute max. -> the refusal text, or None."""
+    cfg = json.loads(CONFIG.read_text())
+    n = words_of(text, spoken_sections)
+    cap = round(cfg["max_seconds"] * cfg["words_per_second"])
+    if n > cap:
+        return f"{n} spoken words is ~{round(n / cfg['words_per_second'])} s; the most a video may run is {cfg['max_seconds']} s ({cap} words), the target is {cfg['target_seconds']} s"
+    return None
+
+
 def build(item: dict, spoken_sections) -> dict:
     cfg = json.loads(CONFIG.read_text())
     meta = item.get("meta") or {}
     words = words_of(item.get("text", ""), spoken_sections)
     out = {"ok": True, "id": item["id"], "source": item.get("source"), "touch": meta.get("touch"), "type": meta.get("type"),
            "script_version": meta.get("script_version"), "spec": meta.get("spec"), "script_file": meta.get("script_file"),
-           "words": words, "seconds": round(words / cfg["words_per_second"]), "words_per_second": cfg["words_per_second"],
+           "words": words, "seconds": round(words / cfg["words_per_second"]), "words_per_second": cfg["words_per_second"], "target_seconds": cfg["target_seconds"], "max_seconds": cfg["max_seconds"],
            "domain": None, "system": None, "components": []}
     name = system_name(item, cfg)
     try:

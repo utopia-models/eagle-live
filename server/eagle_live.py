@@ -1809,6 +1809,10 @@ async def queue_put(req):
         if len(text.encode()) > WRITE_MAX or not spoken_complete(text):
             return bad(f'{it["id"]}: the text has no spoken line under a section ("## [Name] ..." or "## 1 ...") or is over 512 KB')
         meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
+        if str(meta.get("type") or "").startswith(("Upwork", "Founder", "Universe")) or meta.get("touch") in ("universe", "upwork_vsl", "founder_full_vsl", "founder_intro"):
+            long_ = item_context.too_long(text, spoken_sections)
+            if long_:
+                return bad(f'{it["id"]}: {long_}')
         problem = meta_problem(str(it.get("title") or ""), meta)
         if problem:
             if meta.get("schema") == 1 or source in STRICT_SOURCES():

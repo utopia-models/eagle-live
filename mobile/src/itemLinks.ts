@@ -6,12 +6,17 @@ export type ItemLinks = { systemDesign: string; demo: string; universe: boolean 
 export const UNIVERSE = "Universe", UNIVERSE_URL = "https://universe.utopiamodels.ai";
 export const LIVE_DEMO = "Live demo", SYSTEM_DESIGN = "System design";
 const https = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u.trim()) ? u.trim() : "");
+const IMAGE = /\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i;
+const TAG = /^https:\/\/(?:tyleryouk\.com\/for|demos\.(?:tyleryouk\.com|utopiamodels\.ai))\/([0-9a-z][0-9a-z-]*)(?:\/|$)/;
+// A system design is a HOSTED PAGE, never an image (Tyler 12-13: "no diagram, put a link to it"; a PNG was the rough draft): image URLs and server paths are dropped;
+// with no stored page, the demo's tag names the page (tyleryouk.com/for/<tag>/system-design/).
 export function itemLinks(id: string, meta: any, base: string): ItemLinks {
-  const m = meta || {}, root = (base || "").replace(/\/+$/, "");
-  const rel = typeof m.diagram === "string" && m.diagram.trim() ? m.diagram.trim() : "";
-  const slug = /^universe:teardown-\d+-(.+)$/.exec(id || "");
-  const systemDesign = https(m.system_design_url) || https(m.diagram_url) || https(rel) || (rel && root ? root + (rel.startsWith("/") ? "" : "/") + rel : "") || (slug && root ? `${root}/ui/dia-${slug[1]}.png` : "");
+  const m = meta || {};
+  void base;
+  const page = (u: unknown) => { const x = https(u); return x && !IMAGE.test(x) ? x : ""; };
   const demo = https(m.demo_url) || https(m.demo);
+  const tag = TAG.exec(demo)?.[1];
+  const systemDesign = page(m.system_design_url) || page(m.diagram_url) || (tag ? `https://tyleryouk.com/for/${tag}/system-design/` : "");
   const str = (x: unknown) => (typeof x === "string" ? x : ""), src = str(m.source).toLowerCase();
   const universe = /^universe:/.test(id || "") || m.touch === "universe" || src.startsWith("universe") || src.startsWith("teardown");
   return { systemDesign, demo, universe };

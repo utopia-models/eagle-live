@@ -7,16 +7,15 @@ test("button names are the standard pair", () => { assert.equal(LIVE_DEMO, "Live
 test("system_design_url wins over the legacy diagram_url and meta.diagram", () => {
   assert.equal(itemLinks("x", { system_design_url: "https://s.example/sd/", diagram_url: "https://d.example/a", diagram: "/ui/dia-a.png" }, B).systemDesign, "https://s.example/sd/");
 });
-test("diagram_url (hosted) wins over meta.diagram", () => {
-  assert.equal(itemLinks("x", { diagram_url: "https://d.example/a.png", diagram: "/ui/dia-a.png" }, B).systemDesign, "https://d.example/a.png");
+test("diagram_url (hosted page) is the fallback", () => {
+  assert.equal(itemLinks("x", { diagram_url: "https://d.example/a/" }, B).systemDesign, "https://d.example/a/");
 });
-test("meta.diagram resolves against the server base", () => {
-  assert.equal(itemLinks("x", { diagram: "/ui/dia-a.png" }, B).systemDesign, "http://srv:18787/ui/dia-a.png");
-  assert.equal(itemLinks("x", { diagram: "ui/dia-a.png" }, B).systemDesign, "http://srv:18787/ui/dia-a.png");
+test("an image or a server path is never the system design link", () => {
+  assert.equal(itemLinks("x", { diagram_url: "https://d.example/a.png", diagram: "/ui/dia-a.png" }, B).systemDesign, "");
+  assert.equal(itemLinks("universe:teardown-01-cf", {}, B).systemDesign, "");
 });
-test("a teardown id with no meta falls back to its convention; others have none", () => {
-  assert.equal(itemLinks("universe:teardown-01-cf", {}, B).systemDesign, "http://srv:18787/ui/dia-cf.png");
-  assert.equal(itemLinks("fd-1", {}, B).systemDesign, "");
+test("no stored page: the demo's tag names the hosted system-design page", () => {
+  assert.equal(itemLinks("x", { demo_url: "https://demos.tyleryouk.com/acme-1/mvp/" }, B).systemDesign, "https://tyleryouk.com/for/acme-1/system-design/");
 });
 test("demo_url is the demo link; non-http values are ignored", () => {
   assert.equal(itemLinks("fd-1", { demo_url: "https://demos.tyleryouk.com/1/mvp/" }, B).demo, "https://demos.tyleryouk.com/1/mvp/");
