@@ -17,7 +17,7 @@ export default function PastCalls() {
   return (
     <View className="gap-1.5 pt-2">
       <Text className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Past calls</Text>
-      <TextInput value={q} onChangeText={setQ} placeholder="Search past calls" accessibilityLabel="Search past calls" placeholderTextColor="#888" autoCorrect={false}
+      <TextInput value={q} onChangeText={setQ} placeholder="Search past calls" accessibilityLabel="Search past calls" placeholderTextColor="#b0b4ba" autoCorrect={false}
         className="rounded-xl bg-card px-3 py-2 text-[14px] text-foreground" {...({ dataSet: { hit: "1" } } as any)} />
       {err && !rs ? <Text className="text-destructive">Cannot read past calls: {err}</Text> : null}
       {!rs && !err ? <Text className="text-muted-foreground">Reading past calls…</Text> : null}

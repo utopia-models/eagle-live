@@ -36,8 +36,8 @@ export const startResize = (e: Edge) => { tauri()?.invoke("win_ctl", { action: "
 /** Thin, inset, never-clipped scrollbar (Cluely style): a 6 px pill 4 px in from the card's right edge, track pulled 12 px off the top and bottom so
  *  the card's 22 px rounded corners never cut it, no arrow buttons (the old Windows scrollbar's triangles were clipped at the corner). */
 export const SCROLLBAR_CSS = "::-webkit-scrollbar{width:14px;height:14px}::-webkit-scrollbar-track{background:transparent;margin:12px 0}"
-  + "::-webkit-scrollbar-thumb{background:rgba(207,226,255,.28);border-radius:999px;border:4px solid transparent;border-left-width:4px;background-clip:content-box;min-height:40px}"
-  + "::-webkit-scrollbar-thumb:hover{background:rgba(207,226,255,.5);background-clip:content-box}::-webkit-scrollbar-button,::-webkit-scrollbar-corner{display:none;width:0;height:0}";
+  + "::-webkit-scrollbar-thumb{background:rgba(217,237,255,.28);border-radius:999px;border:4px solid transparent;border-left-width:4px;background-clip:content-box;min-height:40px}"
+  + "::-webkit-scrollbar-thumb:hover{background:rgba(217,237,255,.5);background-clip:content-box}::-webkit-scrollbar-button,::-webkit-scrollbar-corner{display:none;width:0;height:0}";
 /** Web and desktop: the scrollbar style. Desktop only: the page itself is transparent and the window has no backdrop (tauri.conf has no windowEffects),
  *  so only the pill and the card are drawn: no background rectangle behind them. */
 export function useClearWindow() {

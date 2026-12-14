@@ -89,7 +89,7 @@ export default function Calls() {
           {!!st.build.preview_url && <Pressable onPress={() => Linking.openURL(st.build!.preview_url!)}><Text className="text-sm font-semibold text-primary">Preview</Text></Pressable>}
         </View>
       )}
-      {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}
+      {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-background">{v.deadMsg}</Text></View>}
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
       {panel === "live" && !v.active && !v.lines.length && (
         <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
@@ -98,7 +98,7 @@ export default function Calls() {
             <Text className="text-lg text-muted-foreground">{v.brief ? "Nothing is listening. The brief is in Prep." : "Nothing is listening. When the next call is armed from the calendar, its brief shows in Prep."}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-full py-4 active:opacity-80" style={blueFill}>
-            <Text className="text-[20px] font-bold text-white">Start listening</Text>
+            <Text className="text-[20px] font-bold text-primary-foreground">Start listening</Text>
           </Pressable>
           <Text className="mt-2 text-center text-sm text-muted-foreground">Nothing listens until you tap.{note.includes("not paired") ? "  This device is not paired yet." : ""}</Text>
         </ScrollView>
@@ -135,7 +135,7 @@ function CardView({ c, cur, age, used }: { c: Card; cur: boolean; age: number; u
     <View className={cn("mb-3 rounded-2xl", cur ? "bg-white/10 p-5" : "bg-white/5 p-3")} style={{ opacity: fadeOf(age, 4) }}>
       <View className="mb-1 flex-row items-center justify-between">
         <Text className="text-xs text-muted-foreground" style={{ fontFamily: "monospace" }}>{clockOf(c.t)}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className="flex-row items-center gap-1 rounded-full px-3.5 py-1" style={cur ? blueFill : greyFill}><Text className="text-[13px] font-bold text-white">✓ Used</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className="flex-row items-center gap-1 rounded-full px-3.5 py-1" style={cur ? blueFill : greyFill}><Text className={cn("text-[13px] font-bold", cur ? "text-primary-foreground" : "text-white")}>✓ Used</Text></Pressable>
       </View>
       {!!c.asked && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[17px]" : "text-sm")}><Text className="text-[11px] font-bold tracking-widest text-primary">ASKED  </Text>{c.asked}</Text>}
       {!!c.say && <Text className={cn("mb-1 font-semibold text-white", cur ? "text-[30px] leading-[38px]" : "text-[16px] leading-6")}>{c.say}</Text>}
