@@ -1,0 +1,8 @@
+# brand-lint (fleet-zzuz9): no gold/yellow/amber, no colour outside design/tokens.css (the brand library mirror). Required check on main.
+name: brand-lint
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  brand-lint:
+    uses: utopia-models/brand/.github/workflows/brand-lint.yml@main

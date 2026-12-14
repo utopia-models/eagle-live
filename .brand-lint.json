@@ -1,0 +1,4 @@
+{
+  "allow": ["design/tokens.css", "app/ui/tokens.css"],
+  "ignore": ["app/expo-web/**"]
+}
