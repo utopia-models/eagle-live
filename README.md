@@ -1,3 +1,5 @@
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/eagle-live-lockup-dark.svg"><img src=".github/eagle-live-lockup-light.svg" alt="Eagle Live" height="40"></picture></p>
+
 # Eagle Live
 
 **A live call copilot and teleprompter that any agent can drive over HTTP or MCP.**
