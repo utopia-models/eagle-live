@@ -331,7 +331,11 @@ fn main() {
                 }
                 exclude_all(&keep);
                 // A share picker is open or a share just started (share.rs): no show, move or topmost change now.
+                // The WebView2 repaint is no window change (no move, size, show or topmost), so it still runs: a WebView left
+                // marked invisible during a call drew nothing at all for the whole share (UTO-19224, a blank Eagle Live).
                 if SHARE_QUIET.load(Ordering::SeqCst) {
+                    #[cfg(windows)]
+                    keep_rendering(&keep);
                     continue;
                 }
                 // Only a window hidden by Alt+V / the tray is left alone; a minimized one (Win+D) is brought back (park.rs).

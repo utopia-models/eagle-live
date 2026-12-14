@@ -8,7 +8,7 @@ import { call } from "./api";
 import { BUILD } from "./build";
 import Calls from "./screens/Calls";
 import Calendar from "./screens/Calendar";
-import { setTabSetter } from "./nav";
+import { initialTab, setTabSetter } from "./nav";
 import Prep from "./screens/Prep";
 import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
@@ -44,8 +44,15 @@ const dragFromPill = (ev: any) => {
 export default function App() { return <SafeAreaProvider><Shell /></SafeAreaProvider>; }
 
 function Shell() {
-  const [tab, setTab] = useState<Id>("calendar");   // the Calendar is home (Granola: upcoming meetings on top, past calls under them; Tyler 12-11, UTO-16472)
-  useEffect(() => { setTabSetter(id => { if (TABS.some(t => t[0] === id)) setTab(id as Id); }); return () => setTabSetter(null); }, []);
+  // the Calendar is home (Granola: upcoming meetings on top, past calls under them; Tyler 12-11, UTO-16472); ?tab=<id> opens another (UTO-19224)
+  const [tab, setTab] = useState<Id>(() => initialTab(Platform.OS === "web" && typeof location !== "undefined" ? location.search : "", TABS.map(t => t[0])) as Id);
+  // window.eagleLiveGoTab("session"): the fleet opens a tab over the app's DevTools port (Runtime.evaluate), no click on Tyler's screen (UTO-19224)
+  useEffect(() => {
+    const set = (id: string) => { if (TABS.some(t => t[0] === id)) { setTab(id as Id); return true; } return false; };
+    setTabSetter(set);
+    if (Platform.OS === "web" && typeof window !== "undefined") (window as any).eagleLiveGoTab = set;
+    return () => { setTabSetter(null); if (Platform.OS === "web" && typeof window !== "undefined") delete (window as any).eagleLiveGoTab; };
+  }, []);
   const insets = useSafeAreaInsets();
   usePairing();
   useAutoUpdate();   // OTA from the self-hosted update server (UTO-13905)
