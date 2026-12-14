@@ -1,12 +1,64 @@
 {
  "venue": "terac",
- "title": "Terac interview prep: software engineer evaluator",
+ "title": "Terac: US Software Engineers, Interview on AI Coding Tools",
  "interview": {
-  "when": "Thu 12-10 13:45 Cairo",
-  "role": "Software engineer evaluator (AI data expert network)",
-  "format": "Interview on Terac's platform with camera, microphone and screen share; the AI moderator asks one question at a time and follows up. No public list of questions exists, so these come from Terac's interview guide, hiring blog and software engineer task listings.",
+  "when": "Next Terac paid interview (invite: $63, 20 minutes)",
+  "role": "Software engineer interviewed on how he uses AI coding tools",
+  "format": "Paid interview on Terac's platform about AI coding tools. Lead with the technical system: Paperclip as the control plane, senior agents on intake, junior agents running jobs and routines through the fleet engine. Specific, real examples; short pauses are fine.",
   "rules": "Quiet, well-lit room; camera and mic on; share entire screen; disconnect external monitors; stay in the interview window (tab switches are logged); say you are done to end. Eagle Live stays hidden."
  },
+ "glossary": [
+  {
+   "term": "Paperclip",
+   "def": "The open-source control plane the fleet runs on (paperclipai/paperclip, self-hosted on my server). It holds the company, the agents, the issues, the heartbeats and runs, the routines and the git worktrees.",
+   "source": "https://github.com/paperclipai/paperclip"
+  },
+  {
+   "term": "Agent",
+   "def": "One registered worker in Paperclip with an adapter (here claude_local: Claude Code on a seat's own subscription login), an instructions file, enabled skills and a run limit.",
+   "source": "https://github.com/paperclipai/paperclip"
+  },
+  {
+   "term": "Senior agent",
+   "def": "A long-running agent that owns a lane and does intake: Eagle (Eagle Live, video), the Architect (engine, board, machinery) and Travis (Upwork, accounts, money). I talk to them; they turn what I say into jobs. Travis is the usual intake for a new set of jobs or routines.",
+   "source": "fleet repo: docs/agent-queue.md (lanes)"
+  },
+  {
+   "term": "Junior agent (seat)",
+   "def": "A seat agent that does one job per run and exits. It never asks a question: it decides from the issue and the repo, works in its own worktree, commits, and hands the branch to the Refinery.",
+   "source": "fleet repo: paperclip-plugin/deploy/seat-instructions.md"
+  },
+  {
+   "term": "Job",
+   "def": "One unit of checked work: a Paperclip issue (the run envelope) for one Beads work item. It carries a type (implementation, research, planning, decision, verify), a Check (the acceptance test) and a Contract (the fields the close-out must fill).",
+   "source": "fleet repo: docs/agent-queue.md"
+  },
+  {
+   "term": "Routine",
+   "def": "Recurring work in Paperclip: a cron, webhook or API trigger. Each firing creates a tracked issue assigned to the routine's agent and wakes it, so nobody kicks it off by hand.",
+   "source": "https://docs.paperclip.ing/guides/projects-workflow/routines/"
+  },
+  {
+   "term": "Heartbeat / run",
+   "def": "A wake of an agent on its assigned issue (assignment, comment or timer). A run is one execution of that wake with its own logs and cost.",
+   "source": "https://github.com/paperclipai/paperclip"
+  },
+  {
+   "term": "Fleet engine",
+   "def": "What the fleet adds on top of Paperclip: dispatch (fleet-dispatch picks a seat that can run the job), the Witness (cancels silent runs, moves dead ones), blocked recovery, the done guard and the Refinery merge queue.",
+   "source": "fleet repo: paperclip-plugin/README.md"
+  },
+  {
+   "term": "Refinery",
+   "def": "The merge queue: lint, secret scan, merge onto main, re-run the acceptance check, land. A junior's 'done' stays in review until the Refinery's receipt says it passed.",
+   "source": "fleet repo: paperclip-plugin/README.md"
+  },
+  {
+   "term": "Queue",
+   "def": "Beads (gastownhall/beads): every agent's open items with no open blocker, in priority order. 'queue next' is the answer to what to do next.",
+   "source": "https://github.com/gastownhall/beads"
+  }
+ ],
  "stories": [
   {
    "id": "s1",
@@ -22,9 +74,9 @@
   },
   {
    "id": "s3",
-   "title": "My agent platform",
-   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
-   "summary": "I run tasks through AI coding agents, each in its own systemd unit and git worktree, with attempt caps and LLM-judge evals. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed."
+   "title": "My agent fleet on Paperclip",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "summary": "I run an AI engineering fleet on Paperclip, the open-source control plane. Three senior agents (Eagle, the Architect, Travis) take intake from me and file jobs and routines; junior seat agents run one job each in their own git worktree; a Refinery merge queue re-runs the acceptance check before anything lands."
   },
   {
    "id": "s4",
@@ -43,329 +95,77 @@
    "title": "GitOps and Kubernetes migration",
    "source": "bank.yaml master-b05",
    "summary": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars on a stack of about 440,000 active series at 6,300 samples/s, and migrated services from Docker Compose to Kubernetes."
-  }
- ],
- "questions": [
-  {
-   "id": "q1",
-   "q": "Tell me about your background and the kind of work you want.",
-   "url": "https://www.terac.com/docs/experts/working/interviews",
-   "story": "s4",
-   "source": "bank.yaml master-b04",
-   "answer_points": [
-    "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform.",
-    "I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak.",
-    "I also run my own agent platform where AI coding agents write code that I review.",
-    "I want evaluator work where I judge AI-written code, which is what I do daily."
-   ],
-   "star": {
-    "situation": "The onboarding interview asks about background and wanted work.",
-    "task": "Give a short, specific summary.",
-    "action": "I led with the alerting app I built alone, then the agent platform that ties to evaluating AI code.",
-    "result": "A concrete picture of production work plus daily review of AI-written code."
-   },
-   "a": "I'm a software engineer at Kratos since June 2025, working on a ground-station observability platform. I was the sole engineer on a 24/7 alerting app: Angular, FastAPI, WebSockets, PostgreSQL, Keycloak. I also run my own agent platform where AI coding agents write code that I review. I want evaluator work where I judge AI-written code, which is what I do daily.",
-   "theme": "Background and focus"
   },
   {
-   "id": "q2",
-   "q": "Give a specific, real example from your experience of debugging something that looked fine.",
-   "url": "https://www.terac.com/docs/experts/working/interviews",
-   "story": "s2",
-   "source": "bank.yaml master-b03",
-   "answer_points": [
-    "A database health check stayed green through real outages and a roll-up sat at 0% healthy.",
-    "I traced both to what they actually measured, not what they claimed.",
-    "I rebuilt the DB check on a direct connection-status gauge.",
-    "Result: health signals matched reality again."
-   ],
-   "star": {
-    "situation": "Health signals across ground-equipment endpoints were false.",
-    "task": "Find why they lied and fix it.",
-    "action": "Checked each metric against real behavior, then replaced the check with a direct connection-status gauge.",
-    "result": "False health signals eliminated."
-   },
-   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again.",
-   "theme": "Debugging and root cause"
+   "id": "s7",
+   "title": "Onboarding an AI junior",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "summary": "Onboarding a junior is configuration plus a contract: register a Paperclip agent (claude_local adapter, its own seat login, an instructions file with hard rules, enabled skills, a run limit), let the engine probe what its host can reach, then give it one job with a Check. Trust comes from the Refinery's receipt, not from the agent's claim."
   },
   {
-   "id": "q3",
-   "q": "How do you judge whether AI-written code is correct?",
-   "url": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
-   "story": "s3",
-   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
-   "answer_points": [
-    "I read the diff against the task and run the tests.",
-    "Then I write the test the model skipped, plus edge and failure cases.",
-    "I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed.",
-    "I name exactly where it went wrong, so every claim is checked against evidence."
-   ],
-   "star": {
-    "situation": "My platform sends tasks to AI coding agents, each in its own systemd unit and git worktree.",
-    "task": "Decide whether each result is truly done.",
-    "action": "Attempt caps, LLM-judge evals, and my own review of the diff and the tests.",
-    "result": "Bad 'done' claims get caught before they merge."
-   },
-   "a": "I read the diff against the task and run the tests. Then I write the test the model skipped, plus edge and failure cases. I catch 'done' with nothing proved, tests edited to pass, and the wrong file changed. I name exactly where it went wrong, so every claim is checked against evidence.",
-   "theme": "Judging AI output"
-  },
-  {
-   "id": "q4",
-   "q": "Tell me about a performance problem you owned end to end.",
-   "url": "https://www.terac.com/docs/experts/working/interviews",
-   "story": "s1",
-   "source": "bank.yaml master-b02",
-   "answer_points": [
-    "A Prometheus exporter took 55 seconds per scrape.",
-    "I redesigned it to poll in the background and serve from a cache.",
-    "Built in Python with a Helm chart, Grafana dashboards and 13 alert rules.",
-    "Result: scrape time went from 55 seconds to 40 milliseconds."
-   ],
-   "star": {
-    "situation": "The exporter's scrape took 55 s.",
-    "task": "Cut the cost without losing data.",
-    "action": "Moved polling to the background and served cached results.",
-    "result": "55 s to 40 ms."
-   },
-   "a": "A Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve from a cache. Built in Python with a Helm chart, Grafana dashboards and 13 alert rules. Result: scrape time went from 55 seconds to 40 milliseconds.",
-   "theme": "Performance"
-  },
-  {
-   "id": "q5",
-   "q": "Terac says it values agency: tell me about a time you acted without waiting to be assigned.",
-   "url": "https://terac.com/blog/how-we-hire-at-terac",
-   "story": "s3",
-   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
-   "answer_points": [
-    "I built my own agent platform on one Linux server, unprompted.",
-    "Each task runs in its own systemd unit and git worktree with attempt caps.",
-    "I added LLM-judge evals when I saw agents claiming done without proof.",
-    "Result: I trust the output because every claim is checked."
-   ],
-   "star": {
-    "situation": "I wanted AI coding agents I could rely on.",
-    "task": "Build the platform and the checks.",
-    "action": "Wrote the infrastructure as code and the eval loop myself.",
-    "result": "A working platform I use daily."
-   },
-   "note": "Source is Terac's own hiring blog (agency is a stated signal); the page lists no questions.",
-   "a": "I built my own agent platform on one Linux server, unprompted. Each task runs in its own systemd unit and git worktree with attempt caps. I added LLM-judge evals when I saw agents claiming done without proof. Result: I trust the output because every claim is checked.",
-   "theme": "Agency and side projects"
-  },
-  {
-   "id": "q6",
-   "q": "Tell me about a side project or something you built on your own.",
-   "url": "https://terac.com/blog/how-we-hire-at-terac",
-   "story": "s3",
-   "source": "bank.yaml master-proj-self-hosted-agent-platform-infrastructur",
-   "answer_points": [
-    "My self-hosted agent platform runs on one Linux server as infrastructure as code.",
-    "Tasks go to AI coding agents, each isolated in a systemd unit and git worktree.",
-    "I review what they produce and catch tests edited to pass.",
-    "Result: dependable AI-assisted output I can verify."
-   ],
-   "star": {
-    "situation": "I wanted to test how far AI coding agents can be trusted.",
-    "task": "Build and run the platform.",
-    "action": "Isolation per task, attempt caps, LLM-judge evals.",
-    "result": "I catch wrong-file changes and unproved 'done' claims."
-   },
-   "note": "Source is Terac's hiring blog (side projects are a stated signal).",
-   "a": "My self-hosted agent platform runs on one Linux server as infrastructure as code. Tasks go to AI coding agents, each isolated in a systemd unit and git worktree. I review what they produce and catch tests edited to pass. Result: dependable AI-assisted output I can verify.",
-   "theme": "Agency and side projects"
-  },
-  {
-   "id": "q7",
-   "q": "How comfortable are you navigating and debugging an unfamiliar codebase on your own?",
-   "url": "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems",
-   "story": "s5",
-   "source": "bank.yaml master-b08",
-   "answer_points": [
-    "I review schemas and code carefully before merge.",
-    "On a tasking schema I found a trigger and column-type mismatch.",
-    "It would have failed every insert.",
-    "Result: caught before merge."
-   ],
-   "star": {
-    "situation": "I designed four tasking-schema tables with integrity constraints.",
-    "task": "Make sure they actually work.",
-    "action": "Read the trigger against the column types and found the mismatch.",
-    "result": "Bug fixed before it shipped."
-   },
-   "note": "Task listing on Jobgether (requirements: debugging unfamiliar codebases, GitHub workflow); no candidate interview report exists publicly.",
-   "a": "I review schemas and code carefully before merge. On a tasking schema I found a trigger and column-type mismatch. It would have failed every insert. Result: caught before merge.",
-   "theme": "Debugging and root cause"
-  },
-  {
-   "id": "q8",
-   "q": "Describe a system you built alone, including the stack and how you tested it.",
-   "url": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
-   "story": "s4",
-   "source": "bank.yaml master-b04",
-   "answer_points": [
-    "I was the sole engineer on the 24/7 alerting app.",
-    "Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO.",
-    "Database-first override writes and versioned real-time updates.",
-    "Automated tests in CI, and an operations center relies on it."
-   ],
-   "star": {
-    "situation": "A 24/7 operations center needed an alerting application.",
-    "task": "Build it end to end.",
-    "action": "Chose the stack, wrote it, and put tests in CI.",
-    "result": "It runs for the operations center."
-   },
-   "note": "Role listing on Simplify (professional SWE experience required); no public Terac interview report.",
-   "a": "I was the sole engineer on the 24/7 alerting app. Angular front end, FastAPI back end, WebSockets, PostgreSQL, Keycloak SSO. Database-first override writes and versioned real-time updates. Automated tests in CI, and an operations center relies on it.",
-   "theme": "Solo systems and tooling"
-  },
-  {
-   "id": "q9",
-   "q": "Walk me through how you work with command-line tools and GitHub workflows.",
-   "url": "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems",
-   "story": "s6",
-   "source": "bank.yaml master-b05",
-   "answer_points": [
-    "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars.",
-    "The stack holds about 440,000 active series at 6,300 samples per second.",
-    "I migrated services from Docker Compose to Kubernetes.",
-    "Result: changes ship through git."
-   ],
-   "star": {
-    "situation": "Dashboards and alerts were managed by hand.",
-    "task": "Move them to GitOps.",
-    "action": "Helm charts and Grafana sidecars, then the Compose to Kubernetes move.",
-    "result": "Reviewable, repeatable changes."
-   },
-   "note": "Jobgether task listing; no public interview report.",
-   "a": "I moved dashboards and alert rules to GitOps with Helm and Grafana sidecars. The stack holds about 440,000 active series at 6,300 samples per second. I migrated services from Docker Compose to Kubernetes. Result: changes ship through git.",
-   "theme": "Solo systems and tooling"
-  },
-  {
-   "id": "q10",
-   "q": "Tell me about a mistake that almost got through to production.",
-   "url": "https://www.terac.com/docs/experts/working/interviews",
-   "story": "s5",
-   "source": "bank.yaml master-b08",
-   "answer_points": [
-    "A trigger and column-type mismatch in a tasking schema.",
-    "It would have failed every insert.",
-    "I caught it before merge.",
-    "Result: no failed inserts in production."
-   ],
-   "star": {
-    "situation": "I designed four tasking tables with integrity constraints.",
-    "task": "Verify before merge.",
-    "action": "Checked the trigger against column types.",
-    "result": "Fixed before it reached anyone."
-   },
-   "note": "Terac guidance asks for specific real examples; screening questions depend on the opportunity.",
-   "a": "A trigger and column-type mismatch in a tasking schema. It would have failed every insert. I caught it before merge. Result: no failed inserts in production.",
-   "theme": "Mistakes caught before production"
-  },
-  {
-   "id": "q11",
-   "q": "How do you handle a quick pause or a question you need to think about?",
-   "url": "https://www.terac.com/docs/experts/working/interviews",
-   "story": "s1",
-   "source": "bank.yaml master-b02",
-   "answer_points": [
-    "I say 'let me think' and keep pauses short.",
-    "Then I give one concrete example.",
-    "For example the 55-second scrape that I got to 40 ms.",
-    "Result: a clear answer in my own words."
-   ],
-   "star": {
-    "situation": "A question needs a moment.",
-    "task": "Stay clear and specific.",
-    "action": "Pause aloud, then pick one story.",
-    "result": "Short, grounded answer."
-   },
-   "note": "Terac interview tips: listen to the whole question, short pauses, specific examples.",
-   "a": "I say 'let me think' and keep pauses short. Then I give one concrete example. For example the 55-second scrape that I got to 40 ms. Result: a clear answer in my own words.",
-   "theme": "Performance"
-  },
-  {
-   "id": "q12",
-   "q": "What makes you excellent at something specific?",
-   "url": "https://terac.com/blog/how-we-hire-at-terac",
-   "story": "s2",
-   "source": "bank.yaml master-b03",
-   "answer_points": [
-    "My depth is production observability and backend work.",
-    "I make sure metrics measure what they claim.",
-    "I fixed a health check that read green through outages.",
-    "Result: signals people can trust."
-   ],
-   "star": {
-    "situation": "Terac wants depth in one area.",
-    "task": "Show mine.",
-    "action": "Told the health-check story.",
-    "result": "Trustworthy health signals."
-   },
-   "note": "Terac hiring blog lists depth in one area as a signal.",
-   "a": "My depth is production observability and backend work. I make sure metrics measure what they claim. I fixed a health check that read green through outages. Result: signals people can trust.",
-   "theme": "Background and focus"
+   "id": "s8",
+   "title": "Intake through a senior agent",
+   "source": "fleet repo: docs/agent-queue.md, paperclip-plugin/README.md",
+   "summary": "I never write tickets. I talk to a senior agent (usually Travis for new jobs or routines); every ask is logged in the ask ledger, the request loop files it as a job within minutes if nobody has, and fleet-dispatch puts it on a seat whose host can run it."
   }
  ],
  "sources": [
-  "https://www.terac.com/docs/experts/working/interviews",
-  "https://terac.com/blog/how-we-hire-at-terac",
+  "https://docs.paperclip.ing/guides/projects-workflow/routines/",
+  "https://github.com/gastownhall/beads",
+  "https://github.com/gastownhall/gastown",
+  "https://github.com/paperclipai/paperclip",
+  "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems",
   "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
-  "https://jobgether.com/offer/6a55ad71ac00a71a5a8d7330-experienced-software-engineers-coding-tasks-for-ai-systems"
+  "https://terac.com/blog/how-we-hire-at-terac",
+  "https://www.terac.com/docs/experts/working/interviews"
  ],
  "process": {
   "themes": [
    {
-    "name": "Background and focus",
+    "name": "Background and tools",
     "questions": [
      "q1",
-     "q12"
+     "q2",
+     "q11"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "name": "Onboarding an AI junior",
+    "questions": [
+     "q3",
+     "q4",
+     "q8"
+    ],
+    "source": "https://github.com/paperclipai/paperclip"
+   },
+   {
+    "name": "Intake and delegation",
+    "questions": [
+     "q5",
+     "q9"
+    ],
+    "source": "https://github.com/paperclipai/paperclip"
+   },
+   {
+    "name": "Verifying AI output",
+    "questions": [
+     "q6",
+     "q10"
+    ],
+    "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "name": "Failure modes",
+    "questions": [
+     "q7"
     ],
     "source": "https://www.terac.com/docs/experts/working/interviews"
    },
    {
     "name": "Debugging and root cause",
     "questions": [
-     "q2",
-     "q7"
-    ],
-    "source": "https://www.terac.com/docs/experts/working/interviews"
-   },
-   {
-    "name": "Judging AI output",
-    "questions": [
-     "q3"
-    ],
-    "source": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer"
-   },
-   {
-    "name": "Performance",
-    "questions": [
-     "q4",
-     "q11"
-    ],
-    "source": "https://www.terac.com/docs/experts/working/interviews"
-   },
-   {
-    "name": "Agency and side projects",
-    "questions": [
-     "q5",
-     "q6"
-    ],
-    "source": "https://terac.com/blog/how-we-hire-at-terac"
-   },
-   {
-    "name": "Solo systems and tooling",
-    "questions": [
-     "q8",
-     "q9"
-    ],
-    "source": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer"
-   },
-   {
-    "name": "Mistakes caught before production",
-    "questions": [
-     "q10"
+     "q12"
     ],
     "source": "https://www.terac.com/docs/experts/working/interviews"
    }
@@ -378,6 +178,10 @@
    {
     "text": "Specific, real examples; short pauses are fine",
     "source": "https://www.terac.com/docs/experts/working/interviews"
+   },
+   {
+    "text": "Use the real terms: Paperclip, agent, job, routine, heartbeat, Refinery, queue; define each in one line when you first say it",
+    "source": "https://github.com/paperclipai/paperclip"
    }
   ]
  },
@@ -403,11 +207,11 @@
   {
    "id": "s3",
    "tier": "main",
-   "hook": "Trust, then verify",
-   "number": "Many agent runs, each isolated in its own unit and worktree",
-   "exact": "",
-   "beat": "I read the diff against the task, run the tests, then check the claim.",
-   "outcome": "No agent claim is accepted without evidence: I catch done-with-nothing-proved, tests edited to pass, the wrong file changed."
+   "hook": "Seniors file, juniors ship",
+   "number": "Three senior agents, a pool of junior seats, one merge queue",
+   "exact": "Paperclip control plane; Eagle, Architect, Travis on intake; seats run one job each",
+   "beat": "Seniors turn my words into jobs and routines; juniors run each job in its own worktree.",
+   "outcome": "Nothing lands until the Refinery re-runs the job's acceptance check on main."
   },
   {
    "id": "s4",
@@ -435,6 +239,278 @@
    "exact": "About 440,000 active series at 6,300 samples/s",
    "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
    "outcome": "Changes ship through git."
+  },
+  {
+   "id": "s7",
+   "tier": "main",
+   "hook": "Config, then contract",
+   "number": "One agent record, one instructions file, one job with a Check",
+   "exact": "claude_local adapter, seat login, hard rules, skills, maxConcurrentRuns 20",
+   "beat": "I register the agent, give it rules it can't argue with, and hand it a single checked job.",
+   "outcome": "It earns trust job by job through Refinery receipts, never by saying done."
+  },
+  {
+   "id": "s8",
+   "tier": "main",
+   "hook": "Intake is an agent",
+   "number": "I talk; a senior agent files the job within minutes",
+   "exact": "ask ledger, request loop every minute, fleet-dispatch picks the seat",
+   "beat": "Travis takes intake for new jobs or routines; each ask is logged and filed.",
+   "outcome": "No ask gets lost between what I said and what a junior runs."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "Tell me about your background and how you use AI coding tools today.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s4",
+   "source": "bank.yaml master-b04",
+   "answer_points": [
+    "I'm a software engineer at Kratos since June 2025, on a ground-station observability platform, and I was the sole engineer on a 24/7 alerting app.",
+    "Outside work I run an AI engineering fleet on Paperclip, the open-source control plane for agent companies.",
+    "Claude Code is the worker: each agent is a Claude Code session with its own login, instructions and skills.",
+    "So most of my AI-tools time is designing how agents get work, do it, and prove it."
+   ],
+   "star": {
+    "situation": "The interview opens on background and tool use.",
+    "task": "Show daily, hands-on use.",
+    "action": "Day job first, then the fleet on Paperclip with Claude Code as the worker.",
+    "result": "A clear picture: I build with these tools and I build the system around them."
+   },
+   "a": "I'm a software engineer at Kratos since June 2025, on a ground-station observability platform, and I was the sole engineer on a 24/7 alerting app. Outside work I run an AI engineering fleet on Paperclip, the open-source control plane for agent companies. Claude Code is the worker: each agent is a Claude Code session with its own login, instructions and skills. So most of my AI-tools time is designing how agents get work, do it, and prove it.",
+   "theme": "Background and tools"
+  },
+  {
+   "id": "q2",
+   "q": "Which AI coding tools do you use, and what does each one do in your workflow?",
+   "url": "https://github.com/paperclipai/paperclip",
+   "story": "s3",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "Claude Code is the agent runtime: every senior and junior agent is a Claude Code process.",
+    "Paperclip is the control plane: company, agents, issues, heartbeats, runs, routines and native git worktrees.",
+    "Beads is the work queue: each agent's open items in priority order, so 'queue next' answers what to do next.",
+    "Around them I added a fleet engine: dispatch, a Witness for stuck runs, and a Refinery merge queue."
+   ],
+   "star": {
+    "situation": "One tool alone doesn't run a team of agents.",
+    "task": "Pick a runtime, a control plane and a queue.",
+    "action": "Claude Code for work, Paperclip for orchestration, Beads for the queue, my own engine on top.",
+    "result": "Agents pick up work without me assigning each step."
+   },
+   "a": "Claude Code is the agent runtime: every senior and junior agent is a Claude Code process. Paperclip is the control plane: company, agents, issues, heartbeats, runs, routines and native git worktrees. Beads is the work queue: each agent's open items in priority order, so 'queue next' answers what to do next. Around them I added a fleet engine: dispatch, a Witness for stuck runs, and a Refinery merge queue.",
+   "theme": "Background and tools"
+  },
+  {
+   "id": "q3",
+   "q": "How do you onboard a new AI agent, like a junior engineer, onto your codebase?",
+   "url": "https://github.com/paperclipai/paperclip",
+   "story": "s7",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "I register it in Paperclip as an agent: the claude_local adapter, its own seat login, an instructions file and the skills it may use.",
+    "The instructions are hard rules: work only in the issue's workspace and worktree, commit to the named branch, never push or merge, never edit tests or checks.",
+    "The engine probes what its host can reach, so a job that needs a desk, the ledger or credentials only goes to a seat that has them.",
+    "Then it gets one job with a Check, and it earns trust through Refinery receipts, never by saying it's done."
+   ],
+   "star": {
+    "situation": "A new agent knows nothing about the repo or the rules.",
+    "task": "Make it productive without babysitting.",
+    "action": "Agent record, hard-rule instructions, capability probe, one checked job.",
+    "result": "A junior that runs a job end to end and is judged by the merge queue."
+   },
+   "a": "I register it in Paperclip as an agent: the claude_local adapter, its own seat login, an instructions file and the skills it may use. The instructions are hard rules: work only in the issue's workspace and worktree, commit to the named branch, never push or merge, never edit tests or checks. The engine probes what its host can reach, so a job that needs a desk, the ledger or credentials only goes to a seat that has them. Then it gets one job with a Check, and it earns trust through Refinery receipts, never by saying it's done.",
+   "theme": "Onboarding an AI junior"
+  },
+  {
+   "id": "q4",
+   "q": "What's the difference between a job and a routine in your setup?",
+   "url": "https://docs.paperclip.ing/guides/projects-workflow/routines/",
+   "story": "s7",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "A job is one checked unit of work: a Paperclip issue for one Beads item, with a type, a Check and a Contract for the close-out.",
+    "A routine is recurring work: a Paperclip routine with a cron, webhook or API trigger.",
+    "Each time a routine fires it creates a tracked issue assigned to the routine's agent and wakes it, so it has an owner and a history.",
+    "Example: a board-clear pass every 60 minutes, or a daily routine that turns red goals into new jobs with nobody asking."
+   ],
+   "star": {
+    "situation": "Some work happens once, some forever.",
+    "task": "Model both without manual kick-offs.",
+    "action": "Jobs as checked issues; routines as triggered issue generators.",
+    "result": "Recurring work runs on schedule and every run is inspectable."
+   },
+   "a": "A job is one checked unit of work: a Paperclip issue for one Beads item, with a type, a Check and a Contract for the close-out. A routine is recurring work: a Paperclip routine with a cron, webhook or API trigger. Each time a routine fires it creates a tracked issue assigned to the routine's agent and wakes it, so it has an owner and a history. Example: a board-clear pass every 60 minutes, or a daily routine that turns red goals into new jobs with nobody asking.",
+   "theme": "Onboarding an AI junior"
+  },
+  {
+   "id": "q5",
+   "q": "How does new work get to your agents? Who decides what a junior works on?",
+   "url": "https://github.com/paperclipai/paperclip",
+   "story": "s8",
+   "source": "fleet repo: docs/agent-queue.md, paperclip-plugin/README.md",
+   "answer_points": [
+    "Intake is through an agent, not a ticket form: I talk to a senior agent, Eagle, the Architect or Travis.",
+    "Travis usually takes intake for a new set of jobs or routines; each owns a lane, like engine for the Architect and money for Travis.",
+    "Every ask I say is logged in an ask ledger; a request loop runs every minute and files a job if no issue exists for it.",
+    "fleet-dispatch then puts the job on a junior seat that can run it: least loaded, and never a seat that's down or out of quota."
+   ],
+   "star": {
+    "situation": "I give direction by voice, in many channels.",
+    "task": "Turn it into jobs without losing any.",
+    "action": "Senior agents do intake; the ledger and request loop catch what they miss; dispatch picks the seat.",
+    "result": "What I say becomes a job a junior can run."
+   },
+   "a": "Intake is through an agent, not a ticket form: I talk to a senior agent, Eagle, the Architect or Travis. Travis usually takes intake for a new set of jobs or routines; each owns a lane, like engine for the Architect and money for Travis. Every ask I say is logged in an ask ledger; a request loop runs every minute and files a job if no issue exists for it. fleet-dispatch then puts the job on a junior seat that can run it: least loaded, and never a seat that's down or out of quota.",
+   "theme": "Intake and delegation"
+  },
+  {
+   "id": "q6",
+   "q": "How do you know an agent's work is actually correct?",
+   "url": "https://simplify.jobs/p/61bdbdc7-b757-46ec-9079-c9d89a112ca0/Experienced-Software-Engineer",
+   "story": "s3",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "A junior can't mark its own work done: a database guard turns its 'done' into in-review.",
+    "The Refinery lints it, scans for secrets, merges it onto main and re-runs the job's acceptance check before it lands.",
+    "Proof is by kind: a send needs a message id and a readback, a page needs a live URL and a screenshot.",
+    "And I read the diff myself: I catch done with nothing proved, tests edited to pass, and the wrong file changed."
+   ],
+   "star": {
+    "situation": "Agents claim success they haven't earned.",
+    "task": "Make the claim irrelevant.",
+    "action": "Done guard, Refinery re-run, proof by kind, my own diff review.",
+    "result": "Only checked work reaches main."
+   },
+   "a": "A junior can't mark its own work done: a database guard turns its 'done' into in-review. The Refinery lints it, scans for secrets, merges it onto main and re-runs the job's acceptance check before it lands. Proof is by kind: a send needs a message id and a readback, a page needs a live URL and a screenshot. And I read the diff myself: I catch done with nothing proved, tests edited to pass, and the wrong file changed.",
+   "theme": "Verifying AI output"
+  },
+  {
+   "id": "q7",
+   "q": "What goes wrong with AI coding agents, and how do you handle it?",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s3",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "Runs hang: a Witness cancels a run that's alive but silent for 300 seconds and moves a dead one to another seat.",
+    "Runs fail on the same thing: a blocked job is retried once per distinct failure, at most five times, with the failure posted for the next run.",
+    "Agents edit the test instead of the code, so the rules forbid touching tests, checks or CI, and the Refinery re-runs the original check.",
+    "And they stop to ask questions, so juniors are told to decide from the issue and the repo, note why, and keep going."
+   ],
+   "star": {
+    "situation": "At scale every failure mode shows up daily.",
+    "task": "Recover without me.",
+    "action": "Witness, bounded retries, test-tamper rules, no-questions policy.",
+    "result": "Failures turn into retries or follow-up jobs instead of silent stalls."
+   },
+   "a": "Runs hang: a Witness cancels a run that's alive but silent for 300 seconds and moves a dead one to another seat. Runs fail on the same thing: a blocked job is retried once per distinct failure, at most five times, with the failure posted for the next run. Agents edit the test instead of the code, so the rules forbid touching tests, checks or CI, and the Refinery re-runs the original check. And they stop to ask questions, so juniors are told to decide from the issue and the repo, note why, and keep going.",
+   "theme": "Failure modes"
+  },
+  {
+   "id": "q8",
+   "q": "How do you give an agent the context it needs without overloading it?",
+   "url": "https://github.com/paperclipai/paperclip",
+   "story": "s7",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "Context is scoped to the job: the issue body, its Check and Contract, and the repo it names.",
+    "Standing rules live in one instructions file and in skills, so every junior reads the same rules.",
+    "Decisions live in one decisions file, newest wins, so a stale message never overrides the plan.",
+    "A senior agent keeps the long context; a junior gets only what one job needs."
+   ],
+   "star": {
+    "situation": "Long context makes agents drift.",
+    "task": "Give each run exactly enough.",
+    "action": "Issue-scoped context, shared instructions and skills, one decisions file.",
+    "result": "Juniors stay on task and agree with each other."
+   },
+   "a": "Context is scoped to the job: the issue body, its Check and Contract, and the repo it names. Standing rules live in one instructions file and in skills, so every junior reads the same rules. Decisions live in one decisions file, newest wins, so a stale message never overrides the plan. A senior agent keeps the long context; a junior gets only what one job needs.",
+   "theme": "Onboarding an AI junior"
+  },
+  {
+   "id": "q9",
+   "q": "How do you keep agents from stepping on each other in the same repo?",
+   "url": "https://github.com/paperclipai/paperclip",
+   "story": "s3",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "Each job gets its own git worktree on a branch named after the issue, from Paperclip's native worktree support.",
+    "Juniors never push or merge; the Refinery is the only thing that lands on main.",
+    "If the merge conflicts, the job goes back to its worker with the conflict, and nothing half-merged reaches main.",
+    "A job that needs a specific machine or credential goes only to a seat whose host has it."
+   ],
+   "star": {
+    "situation": "Many agents, one main branch.",
+    "task": "Avoid collisions.",
+    "action": "Worktree per job, single merge queue, capability-based routing.",
+    "result": "Parallel work without broken main."
+   },
+   "a": "Each job gets its own git worktree on a branch named after the issue, from Paperclip's native worktree support. Juniors never push or merge; the Refinery is the only thing that lands on main. If the merge conflicts, the job goes back to its worker with the conflict, and nothing half-merged reaches main. A job that needs a specific machine or credential goes only to a seat whose host has it.",
+   "theme": "Intake and delegation"
+  },
+  {
+   "id": "q10",
+   "q": "Tell me about a time an agent claimed success and was wrong.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s3",
+   "source": "fleet repo: paperclip-plugin/README.md, docs/agent-queue.md, paperclip-plugin/deploy/seat-instructions.md",
+   "answer_points": [
+    "A common one: an agent says done but changed a different file than the task named, or changed nothing at all.",
+    "The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent.",
+    "I've also caught tests edited to pass, which is why tests and checks are off limits in the rules.",
+    "Result: a done claim alone never closes a job."
+   ],
+   "star": {
+    "situation": "Agents report done with nothing proved.",
+    "task": "Catch it every time.",
+    "action": "Re-run the check on main, bounce unproved work.",
+    "result": "False dones get caught before they count."
+   },
+   "a": "A common one: an agent says done but changed a different file than the task named, or changed nothing at all. The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent. I've also caught tests edited to pass, which is why tests and checks are off limits in the rules. Result: a done claim alone never closes a job.",
+   "theme": "Verifying AI output"
+  },
+  {
+   "id": "q11",
+   "q": "What would you want AI coding tools to do better?",
+   "url": "https://terac.com/blog/how-we-hire-at-terac",
+   "story": "s8",
+   "source": "fleet repo: docs/agent-queue.md, paperclip-plugin/README.md",
+   "answer_points": [
+    "Honest status: an agent should say what it proved and what it didn't, not just done.",
+    "Better long-running control: cancel, resume and hand a run to another agent cleanly.",
+    "Cheaper verification: re-running checks and screenshots is where a lot of my time and compute go.",
+    "And agents that ask fewer questions and make a reasoned decision they write down."
+   ],
+   "star": {
+    "situation": "I run these tools all day.",
+    "task": "Say what would save me the most.",
+    "action": "Named the gaps I built workarounds for.",
+    "result": "Concrete, experience-based feedback."
+   },
+   "a": "Honest status: an agent should say what it proved and what it didn't, not just done. Better long-running control: cancel, resume and hand a run to another agent cleanly. Cheaper verification: re-running checks and screenshots is where a lot of my time and compute go. And agents that ask fewer questions and make a reasoned decision they write down.",
+   "theme": "Background and tools"
+  },
+  {
+   "id": "q12",
+   "q": "Give a specific, real example of debugging something that looked fine.",
+   "url": "https://www.terac.com/docs/experts/working/interviews",
+   "story": "s2",
+   "source": "bank.yaml master-b03",
+   "answer_points": [
+    "A database health check stayed green through real outages and a roll-up sat at 0% healthy.",
+    "I traced both to what they actually measured, not what they claimed.",
+    "I rebuilt the DB check on a direct connection-status gauge.",
+    "Result: health signals matched reality again."
+   ],
+   "star": {
+    "situation": "Health signals were false.",
+    "task": "Find why and fix it.",
+    "action": "Checked each metric against real behavior, then replaced the check.",
+    "result": "False health signals eliminated."
+   },
+   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again.",
+   "theme": "Debugging and root cause"
   }
  ]
 }
