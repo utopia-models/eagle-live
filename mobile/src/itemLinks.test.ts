@@ -9,10 +9,13 @@ test("system_design_url wins over the legacy diagram_url and meta.diagram", () =
 });
 test("diagram_url (hosted page) is the fallback", () => {
   assert.equal(itemLinks("x", { diagram_url: "https://d.example/a/" }, B).systemDesign, "https://d.example/a/");
+  assert.equal(itemLinks("x", { diagram_url: "https://d.example/a/", diagram: "/ui/dia-a.png" }, B).systemDesign, "https://d.example/a/");
 });
 test("an image or a server path is never the system design link", () => {
   assert.equal(itemLinks("x", { diagram_url: "https://d.example/a.png", diagram: "/ui/dia-a.png" }, B).systemDesign, "");
   assert.equal(itemLinks("universe:teardown-01-cf", {}, B).systemDesign, "");
+  assert.equal(itemLinks("fd-1", {}, B).systemDesign, "");
+  assert.equal(itemLinks("x", { diagram: "ui/dia-a.png" }, B).systemDesign, "");
 });
 test("no stored page: the demo's tag names the hosted system-design page", () => {
   assert.equal(itemLinks("x", { demo_url: "https://demos.tyleryouk.com/acme-1/mvp/" }, B).systemDesign, "https://tyleryouk.com/for/acme-1/system-design/");
