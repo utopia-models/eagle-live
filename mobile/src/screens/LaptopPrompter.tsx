@@ -26,7 +26,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 // "N words · ~m:ss" next to the title line (GET /queue/item-context: the queue item's own text); the catalog chain and its error are never shown.
 function useWords(id: string): string {
   const [w, setW] = useState("");
-  useEffect(() => { setW(""); if (!id) return; let off = false; call("/queue/item-context?id=" + encodeURIComponent(id), undefined, 8000).then((d: any) => { if (!off && d?.words) setW(`${d.words} words · ~${mmss(d.seconds)}`); }).catch(() => {}); return () => { off = true; }; }, [id]);
+  useEffect(() => { setW(""); if (!id) return; let off = false; call("/queue/item-context?id=" + encodeURIComponent(id), undefined, 8000).then((d: any) => { if (!off && d?.words) setW(`${d.words} words · ~${mmss(d.seconds)}${d.max_seconds && d.seconds > d.max_seconds ? " · OVER the " + mmss(d.max_seconds) + " max" : d.target_seconds ? " · aim " + mmss(d.target_seconds) : ""}`); }).catch(() => {}); return () => { off = true; }; }, [id]);
   return w;
 }
 // The diagram and the demo are links in the header (Tyler 12-13: "no diagram, just put a link to it"): the desktop app's open_url command opens the browser (its webview
