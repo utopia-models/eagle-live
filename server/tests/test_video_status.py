@@ -45,7 +45,7 @@ def test_the_timeline_states_only_what_was_recorded():
     assert list(rows) == ["script", "take", "cut", "broll", "render", "qa", "played", "verdict"]
     assert rows["cut"]["state"] == "untracked" and rows["cut"]["text"] == "not tracked yet"
     assert "version number not tracked yet" in rows["script"]["text"]
-    assert rows["broll"]["shots"] == [4, 5] and "shots 4 of 5" in rows["broll"]["text"]
+    assert rows["broll"]["state"] == "untracked"   # no registry read: never "done"
     assert rows["render"]["minutes"] == 5.0 and rows["render"]["state"] == "done"
     assert rows["qa"]["state"] == "done"
     assert "pace and stumbles not tracked yet" in rows["take"]["text"]
@@ -54,7 +54,7 @@ def test_the_timeline_states_only_what_was_recorded():
     held = {r["key"]: r for r in V.stage_rows(IT, ROW, [{**REC, "qa": "held", "qa_failed": ["visual_match_4: ahead"]}], None, None, {"sha": "x"})}
     assert held["qa"]["state"] == "held" and "visual_match_4: ahead" in held["qa"]["text"]
     none = {r["key"]: r for r in V.stage_rows({"id": "n", "state": "ready"}, None, [], None, None, {"sha": "x"})}
-    assert none["take"]["state"] == "pending" and none["qa"]["state"] == "pending" and none["broll"]["text"] == "not tracked yet"
+    assert none["take"]["state"] == "pending" and none["qa"]["state"] == "pending" and none["broll"]["state"] == "untracked"
     assert V.findings_of([REC])[0]["picture"] == "the app" and V.findings_of([{**REC, "gate": {}}]) == []
 
 
@@ -89,3 +89,33 @@ def test_an_unreachable_pipeline_is_said_and_never_blocks(monkeypatch):
     monkeypatch.setattr(V, "_snap", {"at": 0.0, "rows": {}, "recs": {}, "played": {}, "ok": False, "error": ""})
     s = V.statuses([{"id": "x", "state": "ready"}])
     assert s["fresh"] is False and "did not answer" in s["error"] and s["statuses"]["x"]["status"] == "not_recorded"
+
+
+def test_a_deleted_render_leaves_no_stale_stage(tmp_path, monkeypatch):
+    monkeypatch.setattr(V, "STATE", tmp_path)
+    (tmp_path / "files").mkdir()
+    rec = {**REC, "stages": {"render": {"file": "gone.mp4"}}, "qa": "held", "qa_failed": ["animations_move: 0"], "t": {**REC["t"], "take_to_tab_s": 2827.6}}
+    played = {"played": True, "at": "2026-12-14T17:38:00Z"}
+    recs = V.live_recs([rec])
+    assert recs[-1]["render_gone"] == "gone.mp4" and "qa" not in recs[-1] and "gate" not in recs[-1]
+    assert V.status_of(IT, ROW, recs, played, has_file=False) == "recorded"
+    assert V.status_of(IT, ROW, recs, played, has_file=True) == "recorded"   # another version's file never stands in for this take's render
+    rows = {r["key"]: r for r in V.stage_rows(IT, ROW, recs, played, None, {"sha": "x"}, {"set": None, "clips": [], "known": True})}
+    for k in ("render", "qa", "played"):
+        assert rows[k]["state"] == "pending" and "no render yet" in rows[k]["text"], k
+    assert rows["qa"]["failed"] == [] and "47" not in rows["render"]["text"]
+    assert rows["broll"]["state"] == "pending" and rows["broll"]["text"].startswith("none:")
+    (tmp_path / "files" / "gone.mp4").write_bytes(b"x")   # the file is back: the record counts again
+    assert V.live_recs([rec])[-1].get("qa") == "held"
+
+
+def test_broll_reads_the_registry(tmp_path):
+    f = tmp_path / "b.json"
+    f.write_text(json.dumps({"courses": {"course-intro": None, "setup": None}, "sets": {"eagle-course-s02": {"clips": ["a", "b", "c"]}}}))
+    assert V.broll_registry("universe:eagle-course-1-v2-course-intro", f) == {"set": None, "clips": [], "known": True}
+    assert V.broll_registry("universe:eagle-course-s02-run-on-your-laptop", f)["clips"] == ["a", "b", "c"]
+    assert V.broll_registry("universe:x", tmp_path / "missing.json")["known"] is False
+    reg = V.broll_registry("universe:eagle-course-s02-run", f)
+    rec = {**REC, "t": {**REC["t"], "screen_clips": [{"id": "a"}, {"id": "b"}, {"id": "zz"}]}}
+    b = {r["key"]: r for r in V.stage_rows(IT, ROW, [rec], None, None, {"sha": "x"}, reg)}["broll"]
+    assert b["shots"] == [2, 3] and "shots 2 of 3" in b["text"] and b["state"] == "pending"
