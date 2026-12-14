@@ -238,7 +238,7 @@ def gate(text: str, kind: str, ctx: Context) -> list[Finding]:
             + check_length(text, kind) + check_grounding(text, corpus) + check_hard(text, kind, p) + check_register(text, kind) + check_tense(text, p))
 
 
-# ---- exact-words lint (UTO-19330): a pack is a script to practice aloud, never an outline ----
+# ---- exact-words lint (UTO-19392): a pack is a script to practice aloud, never an outline ----
 _OUTLINE = re.compile(r"^\s*(?:[-*\u2022\u25cf]|\d+[.)]|#{1,6})\s|\b(?:situation|task|action|result)\s*:", re.I | re.M)
 
 

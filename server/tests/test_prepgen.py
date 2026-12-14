@@ -137,7 +137,7 @@ BODY = ("At Acme Corp I moved the billing app to about 3 production instances on
         "When something breaks I dig into what it is really measuring before I change anything, and then I write the test that would have caught it, so the fix stays fixed.")
 
 
-# a story answer is 60-90 seconds aloud (140+ words, UTO-19330); the two planned story questions get a full spoken paragraph
+# a story answer is 60-90 seconds aloud (140+ words, UTO-19392); the two planned story questions get a full spoken paragraph
 LONG = (BODY.format(r="cloud") + " I'd say the hard part was never the code. It was knowing which number to trust, so I started by measuring the real thing instead of the report about it. "
         "I changed one part at a time, and I checked each change against the service itself before I moved on. That is how I work on every system I own, and it is how I would work on yours.")
 LOGI["Tell me about a hard problem you solved."] = LONG
@@ -383,7 +383,7 @@ def test_salary_may_run_four_sentences_other_logistics_three():
     assert "length" in rules("I'm in Fairfax, Virginia. I work Eastern hours. That suits a Rochester team. What does the day look like?", "location")
 
 
-# ---- UTO-19330: exact words, never an outline (Tyler 12-14: "the exact words I should use, no summary or bullet points") ----
+# ---- UTO-19392: exact words, never an outline (Tyler 12-14: "the exact words I should use, no summary or bullet points") ----
 SCRIPT = ("I'm the engineer who rebuilt the monitoring service at Acme Corp, and I own it today. Operators couldn't see which parts of the billing API were healthy, "
           "so I rewrote the service to poll in the background and keep a cache. A scrape that took almost a minute now answers in about 40 milliseconds. "
           "I moved the billing app to 3 production instances on Azure, and I did it with about $50K of credits. I also wrote the alert rules, "
