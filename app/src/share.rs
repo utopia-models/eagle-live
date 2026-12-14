@@ -37,14 +37,20 @@ pub enum Act {
 pub struct Share {
     hold_until: Option<Instant>,
     pub collapsed: bool,
+    /// The share bar was on screen at the last look: only its FIRST sight starts a hold (the share's first seconds).
+    bar_seen: bool,
 }
 
 impl Share {
     /// One look: is the picker flag fresh, is a share bar on screen. Returns what to do to our window.
     pub fn step(&mut self, now: Instant, picker: bool, bar: bool) -> Act {
-        if bar {
-            self.hold_until = Some(now + HOLD);   // a share is running or just started: keep still (no collapse, the picker is gone)
+        // A share just started (the bar's first sight): keep still for HOLD (no collapse, the picker is gone). Only the rising edge
+        // counts: the bar stays up for the WHOLE share, and extending the hold on every look kept the window a 420x44 strip with
+        // the keeper (and its WebView2 repaint) parked for the entire call, so Eagle Live showed nothing (UTO-19224, Terac 12-14).
+        if bar && !self.bar_seen {
+            self.hold_until = Some(now + HOLD);
         }
+        self.bar_seen = bar;
         if picker {
             self.hold_until = Some(now + HOLD);
             if !self.collapsed {
@@ -85,6 +91,28 @@ mod tests {
         assert_eq!(s.step(t0, false, true), Act::None);
         assert!(s.quiet(t0 + Duration::from_secs(5)));
         assert!(!s.collapsed);
+    }
+
+    #[test]
+    fn a_running_share_restores_the_window_after_its_first_seconds() {
+        // UTO-19224: the picker collapsed the window, Share was clicked, and the share bar stays up for the whole call.
+        let mut s = Share::default();
+        let t0 = Instant::now();
+        assert_eq!(s.step(t0, true, false), Act::Collapse);
+        let t1 = t0 + Duration::from_secs(1);
+        assert_eq!(s.step(t1, false, true), Act::None);   // the bar appears: still for HOLD
+        assert!(s.quiet(t1 + Duration::from_secs(7)));
+        let mut t = t1;
+        let mut restored = 0;
+        while t < t1 + Duration::from_secs(60) {   // a minute of share, the bar seen every 250 ms
+            t += Duration::from_millis(250);
+            if s.step(t, false, true) == Act::Restore {
+                restored += 1;
+            }
+        }
+        assert_eq!(restored, 1);
+        assert!(!s.collapsed);
+        assert!(!s.quiet(t));
     }
 
     #[test]

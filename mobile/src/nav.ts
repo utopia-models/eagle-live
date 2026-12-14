@@ -3,3 +3,10 @@
 let go: ((id: string) => void) | null = null;
 export const setTabSetter = (f: ((id: string) => void) | null) => { go = f; };
 export const goTab = (id: string) => { go?.(id); };
+/** The tab the window opens on: `?tab=<id>` (the laptop loader passes its query through to /app/, so `eagle-live.exe --ui=...?tab=session` or a
+ *  CDP navigate can open the Session tab without a click: Tyler 12-14, UTO-19224), else the Calendar (home). Unknown ids fall back to home. */
+export const initialTab = (search: string, ids: readonly string[], home = "calendar"): string => {
+  const m = /[?&]tab=([^&#]*)/.exec(search || "");
+  const want = m ? decodeURIComponent(m[1]).toLowerCase() : "";
+  return ids.includes(want) ? want : home;
+};
