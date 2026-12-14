@@ -172,10 +172,10 @@ async def drive(c: CDP, out: Path, state: Path):
         await c.key("Tab"); await asyncio.sleep(0.25)
         m = await c.js("document.body.dataset.mode")
         seen.append(m); await c.shot(out, f"tab-{m}")
-    want = ["settings", "tscript", "calls"]   # DESKS and AGENTS are gone; the diagram and app are Chrome tabs, not Eagle Live tabs
+    want = ["settings", "cal", "tscript"]   # Tab walks Calendar, VSLs, Calls, SETTINGS (UTO-16586, #170)   # DESKS and AGENTS are gone; the diagram and app are Chrome tabs, not Eagle Live tabs
     labels = await c.js("[...document.querySelectorAll('header .tab:not([hidden])')].map(t=>t.textContent)")
-    ok("Tab visits SETTINGS, VSLs and back to CALLS; the tabs are exactly VSLs, Calls, SETTINGS",
-       seen == want and labels == ["VSLs", "Calls", "SETTINGS"], " > ".join(seen) + f"; tabs {labels}")
+    ok("Tab walks SETTINGS, Calendar, VSLs; the tabs are exactly Calendar, VSLs, Calls, SETTINGS",
+       seen == want and labels == ["Calendar", "VSLs", "Calls", "SETTINGS"], " > ".join(seen) + f"; tabs {labels}")
 
     # ---- every tab to the bottom: wheel, then keys with the selection on screen
 
