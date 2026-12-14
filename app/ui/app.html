@@ -200,7 +200,7 @@
   #callsmode { padding:3px 12px; font:700 13px var(--font-sans); letter-spacing:.1em; text-transform:uppercase; border-radius:999px; border:2px solid var(--primary); background:transparent; color:var(--primary); cursor:pointer; }
   #callsmode.listen { border-color:var(--rec); color:var(--rec); } #callsmode.practice { border-color:var(--success); color:var(--success); } #callsmode.brief { border-color:var(--dim); color:var(--fg); }
   #callsviews { display:inline-flex; gap:4px; } #callsviews button { padding:3px 12px; font:700 13px var(--font-sans); background:transparent; color:var(--dim); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
-  #callsviews button.on { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); } #callsviews button[hidden] { display:none; }
+  #callsviews button.on { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); } #callsviews button[hidden] { display:none; } #callsviews[hidden] { display:none; }
   .callspanel { flex:1; min-height:0; overflow-y:auto; padding:20px 36px 32px; user-select:text; font:500 22px/1.45 var(--font-sans); } .callspanel[hidden] { display:none; }
   .callspanel h1, .callspanel h2, .callspanel h3 { margin:1em 0 .3em; font-family:var(--font-sans); color:var(--primary); } .callspanel h1 { font-size:34px; margin-top:.2em; } .callspanel h2 { font-size:26px; } .callspanel h3 { font-size:22px; letter-spacing:.04em; }
   .callspanel p { margin:.4em 0; } .callspanel ul { margin:.3em 0 .6em; padding-left:1.3em; } .callspanel li { margin:.2em 0; } .callspanel .pc b.k { display:block; font:700 13px var(--font-sans); letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:1.1em 0 .2em; }
@@ -594,6 +594,7 @@ async function pollCalls() {
   const mb = $("callsmode"); mb.textContent = r.modeLabel; mb.className = r.mode;
   $("callsdead").hidden = !(r.dead || r.behind); $("callsdead").textContent = r.dead ? r.deadMsg : r.behindMsg;
   $("vw-brief").hidden = !r.hasBrief; $("vw-post").hidden = !r.hasPost;
+  $("callsviews").hidden = !(r.hasBrief || r.hasPost);   // a lone "Live" button is a tab with nothing to switch to: shown only beside Brief / After call
   if ((callsView === "brief" && !r.hasBrief) || (callsView === "post" && !r.hasPost)) setCallsView("live");
   const key = r.lines + "\n" + r.cards + "\n" + r.brief + "\n" + r.post;
   if (key === callsKey) return;
@@ -745,10 +746,10 @@ window.eagleLivePart = d => { if (PANELS.includes(mode)) return panelChange(d); 
 window.eagleLiveTop = () => {   // the TOP button (Alt+T is gone, issue 17206): line 0 of the CURRENT script, lit, panel scrolled to the top (Tab / S switch tabs)
   if (mode === "tscript") { tsCur = 0; drawTscript(); $("p-tscript").scrollTop = 0; reportTs(); }
 };
-window.eagleLiveTab = () => {   // Tab in the page: VSLs -> Calls -> SETTINGS -> VSLs (the order of the row at the top)
+window.eagleLiveTab = () => {   // Tab in the page: Calendar -> VSLs -> Calls -> SETTINGS -> Calendar (the order of the row at the top)
   // (the deployment's issue 13798; the user 2026-11-15 3:13 PM, "I can't tab over to script": the script is in the cycle).
-  const order = ["calls", ...PANELS], cur = mode;
-  goTab(cur === "context" ? "calls" : order[(order.indexOf(cur) + 1) % order.length]);
+  const order = ["cal", "tscript", "calls", "settings"], cur = mode;   // the visual order of the row: Calendar, VSLs, Calls, SETTINGS (Calendar was skipped)
+  goTab(order.includes(cur) ? order[(order.indexOf(cur) + 1) % order.length] : "calls");
 };   // the app's global Alt+Down / Alt+Up (main.rs)
 function goTake(i) { t = takes.length ? (i + takes.length) % takes.length : 0; built = ""; curIdx = 0; lastPos = ""; render(); }
 let last = 0, looping = false, pos = 0;   // pos: fractional scroll (scrollTop rounds to device pixels)

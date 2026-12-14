@@ -21,7 +21,7 @@ def test_tab_cycles_the_three_panels_and_qc_approval_are_gone():
     """The user 2026-11-22: QC and APPROVAL "fixed or removed": removed. Tab cycles TALK, SETTINGS, Speaker Script."""
     fn = HTML[HTML.index("window.eagleLiveTab = () =>"):]
     fn = fn[: fn.index("};")]
-    assert '["calls", ...PANELS]' in fn   # Tab reaches SCRIPT (#14)
+    assert '["cal", "tscript", "calls", "settings"]' in fn   # Tab walks the row as drawn, Calendar included (SCRIPT #14)
     assert re.search(r'const PANELS = \["settings", "tscript"\]', HTML)
     for k in ("qc", "approval"):
         assert re.search(rf'<span id="tab-{k}" hidden></span>', HTML), k     # an inert stub, never a visible tab
