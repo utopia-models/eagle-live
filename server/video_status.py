@@ -78,6 +78,40 @@ def snapshot() -> dict:
         return _snap
 
 
+BROLL_SETS = Path(os.environ.get("EAGLE_LIVE_BROLL_SETS", "/srv/utopia-fleet/eagle/video/broll_sets.json"))
+
+
+def broll_registry(item_id: str, path: Path | None = None) -> dict:
+    """What the real B-roll registry (eagle/video/broll_sets.json) holds for this item: {"set": name|None, "clips": [ids], "known": bool}. A course intro looks up
+    courses.course-intro (null = no B-roll registered); a setup video uses the set registered under its own id (eagle-course-s02). Nothing registered = none, never "done"."""
+    try:
+        reg = json.loads((path or BROLL_SETS).read_text())
+    except (OSError, ValueError):
+        return {"set": None, "clips": [], "known": False}
+    courses, sets = reg.get("courses") or {}, reg.get("sets") or {}
+    m = re.search(r"(eagle-course-s\d+)", item_id)
+    name = m.group(1) if m and m.group(1) in sets else (courses.get("course-intro") if "course-intro" in item_id or re.search(r"eagle-course-1-", item_id) else None)
+    if name and name in sets:
+        return {"set": name, "clips": list(sets[name].get("clips") or []), "known": True}
+    return {"set": None, "clips": [], "known": True}
+
+
+def live_recs(recs: list[dict]) -> list[dict]:
+    """The take records as they stand NOW: when the newest real take's render file is gone (a deleted render), its render, QA, review, gate and played results are
+    stale and are dropped, so no stage reads the old verdict."""
+    real = real_takes(recs)
+    if not real:
+        return recs
+    last = real[-1]
+    f = ((last.get("stages") or {}).get("render") or {}).get("file")
+    if not f or (STATE / "files" / f).is_file():
+        return recs
+    stale = ("qa", "qa_failed", "review", "gate", "rendered_at", "render_key")
+    t = {k: v for k, v in (last.get("t") or {}).items() if k in ("download_raw_s",)}
+    gone = {**{k: v for k, v in last.items() if k not in stale and k != "stages"}, "state": "recorded", "stages": {k: v for k, v in (last.get("stages") or {}).items() if k != "render"}, "t": t, "render_gone": f}
+    return [r for r in recs if r is not last] + [gone]
+
+
 def words_of_take(take_id: str) -> list | None:
     try:
         w = json.loads((STATE / "stages" / f"{take_id}.words.json").read_text())
@@ -102,7 +136,7 @@ def _qa(last: dict, row: dict | None) -> str | None:
     return None
 
 
-def status_of(item: dict, row: dict | None, recs: list[dict], played: dict | None) -> str:
+def status_of(item: dict, row: dict | None, recs: list[dict], played: dict | None, has_file: bool | None = None) -> str:
     """The most advanced stage this script has reached. A redo or a keep is Tyler's verdict and wins; then the laptop showing, the final cut, QA, and so on back."""
     take = item.get("take") or {}
     if item.get("state") == "redo":
@@ -110,8 +144,9 @@ def status_of(item: dict, row: dict | None, recs: list[dict], played: dict | Non
     if (take.get("verdict") or "").lower() in ("keep", "kept"):
         return "kept"
     last = (real_takes(recs) or [{}])[-1]
-    qa = _qa(last, row)
-    has_video = bool(row and row.get("video_url") and not row.get("error"))
+    gone = bool(last.get("render_gone"))   # the render file was deleted: nothing it produced counts
+    qa = None if gone else _qa(last, row if has_file is not False else None)
+    has_video = bool(row and row.get("video_url") and not row.get("error")) and has_file is not False and not gone
     if played and played.get("played") and has_video:
         return "shown"
     if has_video and qa == "pass":
@@ -151,7 +186,7 @@ def _stage(key: str, label: str, state: str, text: str, **more) -> dict:
 UNTRACKED = "not tracked yet"
 
 
-def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | None, words: list | None, script_info: dict) -> list[dict]:
+def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | None, words: list | None, script_info: dict, broll: dict | None = None) -> list[dict]:
     """The timeline: one row per stage. state: done | held | pending | untracked. Only what the pipeline wrote is stated."""
     rows: list[dict] = []
     take = item.get("take") or {}
@@ -184,21 +219,27 @@ def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | No
     # 3 raw cuts
     sg = (last or {}).get("stages") or {}
     rows.append(_stage("cut", "Raw cuts", "done" if "cut" in sg else "untracked", f"cut at {sg['cut'].get('at')}" if isinstance(sg.get("cut"), dict) else UNTRACKED))
-    # 4 B-roll
+    # 4 B-roll: the registry says what footage exists for this video; the render says what it used
     t = (last or {}).get("t") or {}
+    gone = bool((last or {}).get("render_gone"))
     gate = (last or {}).get("gate") or {}
-    br = next((c for c in gate.get("checks") or [] if c.get("name") == "broll_matches_video_type"), None)
-    shots = re.search(r"(\d+)/(\d+) beats", (br or {}).get("detail", ""))
-    if last and (t.get("look") or t.get("engine_diagram") or t.get("screen_clips") is not None):
-        bits = [x for x in (f"look {t['look']}" if t.get("look") else "", f"diagram {t['engine_diagram']}" if t.get("engine_diagram") else "") if x]
-        clips = t.get("screen_clips") or []
-        bits.append(f"{len(clips)} screen clip{'s' if len(clips) != 1 else ''}")
-        bits.append(f"shots {shots.group(1)} of {shots.group(2)}" if shots else "shots done and total not tracked yet")
-        rows.append(_stage("broll", "B-roll", "held" if br and br.get("ok") is False else "done", " · ".join(bits), shots=[int(shots.group(1)), int(shots.group(2))] if shots else None))
+    reg = broll if broll is not None else {"set": None, "clips": [], "known": False}
+    if not reg["known"]:
+        rows.append(_stage("broll", "B-roll", "untracked", "the B-roll registry could not be read"))
+    elif not reg["set"]:
+        rows.append(_stage("broll", "B-roll", "pending", "none: no B-roll registered for this video (the render uses a plain card)", shots=None))
     else:
-        rows.append(_stage("broll", "B-roll", "untracked", UNTRACKED))
+        used = [c for c in (t.get("screen_clips") or []) if str(c.get("id")) in reg["clips"]] if last and not gone else []
+        total = len(reg["clips"])
+        br = next((c for c in gate.get("checks") or [] if c.get("name") == "broll_matches_video_type"), None)
+        bits = [f"set {reg['set']}", f"shots {len(used)} of {total}" if last and not gone else f"{total} clips registered, none rendered yet"]
+        if t.get("look") and not gone:
+            bits.insert(0, f"look {t['look']}")
+        rows.append(_stage("broll", "B-roll", "held" if br and br.get("ok") is False else ("done" if used and len(used) >= total else "pending"), " · ".join(bits), shots=[len(used), total]))
     # 5 render
-    if last and isinstance(t.get("take_to_tab_s"), (int, float)):
+    if gone:
+        rows.append(_stage("render", "Render", "pending", "no render yet (the last render file is gone)"))
+    elif last and isinstance(t.get("take_to_tab_s"), (int, float)):
         mins = round(t["take_to_tab_s"] / 60, 1)
         over = mins > RENDER_TARGET_MIN
         sb = f" · sandbox {round(t['remote_s'])} s" if isinstance(t.get("remote_s"), (int, float)) else ""
@@ -208,11 +249,13 @@ def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | No
     else:
         rows.append(_stage("render", "Render", "untracked" if last else "pending", UNTRACKED if last else "waits for a take"))
     # 6 QA
-    qa = _qa(last or {}, row)
-    rv = (last or {}).get("review") or (row or {}).get("review") or {}
-    reasons = list(rv.get("reasons") or (row or {}).get("review_notes") or [])
+    qa = None if gone else _qa(last or {}, row)
+    rv = (last or {}).get("review") or ({} if gone else (row or {}).get("review")) or {}
+    reasons = [] if gone else list(rv.get("reasons") or (row or {}).get("review_notes") or [])
     failed = list((last or {}).get("qa_failed") or [])
-    if qa in ("pass", "held"):
+    if gone:
+        rows.append(_stage("qa", "QA", "pending", "no render yet", failed=[], notes=[]))
+    elif qa in ("pass", "held"):
         bits = [f"QA {qa}"]
         if failed:
             bits.append("failing: " + "; ".join(failed)[:400])
@@ -221,12 +264,14 @@ def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | No
         if reasons and not failed:
             bits.append("notes: " + "; ".join(dict.fromkeys(reasons))[:300])
         rows.append(_stage("qa", "QA", "done" if qa == "pass" else "held", " · ".join(bits), failed=failed, notes=reasons))
-    elif row and row.get("verdict") in ("pass", "held"):
+    elif row and row.get("verdict") in ("pass", "held") and not last:
         rows.append(_stage("qa", "QA", "done" if row["verdict"] == "pass" else "held", f"review {row['verdict']}" + (f" {row['score']}/10" if row.get("score") is not None else "") + (" · " + "; ".join(dict.fromkeys(reasons))[:300] if reasons else ""), failed=failed, notes=reasons))
     else:
         rows.append(_stage("qa", "QA", "untracked" if last else "pending", UNTRACKED if last else "waits for a render"))
     # 7 played on the laptop
-    if played and played.get("played"):
+    if gone:
+        rows.append(_stage("played", "Played on laptop", "pending", "no render yet"))
+    elif played and played.get("played"):
         rows.append(_stage("played", "Played on laptop", "done", f"opened on the laptop {played.get('at', '')}".strip()))
     elif played:
         rows.append(_stage("played", "Played on laptop", "held", f"tried {played.get('at', '')}, did not open: {str(played.get('error') or 'no proof')[:120]}"))
@@ -276,7 +321,7 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
     out = {}
     for it in items:
         row = s["rows"].get(it["id"])
-        st = status_of(it, row, s["recs"].get(it["id"], []), s["played"].get(it["id"]))
+        st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), s["played"].get(it["id"]), _media(row, "file") is not None)
         e: dict = {"status": st}
         if st in ("final", "shown", "kept") and _media(row, "file"):
             e.update(length_s=row.get("length_s"), video=True, thumb=bool(_media(row, "thumb")))
@@ -286,13 +331,13 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
 
 def timeline(item: dict, script_info: dict, snap: dict | None = None) -> dict:
     s = snap or snapshot()
-    row, recs, played = s["rows"].get(item["id"]), s["recs"].get(item["id"], []), s["played"].get(item["id"])
+    row, recs, played = s["rows"].get(item["id"]), live_recs(s["recs"].get(item["id"], [])), s["played"].get(item["id"])
     last = (real_takes(recs) or [{}])[-1]
     words = words_of_take(last["take_id"]) if last.get("take_id") else None
-    st = status_of(item, row, recs, played)
     has_file = bool(_media(row, "file"))
+    st = status_of(item, row, recs, played, has_file)
     video = None
     if has_file and st in ("final", "shown", "kept"):
         video = {"length_s": row.get("length_s"), "thumb": bool(_media(row, "thumb")), "score": row.get("score")}
-    return {"ok": True, "id": item["id"], "status": st, "video": video, "stages": stage_rows(item, row, recs, played, words, script_info),
+    return {"ok": True, "id": item["id"], "status": st, "video": video, "stages": stage_rows(item, row, recs, played, words, script_info, broll_registry(item["id"])),
             "findings": findings_of(recs), "fresh": s["ok"], **({"error": s["error"]} if not s["ok"] else {}), "read_at": s["at"]}
