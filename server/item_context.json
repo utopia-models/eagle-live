@@ -1,6 +1,8 @@
 {
   "_doc": "Which catalog System a queue item belongs to (GET /queue/item-context). Order: meta.system, then source, then meta.touch. Values are catalog System names (/srv/utopia-fleet/catalog). Change the System here; nothing else holds this table.",
   "words_per_second": 2.5,
+  "target_seconds": 120,
+  "max_seconds": 300,
   "by_source": {
     "universe-technical-1212": "universe-videos",
     "eagle-videos-1212": "universe-videos",
