@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import { Text } from "../components/ui/text";
-import { Md } from "../components/Md";
 import { cn } from "../lib/utils";
 import { call } from "../api";
 import { pairedToken } from "../pair";
@@ -14,9 +13,9 @@ const post = async (path: string, body: unknown) => {
   const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
   return call("/api/eagle-live" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Eagle-Live-Listen": t } : {}) }, body: JSON.stringify(body) });
 };
-import { MODE_ORDER, PHASE_LABEL, clockOf, useCalls, view, type Card } from "../calls";
+import { MODE_ORDER, PHASE_LABEL, briefTitle, clockOf, useCalls, view, type Card } from "../calls";
 
-type Panel = "live" | "brief" | "post";
+type Panel = "live" | "post";   // the brief lives in Prep ("Next call"), not here
 
 export default function Calls() {
   const { st, err, now, refresh } = useCalls();
@@ -24,8 +23,8 @@ export default function Calls() {
   const [w, setW] = useState(0), [panel0, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
   // One arrow-scroll target (UTO-14097): the transcript while a call shows, else the one panel in front. Up/Down/PageUp/PageDown, as Prep/Calendar/Session.
   const sc = useArrowScroll(), trs = sc.ref, seenPost = useRef(0);
-  // A panel whose content is gone (brief cleared, after-call replaced by a new call) falls back to Live instead of an empty screen.
-  const panel: Panel = (panel0 === "brief" && !v.brief) || (panel0 === "post" && !v.post) ? "live" : panel0;
+  // A panel whose content is gone (after-call replaced by a new call) falls back to Live instead of an empty screen.
+  const panel: Panel = panel0 === "post" && !v.post ? "live" : panel0;
   const postAt = v.post?.ended_at ?? 0;
   useEffect(() => { if (postAt && postAt !== seenPost.current) { seenPost.current = postAt; setPanel("post"); } }, [postAt]);
   useEffect(() => { if (v.active) setPanel(p => (p === "post" ? "live" : p)); }, [v.active, v.title]);
@@ -76,8 +75,8 @@ export default function Calls() {
           {!!v.join && <Pressable onPress={() => Linking.openURL(v.join!)}><Text className="text-sm font-semibold text-primary">Join link</Text></Pressable>}
         </View>
       </View>
-      {(!!v.brief || !!v.post) && <View className="flex-row gap-2 border-b border-border px-4 py-1.5">
-        {([["live", "Live"], ["brief", "Brief"], ["post", "After call"]] as [Panel, string][]).filter(([k]) => k === "live" || (k === "brief" ? !!v.brief : !!v.post)).map(([k, t]) => (
+      {!!v.post && <View className="flex-row gap-2 border-b border-border px-4 py-1.5">
+        {([["live", "Live"], ["post", "After call"]] as [Panel, string][]).map(([k, t]) => (
           <Pressable key={k} accessibilityRole="button" onPress={() => setPanel(k)} className={cn("rounded-md border border-border px-3 py-1", panel === k && "border-transparent bg-white/15")}>
             <Text className={cn("text-[13px] font-bold", panel === k ? "text-white" : "text-muted-foreground")}>{t}</Text>
           </Pressable>
@@ -94,12 +93,10 @@ export default function Calls() {
       {(!!err || !!note) && <View className="px-4 py-1"><Text className="text-sm text-muted-foreground">{note || "reconnecting · " + err}</Text></View>}
       {panel === "live" && !v.active && !v.lines.length && (
         <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-          {v.brief ? <Md md={v.brief} /> : (
-            <View>
-              <Text className="mb-1 text-[22px] font-semibold">No call armed</Text>
-              <Text className="text-lg text-muted-foreground">Nothing is listening. When the next call is armed from the calendar, its brief shows here.</Text>
-            </View>
-          )}
+          <View>
+            <Text className="mb-1 text-[22px] font-semibold">{v.brief ? "Next call: " + briefTitle(v.brief, v.title) : "No call armed"}</Text>
+            <Text className="text-lg text-muted-foreground">{v.brief ? "Nothing is listening. The brief is in Prep." : "Nothing is listening. When the next call is armed from the calendar, its brief shows in Prep."}</Text>
+          </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Start listening" onPress={listen} disabled={!!busy} className="mt-6 items-center rounded-full py-4 active:opacity-80" style={blueFill}>
             <Text className="text-[20px] font-bold text-white">Start listening</Text>
           </Pressable>
@@ -109,7 +106,6 @@ export default function Calls() {
       {panel === "live" && (v.active || v.lines.length > 0) && (wide
         ? <View className="flex-1 flex-row"><View className="flex-1 border-r border-border">{transcript}</View><View className="flex-1">{cards}</View></View>
         : <View className="flex-1"><View className="flex-[3]">{cards}</View><View className="flex-[2] border-t border-border">{transcript}</View></View>)}
-      {panel === "brief" && <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}><Md md={v.brief} /></ScrollView>}
       {panel === "post" && v.post && (
         <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} contentContainerStyle={{ padding: 20 }}>
           <Text className="mb-2 text-[28px] font-semibold text-primary">{(v.post.title || "Call") + (postDone(v.post) ? " · done" : " · not done")}</Text>
