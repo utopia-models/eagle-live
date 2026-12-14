@@ -57,3 +57,24 @@ def test_quiet_go_is_small_and_goto_is_pushed(vz):
                 got = m; break
         assert got and got["line"] == 3
     run(v, f)
+
+
+def test_queue_order_rewrites_only_the_order_and_is_idempotent(vz):
+    v, _ = vz
+    async def f(c):
+        await put(c, items(1, 2, 3, 4))
+        await c.post("/queue/mark", json={"id": "job-2", "state": "recorded"})
+        await go(c, id="job-3")
+        before = await (await c.get("/queue?views=1")).json()
+        assert (await c.post("/queue/order", json={"ids": ["job-4", "job-2"]})).status == 403
+        assert (await c.post("/queue/order", json={"ids": "x"}, headers=W)).status == 400
+        r = await (await c.post("/queue/order", json={"ids": ["job-4", "job-2", "nope"]}, headers=W)).json()
+        assert r["order"] == ["job-4", "job-2", "job-1", "job-3"] and r["unknown"] == ["nope"] and r["current"] == "job-3"
+        after = await (await c.get(f"/queue?views=1&since={before['rev']}")).json()
+        assert after["order"] == r["order"] and after["rev"] == before["rev"] + 1 and after["items"] == []   # no script's content or rv moved
+        assert after["current"] == "job-3" and {i["id"]: i["state"] for i in (await (await c.get("/queue")).json())["items"]}["job-2"] == "recorded"
+        again = await (await c.post("/queue/order", json={"ids": ["job-4", "job-2", "nope"]}, headers=W)).json()
+        assert again["order"] == r["order"] and again["rev"] == r["rev"]                   # idempotent: nothing saved
+        q = await put(c, [items(5)[0]])
+        assert [i["id"] for i in q["items"]] == ["job-4", "job-2", "job-1", "job-3", "job-5"]   # a new script still goes to the end
+    run(v, f)
