@@ -42,8 +42,10 @@ For speech-to-text with no key at all, set `WITH_LOCAL_STT=1` and `EAGLE_LIVE_ST
 
 ```bash
 curl -s 127.0.0.1:8786/health                       # {"ok": true, ...}
-TOKEN=$(grep ^EAGLE_LIVE_TOKEN= .env | cut -d= -f2)
-curl -s 127.0.0.1:8786/calls/start -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"title":"test"}'
+OWNER=$(docker compose exec -T eagle-live cat /data/owner.token)     # opening a call needs a user write token
+TOKEN=$(grep ^EAGLE_LIVE_TOKEN= .env | cut -d= -f2)                    # the display API's shared bearer
+curl -s 127.0.0.1:8786/calls/start -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d '{"title":"test"}'
+curl -s 127.0.0.1:8786/lines       -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ch":"them","text":"What is your rate?"}'
 curl -s 127.0.0.1:8786/bullets     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"bullets":["It works."]}'
 ```
 
