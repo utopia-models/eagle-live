@@ -11,6 +11,8 @@ import { call } from "../api";
 import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
 import { useArrowScroll } from "../arrowScroll";
+import { Md } from "../components/Md";
+import { briefTitle, useCalls } from "../calls";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
 import { answerText, cardFor, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
@@ -80,7 +82,8 @@ function Drill({ p, back }: { p: PackFull; back: () => void }) {
 }
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void }) {
+const BRIEF = "\u0000brief";
+function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void; brief: string; title: string }) {
   const n = next?.next;
   const [more, setMore] = useState(false), [filed, setFiled] = useState(false);
   const tapNext = () => {
@@ -94,6 +97,13 @@ function Home({ rows, next, err, open }: { rows: Row[] | null; next: Next; err: 
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
+      {!!brief && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Next call" onPress={() => open(BRIEF)} className="gap-1.5 rounded-[14px] border border-primary bg-card p-3.5 active:opacity-70">
+          <Text className="text-[11px] font-semibold uppercase tracking-widest text-primary">Next call</Text>
+          <Text className="text-lg font-semibold">{briefTitle(brief, title)}</Text>
+          <Text className="text-sm font-semibold text-primary">Open brief</Text>
+        </Pressable>
+      )}
       <Pressable accessibilityRole="button" accessibilityLabel="Next interview" disabled={!n} onPress={tapNext} className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
         <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
         {n ? (
@@ -207,11 +217,23 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
   );
 }
 
+function BriefView({ brief, back }: { brief: string; back: () => void }) {
+  const sc = useArrowScroll();
+  return (
+    <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
+      <Button variant="outline" size="sm" accessibilityLabel="Back" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button>
+      <Md md={brief} />
+    </ScrollView>
+  );
+}
+
 export default function Prep() {
+  const { st } = useCalls(), brief = (st?.brief ?? "").trim();
   const [rows, setRows] = useState<Row[] | null>(null), [next, setNext] = useState<Next>(null), [err, setErr] = useState(""), [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
     call("/api/eagle-live/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
     call("/api/eagle-live/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
   }, []);
-  return sel ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} />;
+  if (sel === BRIEF && brief) return <BriefView brief={brief} back={() => setSel(null)} />;
+  return sel && sel !== BRIEF ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} brief={brief} title={st?.title ?? ""} />;
 }

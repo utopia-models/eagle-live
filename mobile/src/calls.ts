@@ -67,6 +67,8 @@ export function view(st: CallsState | null, now: number) {
     elapsed: active && first ? Math.max(0, Math.round(now / 1000 - first)) : 0,
   };
 }
+/** The brief's own title: its first markdown heading, else the call title. */
+export const briefTitle = (brief: string, fallback = "") => (brief.match(/^\s*#{1,3}\s+(.+)$/m)?.[1] ?? fallback).replace(/\*\*/g, "").trim();
 export const clockOf = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 
 /** A small markdown reader for briefs and prep packs: # ## ### headings, - bullets, **bold** runs, paragraphs. */

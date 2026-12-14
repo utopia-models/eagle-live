@@ -6,6 +6,8 @@ import { cn } from "../lib/utils";
 import { useArrowScroll } from "../arrowScroll";
 import { rowStep } from "../arrowScrollKeys";
 import Rundown from "./Rundown";
+import { briefTitle, useCalls } from "../calls";
+import { goTab } from "../nav";
 
 type Ev = { t: number; hm: string; day?: string; kind: string; text: string; full?: string; ref?: string; link?: string };
 type Line = { text: string; ref?: string; link?: string };
@@ -88,6 +90,7 @@ export default function Session() {
   const [d, setD] = useState<Data | null>(null);
   const [v, setV] = useState<View_ | null>(null);
   const [err, setErr] = useState("");
+  const { st } = useCalls(), nextBrief = (st?.brief ?? "").trim();   // "Next: <brief title>" opens Prep, where every brief lives
   const [sel, setSel] = useState(""), [shown, setShown] = useState("");   // the highlighted row, and the one whose detail is open (by key: a refresh never moves them)
   const evs = d?.events ?? [], kids = useRef<Record<string, any>>({});
   const idx = evs.findIndex(e => evKey(e) === sel);
@@ -116,6 +119,12 @@ export default function Session() {
       {v && <SessionCard v={v} done={(v.items ?? []).filter(i => i.done).length} total={(v.items ?? []).length} />}
       {d.status && <Section title="What Eagle is doing" note="live, from Eagle's last action" />}
       {d.status && <StatusStrip s={d.status} />}
+      {!!nextBrief && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Next call brief" onPress={() => goTab("prep")} className="flex-row items-center gap-2 rounded-xl bg-card px-4 py-3 active:opacity-70">
+          <Text className="min-w-0 flex-1 text-[14px]" numberOfLines={1}><Text className="font-bold text-primary">Next: </Text>{briefTitle(nextBrief, st?.title || "Next call")}</Text>
+          <Text className="text-[12px] font-semibold text-primary">Prep</Text>
+        </Pressable>
+      )}
       <Section title="Today's plan" note="the money blocks in order; Done / Skip records the outcome" />
       <Rundown />
       <Section title="What happened" note={"newest first · " + d.header} />
