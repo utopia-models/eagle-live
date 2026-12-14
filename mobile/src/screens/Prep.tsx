@@ -1,5 +1,6 @@
 // Prep (copy of Hello Interview + Final Round AI, prep-copy-spec.md): S1 home = the next interview from the calendar + one card per venue;
 // S2 company card = the pack's format, rules, what they test, question themes, your stories mapped to them, "don't say", sources. Read-only;
+// Briefs and answers are exact scripts to practice out loud (Tyler 12-14): a quoted spoken paragraph in a brief is set at 30 px.
 // every claim carries a source link or is not shown. Questions list their full answers straight away; tap one to read it large.
 // Eagle's voice is switched only by the tray icon on the laptop: nothing in Prep shows or owns a voice switch.
 import { useEffect, useState } from "react";
@@ -202,7 +203,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         return (
           <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`Open answer ${i + 1}`} onPress={() => setFocus(i)} className="gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-70">
             <Text className="text-lg font-bold">{i + 1}. {x.q}</Text>
-            {t ? <Text className="text-xl leading-8">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
+            {t ? <Text className="text-2xl leading-9">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
             {!!web(x.url) && <Link url={x.url!} label={(x.from?.length ? "from: " : "SOURCE · ") + host(x.url!)} />}
             {x.from === undefined ? null : !x.from.length && !!x.kit && <Text className="text-xs text-muted-foreground">from: kit structure ({x.kit})</Text>}
           </Pressable>
@@ -222,7 +223,7 @@ function BriefView({ brief, back }: { brief: string; back: () => void }) {
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
       <Button variant="outline" size="sm" accessibilityLabel="Back" className="self-start" onPress={back}><Text className="text-sm">Back</Text></Button>
-      <Md md={brief} />
+      <Md md={brief} size={22} scriptSize={30} />
     </ScrollView>
   );
 }
