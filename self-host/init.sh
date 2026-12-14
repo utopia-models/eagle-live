@@ -22,6 +22,7 @@ fill() {
 }
 fill EAGLE_LIVE_TOKEN
 
+mkdir -p kit
 echo
 echo "Next:"
 echo "  1. put your own keys in .env: EAGLE_LIVE_STT_API_KEY (speech-to-text) and EAGLE_LIVE_LLM_API_KEY (model)"

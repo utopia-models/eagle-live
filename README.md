@@ -55,6 +55,15 @@ curl -s '127.0.0.1:8786/transcript?format=text'
 `ch` is `me` (the person using Eagle Live) or `them` (anyone else on the call). The whole API is in
 [`docs/openapi.yaml`](docs/openapi.yaml) (also served at `/openapi.yaml`).
 
+### With Docker (self-host module)
+
+```bash
+cd self-host && ./init.sh && docker compose up -d      # http://127.0.0.1:8786; bring your own STT and model key in .env
+```
+
+See [self-host/README.md](self-host/README.md). Agent Eagle ships inside Eagle Live (the MCP connector below). Rather not run it?
+[Have us run it: $200/mo](https://utopiamodels.ai/eagle).
+
 ## Let an agent drive it (MCP)
 
 [`connectors/mcp/eagle_live_mcp.py`](connectors/mcp/eagle_live_mcp.py) is a standard-library-only MCP server (stdio). Add it
