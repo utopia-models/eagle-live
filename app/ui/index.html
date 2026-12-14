@@ -31,8 +31,8 @@
 </head><body><p id="boot">Eagle Live…</p>
 <div id="down" data-tauri-drag-region>
   <div id="spin"></div>
-  <h1 data-tauri-drag-region>Can't reach Ra, reconnecting</h1>
-  <p class="why" data-tauri-drag-region>(Tailscale on? hotel Wi-Fi sign-in?)</p>
+  <h1 data-tauri-drag-region>Can't reach Eagle Live, reconnecting</h1>
+  <p class="why" data-tauri-drag-region>(Tailscale on? Wi-Fi sign-in? tried the eagle-host edge, then Ra)</p>
   <p class="st" id="st" data-tauri-drag-region></p>
   <button id="now" type="button">Try now</button>
 </div>
@@ -48,15 +48,25 @@
   // served app.html of the config's own "server" (the smoke server, http://127.0.0.1:<port>), never Expo, never Ra.
   const bundled = cfg.ui === "bundled" && /^https?:\/\//.test(cfg.server || "");
   const pick = [Q.get("ui"), cfg.ui].find(s => s && s !== "bundled");
-  const ui = (pick || (bundled ? cfg.server : "") || https || "https://ra.tail4016d7.ts.net:8448").replace(/\/+$/, "");
+  // Candidates, first answer wins (12-14, Tyler: "cannot reach Eagle Live"; Ra's tailnet leg from the laptop is 330 ms and drops, eagle-host's is 190 ms and
+  // holds a read-through copy, eagle/host/live-edge.ts in the fleet repo). ?ui= and config "ui" stay a single origin (smoke tests). Otherwise the saved or config
+  // https server leads and the other of {edge, Ra} follows; with none saved the edge leads, Ra is the automatic fallback, and a saved Ra reverses the order.
+  // Off switch (the rollback): localStorage eagle-live.edge=0 or config "edge": false = Ra alone, as before.
+  const EDGE = "https://eagle-host.tail4016d7.ts.net:8449", RA = "https://ra.tail4016d7.ts.net:8448";
+  let edgeOff = false; try { edgeOff = localStorage.getItem("eagle-live.edge") === "0" || cfg.edge === false; } catch {}
+  const clean = u => (u || "").replace(/\/+$/, "");
+  const lead = pick ? clean(pick) : bundled ? clean(cfg.server) : clean(https) || (edgeOff ? RA : EDGE);
+  const cands = pick || bundled || edgeOff ? [lead] : [lead, ...[EDGE, RA].filter(o => o !== lead)];
+  let ui = lead;
   const EVERY = 4000;   // the check asks for a retry every 3-5 s
   const log = m => { try { console.log(new Date().toISOString() + " loader: " + m); } catch {} };
-  const get = p => fetch(ui + p, { cache: "no-store", signal: AbortSignal.timeout(3500) });
   const st = document.getElementById("st");
   let tries = 0, since = 0, timer = 0, busy = false, last = "";
 
-  // One try: the page Ra serves now, or null (Ra did not answer, or answered without a UI).
-  async function target() {
+  // One try at one origin: the page it serves now, or an exception (it did not answer, or answered without a UI).
+  async function target1(o) {
+    ui = o;
+    const get = p => fetch(o + p, { cache: "no-store", signal: AbortSignal.timeout(3500) });
     const h = await get("/health").then(r => r.json());
     if (!h.ok || !h.ui) throw new Error("server has no /ui yet");
     // One view (card 1a3fc5c7, "One Expo codebase"): the Expo web build the server serves at /app/ is the same app as the phone's.
@@ -66,12 +76,18 @@
     if (expo !== "0" && expo !== "false") {
       try {
         const r = await get("/app/");
-        if (r.ok && /text\/html/.test(r.headers.get("content-type") || "")) { log("expo page " + ui + "/app/"); return ui + "/app/" + qs; }
-      } catch (e) { log("no expo web build at " + ui + "/app/: " + (e.message || e)); }
+        if (r.ok && /text\/html/.test(r.headers.get("content-type") || "")) { log("expo page " + o + "/app/"); return o + "/app/" + qs; }
+      } catch (e) { log("no expo web build at " + o + "/app/: " + (e.message || e)); }
     }
     if (!(await get("/ui/app.html")).ok) throw new Error("/ui/app.html did not answer 200");
-    log("served page " + ui + "/ui/app.html (ui " + h.ui.hash + " @ " + String(h.ui.commit || "").slice(0, 12) + ")");
-    return ui + "/ui/app.html" + qs;
+    log("served page " + o + "/ui/app.html (ui " + h.ui.hash + " @ " + String(h.ui.commit || "").slice(0, 12) + ")");
+    return o + "/ui/app.html" + qs;
+  }
+  // Every candidate in order; the first that answers wins. The reconnecting screen names the last one tried.
+  async function target() {
+    let err;
+    for (const o of cands) { try { return await target1(o); } catch (e) { err = e; log("no answer from " + o + ": " + ((e && e.message) || e)); } }
+    throw err;
   }
   function paint() {
     if (!since) return;

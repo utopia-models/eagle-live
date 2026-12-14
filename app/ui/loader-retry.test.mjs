@@ -26,3 +26,12 @@ test("the bundled page retries on a timer, only as the bundled copy, never while
   assert.match(block, /FROM_SERVER \|\| !window\.__TAURI__ \|\| CFG\.ui === "bundled" \|\| takeBusy\(health\)/);
   assert.match(block, /if \(h\.ok && h\.ui\) location\.replace\("index\.html" \+ location\.search\)/);
 });
+
+test("the loader tries the eagle-host edge first and Ra second, either order, one origin when pinned, Ra alone when the edge is off (12-14)", () => {
+  assert.match(loader, /const EDGE = "https:\/\/eagle-host\.tail4016d7\.ts\.net:8449", RA = "https:\/\/ra\.tail4016d7\.ts\.net:8448"/);
+  assert.match(loader, /const cands = pick \|\| bundled \|\| edgeOff \? \[lead\] : \[lead, \.\.\.\[EDGE, RA\]\.filter\(o => o !== lead\)\]/);
+  assert.match(loader, /localStorage\.getItem\("eagle-live\.edge"\) === "0" \|\| cfg\.edge === false/);
+  assert.match(loader, /for \(const o of cands\)/);
+  const caps = JSON.parse(readFileSync(new URL("../capabilities/remote.json", import.meta.url), "utf8"));
+  assert.ok(caps.remote.urls.includes("https://eagle-host.tail4016d7.ts.net:8449/*"), "the edge origin gets the same window commands (capture exclusion)");
+});
