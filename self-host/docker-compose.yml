@@ -1,0 +1,26 @@
+# Eagle Live, self-hosted: one container, one port. Start: ./init.sh && docker compose up
+# Everything you set is in .env (made by init.sh from .env.example). Your data lives in the eagle-live-data volume.
+name: eagle-live
+
+services:
+  eagle-live:
+    build:
+      context: ..
+      dockerfile: self-host/Dockerfile
+      args:
+        WITH_LOCAL_STT: ${WITH_LOCAL_STT:-0}
+    image: eagle-live:self-host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      EAGLE_LIVE_HOST: 0.0.0.0
+      EAGLE_LIVE_PORT: "8786"
+      EAGLE_LIVE_DATA: /data
+    ports:
+      - "${EAGLE_LIVE_PUBLISH:-127.0.0.1:8786}:8786"
+    volumes:
+      - eagle-live-data:/data
+      - ${EAGLE_LIVE_KIT_DIR:-./kit}:/kit:ro   # your resource-kit fork (resource-kit FORK.md); read only when EAGLE_LIVE_KIT_MAP=/kit/map.yaml
+
+volumes:
+  eagle-live-data:
