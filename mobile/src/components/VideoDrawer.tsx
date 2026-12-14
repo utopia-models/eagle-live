@@ -5,6 +5,7 @@ import { createElement, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "./ui/text";
 import { cn } from "../lib/utils";
+import theme from "../theme.json";
 import { call, TAILNET } from "../api";
 import { NO_FINDINGS, STAGE_MARK, chipOf, chipText, findingLine, mmss, type Entry, type Finding, type Stage } from "../videoStatus";
 
@@ -36,7 +37,7 @@ function Player({ id, length, readAt }: { id: string; length?: number; readAt?: 
       {createElement("video", {
         ref, key: id, src: media("video", id, readAt), poster: media("thumb", id, readAt), preload: "metadata", playsInline: true, controls: false,
         onPlay: () => setPlaying(true), onPause: () => setPlaying(false), onEnded: () => setPlaying(false), onTimeUpdate: (e: any) => setT(e.currentTarget.currentTime), onError: () => setErr("the video did not load"),
-        style: { width: 300, height: 169, borderRadius: 10, background: "#000", objectFit: "contain" },
+        style: { width: 300, height: 169, borderRadius: 10, background: theme.background, objectFit: "contain" },
       })}
       <View className="flex-row items-center gap-2">
         <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause the final cut" : "Play the final cut"} onPress={toggle} className="rounded-lg border border-primary bg-primary px-3 py-1" {...({ dataSet: { hit: "1" } } as any)}>
@@ -64,7 +65,7 @@ export function TimelineDrawer({ id, tab, setTab, scripts, statuses, onPick, onC
   }, [id, tab]);
   const hit = { dataSet: { hit: "1" } } as any;
   return (
-    <View {...hit} accessibilityRole="none" accessibilityLabel="Production timeline" className="absolute bottom-2 left-3 right-3 rounded-2xl border border-border" style={{ maxHeight: "72%", backgroundColor: "#18191b" }}>
+    <View {...hit} accessibilityRole="none" accessibilityLabel="Production timeline" className="absolute bottom-2 left-3 right-3 rounded-2xl border border-border" style={{ maxHeight: "72%", backgroundColor: theme.panel }}>
       <View className="flex-row items-center gap-2 border-b border-border px-3 py-1.5">
         {(["timeline", "scripts"] as const).map(k => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)} className={cn("rounded-full px-3 py-1", tab === k && "bg-white/15")}>
