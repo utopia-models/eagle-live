@@ -7,7 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
-import { call, TAILNET } from "../api";
+import { ApiError, call, TAILNET } from "../api";
+import { applyQueue, load as loadCache, position, pullPath, save as saveCache, target, type Cached, type Store } from "../scriptCache";
 import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, stepFont, stepSpeed, transportKey, type Act } from "../transport";
 import { follow } from "../follow";
@@ -20,6 +21,10 @@ const flat = (d: any): View_ => ({
   id: d?.queue?.id || "", title: d?.title || d?.source || "speaker script", sha: d?.sha || "", label: d?.label?.label || d?.job || "",
   lines: (d?.sections ?? []).flatMap((s: any) => (s.lines ?? []).map((l: any) => String(l.text ?? l))), pos: d?.queue?.pos ?? 0, count: d?.queue?.count ?? 0,
 });
+
+const fromCache = (c: Cached, s: Store): View_ => ({ id: c.id, title: c.title, sha: c.sha, label: c.label, lines: c.lines, ...position(s, c.id) });
+const cid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -46,23 +51,65 @@ function useItemLinks(id: string): ItemLinks {
   return l;
 }
 export default function LaptopPrompter() {
-  const [v, setV] = useState<View_ | null>(null), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44), fails = useRef(0);
+  // local-first (scriptCache.ts): every script is held here, so a toggle draws at once and tells Ra in the background
+  const store = useRef<Store>(null as any); if (!store.current) store.current = loadCache();
+  const [v, setV] = useState<View_ | null>(() => { const s = store.current, c = s.items[s.last]; return c ? fromCache(c, s) : null; }), [cur, setCur] = useState(0), [err, setErr] = useState(""), [font, setFont] = useState(44), fails = useRef(0);
   const [flash, setFlash] = useState(""), [vh, setVh] = useState(600);   // vh: the scroll viewport height (above the control bar); as bottom padding it lets the last cue reach the top
   // transport (UTO-13841): play steps the cue on a timer after a 3-2-1; speed, mirror and voice-follow are his; nothing starts a take
   const [playing, setPlaying] = useState(false), [count, setCount] = useState(0), [speed, setSpeed] = useState(1), [mirror, setMirror] = useState(false);
   const [voice, setVoice] = useState(false), [voiceNote, setVoiceNote] = useState("");
-  const sha = useRef(""), curRef = useRef(0), vRef = useRef<View_ | null>(null), scroller = useRef<any>(null), h = useRef(600);
+  const sha = useRef(store.current.items[store.current.last]?.sha ?? ""), override = useRef<{ id: string; until: number } | null>(null),
+    goPending = useRef<{ id: string; cid: string } | null>(null), goRun = useRef(false), curRef = useRef(0), vRef = useRef<View_ | null>(null), scroller = useRef<any>(null), h = useRef(600);
   curRef.current = cur; vRef.current = v;
   const say = (m: string) => { setFlash(m); setTimeout(() => setFlash(""), 2500); };
 
   const load = useCallback(async () => {
     try {
       const d = await call("/speaker-script", undefined, 8000), n = flat(d);
+      const o = override.current;
+      if (o && n.id !== o.id && Date.now() < o.until) return;   // a toggle Ra has not heard yet: its answer is the older script
+      if (o && n.id === o.id) override.current = null;
+      if (n.id) { const s = store.current, c = s.items[n.id]; n.pos = c ? position(s, n.id).pos : n.pos; n.count = s.order.length || n.count; if (s.last !== n.id) { s.last = n.id; saveCache(s); } }
       if (n.sha !== sha.current) { sha.current = n.sha; setCur(0); }   // a new script starts on its first line; otherwise only his keys move the line
       setV(n); setErr(""); fails.current = 0;
     } catch (e: any) { if (++fails.current >= 2) setErr(String(e?.message ?? e)); } // show the banner only after two misses in a row
   }, []);
-  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
+  // prefetch: one delta pull (only what moved since `rev`) on load and every 3 s with the script poll; a changed script is swapped in without a reload
+  const pull = useCallback(async () => {
+    try {
+      const s = store.current, q = await call(pullPath(s), undefined, 15000), n = applyQueue(s, q);
+      n.last = s.last; store.current = n; saveCache(n);
+      const shown = vRef.current, c = shown && n.items[shown.id];
+      if (c && !override.current && (c.sha !== shown.sha || n.order.length !== shown.count || position(n, c.id).pos !== shown.pos)) { setV(fromCache(c, n)); }   // the script on screen was edited or moved in the queue
+    } catch { /* offline: what is cached still reads and toggles */ }
+  }, []);
+  useEffect(() => { pull(); load(); const t = setInterval(() => { load(); pull(); }, 3000); return () => clearInterval(t); }, [load, pull]);
+
+  // tell Ra which script is up, in the background and never blocking the draw: the newest toggle wins, the same cid is retried so a repeat is not applied twice
+  const runGo = useCallback(async () => {
+    if (goRun.current) return;
+    goRun.current = true;
+    let wait = 400;
+    while (goPending.current) {
+      const g = goPending.current;
+      try {
+        await post("/queue/go", { id: g.id, cid: g.cid, quiet: true }, 4000);
+        if (goPending.current === g) goPending.current = null;
+        if (override.current?.id === g.id) override.current = { id: g.id, until: Date.now() + 4000 };
+        wait = 400;
+      } catch (e: any) {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) { if (goPending.current === g) goPending.current = null; override.current = null; say(String(e.message)); load(); }
+        else { await sleep(wait); wait = Math.min(wait * 2, 5000); }   // no link: keep the toggle and retry until Ra answers
+      }
+    }
+    goRun.current = false;
+  }, [load]);
+  const show = useCallback((c: Cached) => {
+    const s = store.current, n = fromCache(c, s);
+    sha.current = n.sha; s.last = c.id; saveCache(s);
+    setCur(0); setV(n); setErr("");
+    override.current = { id: c.id, until: Infinity }; goPending.current = { id: c.id, cid: cid() }; runGo();
+  }, [runGo]);
 
   // where he is: POST /prompter/position on every move, and an unchanged one every 5 s so a restarted server learns it
   const lastBody = useRef(""), lastAt = useRef(0);
@@ -78,8 +125,11 @@ export default function LaptopPrompter() {
 
   const move = useCallback((d: number) => { const n = vRef.current?.lines.length ?? 0; if (n) setCur(c => clampLine(c, d, n)); }, []);
   const step = useCallback(async (s: 1 | -1) => {
-    try { await post("/queue/go", { step: s, lite: true }); await load(); } catch (e: any) { say(String(e?.message ?? e)); }
-  }, [load]);
+    const st = store.current, from = vRef.current?.id ?? "";
+    if (from && st.order.includes(from)) { const t = target(st, from, { step: s }); if (t) show(t); else say("no more scripts that way"); return; }
+    try { await post("/queue/go", { step: s, lite: true }); await load(); await pull(); } catch (e: any) { say(String(e?.message ?? e)); }   // nothing cached yet (first run, offline): the server walks it
+  }, [load, pull, show]);
+  const pick = useCallback((id: string) => { const t = target(store.current, "", { id }); if (t) show(t); }, [show]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
@@ -91,9 +141,9 @@ export default function LaptopPrompter() {
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey, true);   // one capture-phase listener (document + window would move twice)
-    const w = window as any; w.eagleLiveStep = (d: number) => move(d); w.eagleLivePart = (d: number) => step(d > 0 ? 1 : -1);
-    return () => { window.removeEventListener("keydown", onKey, true); delete w.eagleLiveStep; delete w.eagleLivePart; };
-  }, [move, step]);
+    const w = window as any; w.eagleLiveStep = (d: number) => move(d); w.eagleLivePart = (d: number) => step(d > 0 ? 1 : -1); w.eagleLiveGoto = (id: string) => pick(id);
+    return () => { window.removeEventListener("keydown", onKey, true); delete w.eagleLiveStep; delete w.eagleLivePart; delete w.eagleLiveGoto; };
+  }, [move, step, pick]);
   const act = useCallback((a: Act) => {
     switch (a) {
       case "play": if (playing || count > 0) { setPlaying(false); setCount(0); } else if ((vRef.current?.lines.length ?? 0) > 0) setCount(3); break;

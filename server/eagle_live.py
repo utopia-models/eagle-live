@@ -13,7 +13,7 @@ every window on /feed redraws. The full contract is docs/openapi.yaml; connector
         GET  /transcript  ?since=<seq>       the current call's final lines
         POST /bullets     {"bullets": ["..", ".."], "for"?: "<what they answer>", "t_audio_end"?}   a card on the Calls tab
         POST /status      {"text"}
-        GET  /queue · POST /queue {"items"} · /queue/go {"step"|"id"} · /queue/mark {"id","state"}   scripts loaded ahead
+        GET  /queue · POST /queue {"items"} · /queue/go {"step"|"id"} · /queue/order {"ids"} · /queue/mark {"id","state"}   scripts loaded ahead
         POST /script      {"markdown"} | {"path"}   the prompter's script (one `## ` block per take)
         GET  /prompter/scripts · /prompter/context · /prompter/note    POST /prompter/note {"text"}
         POST /prompter/record {"take"} | {"stop": true}   copy a camera stream into a take file (ffmpeg, optional)
@@ -1677,7 +1677,7 @@ def queue_save(q: dict, content: bool = True) -> None:
             prev = {}
         for it in q["items"]:
             was = prev.get(it["id"])
-            same = was and {k: v for k, v in was.items() if k != "rv"} == {k: v for k, v in it.items() if k != "rv"}
+            same = was and {k: v for k, v in was.items() if k not in ("rv", "added_at")} == {k: v for k, v in it.items() if k not in ("rv", "added_at")}   # a reorder moves no script's content
             it["rv"] = was.get("rv", q["rev"]) if same else q["rev"]
     atomic_write(queue_path(), json.dumps(q))
 
@@ -1876,6 +1876,32 @@ def queue_key(it: dict) -> tuple:
 
 def queue_order(items: list[dict]) -> list[dict]:
     return sorted(items, key=queue_key)
+
+
+async def queue_order_put(req):
+    """POST /queue/order {"ids": [...]} (write token): the queue shows exactly this order, ids not listed follow in their current order. Only `added_at` is
+    rewritten (the sort key), so state, take, redo and each script's rv stay; `rev` bumps once so a laptop's delta pull returns the new `order`. Idempotent:
+    the same list again changes nothing and saves nothing. The script on screen (`current`) is never touched."""
+    if not write_allowed(req):
+        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
+    b = await body(req)
+    ids = b.get("ids")
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return bad('send "ids": ["<queue id>", ...]')
+    q = queue_load()
+    by = {it["id"]: it for it in q["items"]}
+    want = list(dict.fromkeys(i for i in ids if i in by))
+    cur = queue_order(q["items"])
+    rest = [it["id"] for it in cur if it["id"] not in set(want)]
+    order = want + rest
+    if order != [it["id"] for it in cur]:
+        slots = sorted(it.get("added_at", 0) for it in cur)   # the same timestamps, dealt out in the new order: none is later than a script posted after
+        for at, i in zip(slots, order):
+            by[i]["added_at"] = at
+        q["items"] = [by[i] for i in order]
+        queue_save(q)
+    head = queue_head(q, texts=False)
+    return web.json_response({"ok": True, "order": [it["id"] for it in q["items"]], "unknown": [i for i in ids if i not in by], "rev": q["rev"], "current": q["current"], "count": head["count"]})
 
 
 def queue_step(q: dict, step: int) -> dict | None:
@@ -3810,6 +3836,7 @@ def make_app() -> web.Application:
     r.add_get("/api/eagle-live/take-log", api_take_log)
     r.add_post("/queue", queue_put)
     r.add_post("/queue/go", queue_go)
+    r.add_post("/queue/order", queue_order_put)
     r.add_post("/queue/pin", queue_pin)
     r.add_post("/queue/clear", queue_clear)
     r.add_post("/queue/mark", queue_mark)
