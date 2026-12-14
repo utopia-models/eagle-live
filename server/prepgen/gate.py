@@ -5,7 +5,7 @@ Checks, each from a kit entry (prepgen/kit.json) or the user's profile:
   concession   volunteered flexibility/availability/travel/pay where not asked  (interview-recruiter-screen rule 2, interview-salary-deflect)
   salary       a number named first, or current pay                             (interview-salary-deflect)
   blame        bad words about a past employer                                  (interview-story-answers)
-  length       outside the kind's spoken band (30-90 s of speech ~ 75-225 words for a story)
+  length       outside the kind's spoken band (a story is 60-90 s of speech, 140-225 words: Tyler 12-14 "the exact words I should use")
   grounding    a number or proper noun that is in none of: profile, job post, research, question  (profile is the only source)
   hard         the profile's own hard checks: must_state per kind, never_mention words, a location that is not the profile's
 Hard checks run only where the profile sets one; an unset field is never checked.
@@ -236,3 +236,25 @@ def gate(text: str, kind: str, ctx: Context) -> list[Finding]:
     corpus = p.corpus() + "\n" + ctx.corpus_extra
     return (check_fragments(text) + check_concession(text, kind) + check_salary(text, kind, numbers(ctx.corpus_extra))
             + check_length(text, kind) + check_grounding(text, corpus) + check_hard(text, kind, p) + check_register(text, kind) + check_tense(text, p))
+
+
+# ---- exact-words lint (UTO-19392): a pack is a script to practice aloud, never an outline ----
+_OUTLINE = re.compile(r"^\s*(?:[-*\u2022\u25cf]|\d+[.)]|#{1,6})\s|\b(?:situation|task|action|result)\s*:", re.I | re.M)
+
+
+def lint_pack(pack: dict) -> list[str]:
+    """-> one problem per question whose answer is not the exact words: empty, bullets, STAR labels or a line break; and, for a pack the
+    generator wrote (`script_band`), a story or technical answer outside its spoken band. Prior art: Final Round AI writes full spoken answers
+    (https://www.finalroundai.com/interview-copilot), Hello Interview keeps a model answer per question (https://www.hellointerview.com/learn)."""
+    bad = []
+    for q in pack.get("questions") or []:
+        a, name = (q.get("a") or "").strip(), f"{q.get('id', '?')}: {str(q.get('q', ''))[:50]}"
+        if not a:
+            bad.append(f"{name}: no answer written")
+        elif _OUTLINE.search(a) or "\n" in a:
+            bad.append(f"{name}: bullets, labels or line breaks; write the exact words as one spoken paragraph")
+        elif pack.get("script_band") and q.get("kind") in ("story", "technical"):
+            lo, hi = KIT["kinds"][q["kind"]]["words"]
+            if not lo <= words(a) <= hi:
+                bad.append(f"{name}: {words(a)} words; {q['kind']} script is {lo}-{hi}")
+    return bad

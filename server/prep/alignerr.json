@@ -158,7 +158,7 @@
     "The exporter was too slow at 55 seconds per scrape.",
     "Polling in the background with a cache traded a little freshness for speed.",
     "It stayed simple: Python, a Helm chart, 13 alert rules.",
-    "Result: 40 ms scrapes."
+    "The result was scrapes that finish in 40 milliseconds."
    ],
    "star": {
     "situation": "Scrape cost was 55 seconds.",
@@ -171,7 +171,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. Result: 40 ms scrapes.",
+   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. The result was scrapes that finish in 40 milliseconds.",
    "theme": "Trade-offs and reliability"
   },
   {

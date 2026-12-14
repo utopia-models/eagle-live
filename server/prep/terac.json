@@ -467,7 +467,7 @@
     "action": "Re-run the check on main, bounce unproved work.",
     "result": "False dones get caught before they count."
    },
-   "a": "A common one: an agent says done but changed a different file than the task named, or changed nothing at all. The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent. I've also caught tests edited to pass, which is why tests and checks are off limits in the rules. Result: a done claim alone never closes a job.",
+   "a": "A common one: an agent says done but changed a different file than the task named, or changed nothing at all. The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent. I've also caught tests edited to pass, which is why tests and checks are off limits in the rules. The result is that a done claim alone never closes a job.",
    "theme": "Verifying AI output"
   },
   {
@@ -509,7 +509,7 @@
     "action": "Checked each metric against real behavior, then replaced the check.",
     "result": "False health signals eliminated."
    },
-   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. Result: health signals matched reality again.",
+   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. The result was that health signals matched reality again.",
    "theme": "Debugging and root cause"
   }
  ]
