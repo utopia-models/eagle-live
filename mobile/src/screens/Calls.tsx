@@ -13,7 +13,7 @@ const post = async (path: string, body: unknown) => {
   const t = path === "/calls/listen" ? await pairedToken() : "";   // only the Start listening tap carries the device token
   return call("/api/eagle-live" + path, { method: "POST", headers: { "content-type": "application/json", ...(t ? { "X-Eagle-Live-Listen": t } : {}) }, body: JSON.stringify(body) });
 };
-import { MODE_ORDER, PHASE_LABEL, briefTitle, clockOf, useCalls, view, type Card } from "../calls";
+import { MODE_ORDER, PHASE_LABEL, briefTitle, analysisView, clockOf, useCalls, view, type Card } from "../calls";
 
 type Panel = "live" | "post";   // the brief lives in Prep ("Next call"), not here
 
@@ -32,7 +32,7 @@ export default function Calls() {
 
   const act = async (what: string, path: string, body: unknown) => { setBusy(what); setNote(""); try { await post(path, body); refresh(); } catch (e: any) { setNote(String(e?.message ?? e)); } setBusy(""); };
   const cycle = () => act("mode", "/calls/mode", { mode: MODE_ORDER[(MODE_ORDER.indexOf(v.mode) + 1) % MODE_ORDER.length] });
-  const wide = w >= 720;
+  const wide = w >= 720, an = analysisView(st?.analysis);
   const listen = () => { if (!v.active) act("listen", "/calls/listen", { title: st?.armed?.title || st?.title || "" }); };
 
   const transcript = (
@@ -87,6 +87,14 @@ export default function Calls() {
           <Text className="text-xs font-bold tracking-widest text-muted-foreground">BUILD</Text>
           <Text className="flex-1 text-sm" numberOfLines={1}>{st.build.label || st.build.status}</Text>
           {!!st.build.preview_url && <Pressable onPress={() => Linking.openURL(st.build!.preview_url!)}><Text className="text-sm font-semibold text-primary">Preview</Text></Pressable>}
+        </View>
+      )}
+      {panel === "live" && !!an && (
+        <View className="border-b border-border bg-card px-4 py-1.5" accessibilityLabel="Call analysis">
+          <View className="flex-row flex-wrap gap-x-5">
+            {an.stats.map(([k, x]) => <Text key={k} className="text-sm text-muted-foreground">{k} <Text className="font-bold text-foreground">{x}</Text></Text>)}
+          </View>
+          {an.alerts.map(a => <Text key={a.code} className={cn("text-[15px] font-semibold", a.severity === "warn" ? "text-destructive" : "text-primary")}>{a.message}</Text>)}
         </View>
       )}
       {v.dead && <View className="bg-destructive px-4 py-2"><Text className="text-center text-[18px] font-extrabold tracking-widest text-white">{v.deadMsg}</Text></View>}

@@ -7,8 +7,25 @@ export type CallsState = {
   transcript?: Line[]; cards?: Card[]; updated_at?: number;
   build?: { status?: string; preview_url?: string; label?: string } | null;
   room?: { mode?: string; ears: boolean; mouth: boolean; mic_live: boolean } | null;   // the voice room's real state (ears /health)
+  analysis?: Analysis | null;   // livecoach.analyze of the open call, recomputed by the server on every read
   postcall?: { title?: string; lines?: number; summary?: string; asks?: string[]; followup?: { status?: string; draft?: string }; build?: string; ended_at?: number; completed?: boolean | null } | null;
 };
+
+export type Analysis = {
+  suppressed?: boolean; lines?: number; words_me?: number; words_them?: number; talk_ratio_me?: number | null; wpm_me?: number | null;
+  questions?: { me: number; them: number; unanswered?: string[] }; filler_rate?: number | null; fillers?: Record<string, number>;
+  engagement?: number; alerts?: { code: string; severity: string; message: string }[];
+};
+/** The analysis strip: a few numbers and the live nudges, or null when there is nothing to show (no lines yet, or Listen only). */
+export function analysisView(a?: Analysis | null) {
+  if (!a || a.suppressed || !a.lines) return null;
+  const pct = (x?: number | null) => (x == null ? "-" : Math.round(x * 100) + "%");
+  const stats: [string, string][] = [
+    ["You talk", pct(a.talk_ratio_me)], ["Pace", a.wpm_me ? a.wpm_me + " wpm" : "-"], ["Fillers", pct(a.filler_rate)],
+    ["Questions", `${a.questions?.me ?? 0} you / ${a.questions?.them ?? 0} them`], ["Engagement", a.engagement == null ? "-" : String(a.engagement)],
+  ];
+  return { stats, alerts: a.alerts ?? [] };
+}
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./api";
