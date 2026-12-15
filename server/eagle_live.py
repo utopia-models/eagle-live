@@ -2584,18 +2584,22 @@ def main():
 
 
 async def push_ui_changes(app: web.Application):
-    """cleanup_ctx: when the checkout's Expo web bundle changes (gitops moved main), tell every open window at once over
-    /feed ({"type": "ui", "web": <entry script>}); a window running another bundle reloads itself. No polling by the window."""
+    """cleanup_ctx: when the checkout's Expo web bundle or app/ui changes (gitops moved main), tell every open window at once
+    over /feed ({"type": "ui", "web": <entry script>, "hash": <app/ui hash>, "commit": <HEAD>}); a window running another build
+    reloads itself. The window does not poll for it (UTO-20429, ask 9492: pushed updates, not polling)."""
+    def stamp():
+        v = ui_version()
+        return (web_bundle(), v.get("hash"), v.get("commit"))
     async def watch():
-        last = web_bundle()
+        last = stamp()
         while True:
             await asyncio.sleep(3)
-            cur = web_bundle()
-            if cur and cur != last:
+            cur = stamp()
+            if cur != last and (cur[0] or cur[1]):
                 last = cur
                 for ws in list(app[STATE].feed.clients):
                     try:
-                        await ws.send_json({"type": "ui", "web": cur})
+                        await ws.send_json({"type": "ui", "web": cur[0], "hash": cur[1], "commit": cur[2]})
                     except Exception:  # noqa: BLE001
                         pass
     task = asyncio.get_running_loop().create_task(watch())

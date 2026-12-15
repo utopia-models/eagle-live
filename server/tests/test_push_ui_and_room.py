@@ -40,3 +40,24 @@ def test_calls_state_reads_the_room_from_ears_health(vz, monkeypatch):
     monkeypatch.setattr(v, "ROOM_URL", "http://127.0.0.1:1/health")   # nothing answers: no room, the pill shows the call state only
     v._ROOM.update(t=0.0, v=None)
     assert run(v, f)["room"] is None
+
+
+def test_app_ui_change_is_pushed_over_feed_with_its_hash(vz, tmp_path):
+    """UTO-20429 (ask 9492): a change to app/ui reaches an open window as {"type":"ui","hash":...} on /feed, with no poll by the window."""
+    v, web = vz
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    (ui / "app.html").write_text("one")
+    v.UI_DIR = ui
+    async def f(c):
+        ws = await c.ws_connect("/feed")
+        await ws.receive_json()                       # the status line
+        before = v.ui_version()["hash"]
+        (ui / "app.html").write_text("two, longer")
+        import asyncio
+        while True:
+            m = await asyncio.wait_for(ws.receive_json(), 8)
+            if m.get("type") == "ui" and m.get("hash"):
+                return before, m
+    before, m = run(v, f)
+    assert m["hash"] and m["hash"] != before
