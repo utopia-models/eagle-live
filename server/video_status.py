@@ -335,6 +335,8 @@ def set_map(u: dict) -> dict:
     for r in u.get("rows") or []:
         if isinstance(r.get("set"), dict) and r["set"].get("id") and r.get("id"):
             m[r["id"]] = r["set"]["id"]
+            for sc in r["set"].get("scripts") or []:
+                m[sc] = r["set"]["id"]
     for st in u.get("sets") or []:
         for sc in st.get("scripts") or []:
             if st.get("id"):
@@ -351,11 +353,16 @@ def set_url(item_id: str, setmap: dict | None = None) -> str:
 
 
 def _row_of(rows: dict, item_id: str) -> dict | None:
-    """The script's own row, else its newest variant row that has a render (a ::A cut is the script's cut until the base is rendered)."""
+    """The script's own row; else, when Universe groups scripts into one set row (`row.set.scripts`), the set row if THIS script is the set's current cut; else its newest
+    rendered variant row (a ::A cut is the script's cut until the base is rendered). A script that is not the set's current cut keeps only its own take records."""
     cid = canon_id(item_id)
     row = rows.get(item_id) or rows.get(cid)
     if row and row.get("video_url"):
         return row
+    for r in rows.values():
+        st = r.get("set") or {}
+        if r.get("video_url") and (st.get("current") in (item_id, cid) or (cid in (st.get("scripts") or []) and len(st.get("scripts") or []) == 1)):
+            return r
     vs = [r for k, r in rows.items() if k.startswith(cid + "::") and r.get("video_url")]
     return vs[-1] if vs else row
 
@@ -366,7 +373,7 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
     for it in items:
         row = _row_of(s["rows"], it["id"])
         st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), s["played"].get(it["id"]), _media(row, "file") is not None)
-        e: dict = {"status": st, "finished": st in FINISHED, "url": set_url(it["id"], s.get("setmap")) if row else None}
+        e: dict = {"status": st, "finished": st in FINISHED, "url": set_url(it["id"], s.get("setmap")) if (row or canon_id(it["id"]) in (s.get("setmap") or {})) else None}
         if st in ("final", "shown", "kept") and _media(row, "file"):
             e.update(length_s=row.get("length_s"), video=True, thumb=bool(_media(row, "thumb")))
         out[it["id"]] = e
