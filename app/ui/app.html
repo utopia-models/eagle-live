@@ -1453,6 +1453,7 @@ function connect() {
   ws.onmessage = e => {
     const f = JSON.parse(e.data);
     if (f.type === "status" && /call .* live|call ended/.test(f.text)) pollHealth();
+    else if (f.type === "ui" && f.hash) uiWatch({ ...health, ui: { hash: f.hash, commit: f.commit } });   // pushed when app/ui changes on the server (UTO-20429, ask 9492): no waiting for a poll
     else if (f.type === "goto" && f.seq > gotoSeq) { gotoSeq = f.seq; applyGoto(f); }   // POST /prompter/goto, pushed (no 120 ms poll)
   };
 }
