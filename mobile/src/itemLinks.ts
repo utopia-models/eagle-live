@@ -6,8 +6,8 @@ export type ItemLinks = { systemDesign: string; demo: string; universe: boolean;
 export const UNIVERSE = "Universe", UNIVERSE_URL = "https://universe.utopiamodels.ai";
 export const LIVE_DEMO = "Live demo", SYSTEM_DESIGN = "System design";
 // The Universe page of a script is the page of its video SET (Tyler 12-14: "it should go directly to the page associated with the script"; every version of a course module is one set).
-// Same derivation as eagle/universe/module_page.py set_of: course number + module, never "v2" in a name; any other id is its own set.
-const COURSE = /^universe:(eagle-course)-s?0*(\d+)(?:-|$)/;
+// Same derivation as eagle/universe/module_page.py set_of: token as written (1, s01, h01), never "v2" in a name; any other id is its own set.
+const COURSE = /^universe:(eagle-course)-([a-z]?\d+)(?:-|$)/;
 export function setOf(id: string): string {
   const base = String(id || "").split("::")[0], m = COURSE.exec(base);
   return m ? `universe:${m[1]}-${m[2]}` : base;
