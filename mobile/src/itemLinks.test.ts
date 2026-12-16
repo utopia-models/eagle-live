@@ -35,8 +35,9 @@ test("Universe link is the module page of the script's set; course versions shar
   const { setOf, universeUrl } = await import("./itemLinks");
   assert.equal(setOf("universe:eagle-course-1-v2-course-intro"), "universe:eagle-course-1");
   assert.equal(setOf("universe:eagle-course-1-what-eagle-eye-does"), "universe:eagle-course-1");
-  assert.equal(setOf("universe:eagle-course-s01-pick-where-it-runs"), "universe:eagle-course-1");
-  assert.equal(setOf("universe:eagle-course-s02-run-on-your-laptop"), "universe:eagle-course-2");
+  assert.equal(setOf("universe:eagle-course-s01-pick-where-it-runs"), "universe:eagle-course-s01");
+  assert.equal(setOf("universe:eagle-course-s02-run-on-your-laptop"), "universe:eagle-course-s02");
+  assert.equal(setOf("universe:eagle-course-h01-x"), "universe:eagle-course-h01");
   assert.equal(setOf("universe:teardown-01-cf::A"), "universe:teardown-01-cf");
   assert.equal(universeUrl("universe:eagle-course-1-v2-course-intro"), "https://universe.utopiamodels.ai/module/universe%3Aeagle-course-1");
   assert.equal(itemLinks("universe:eagle-course-1-v2-course-intro", {}, B).universeUrl, "https://universe.utopiamodels.ai/module/universe%3Aeagle-course-1");
