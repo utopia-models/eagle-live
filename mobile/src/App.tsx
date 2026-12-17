@@ -78,6 +78,9 @@ function Shell() {
   useClearWindow();
   const interact = useInteract();
   const [menu, setMenu] = useState(false);
+  // The job on screen: the queue item Eagle Live is showing now (GET /queue .showing.id), polled every 5 s.
+  const [jobId, setJobId] = useState("");
+  useEffect(() => { let off = false; const rd = () => call("/queue", undefined, 6000).then((d: any) => { if (!off) setJobId(String(d?.showing?.id || d?.current || "")); }).catch(() => {}); rd(); const t = setInterval(rd, 5000); return () => { off = true; clearInterval(t); }; }, []);
   const desk = isDesktop();
   // Cluely's shape: a pill (logo, tabs, menu) and ONE glass card under it, 6 px apart. It fills the window: no width cap, no bars (Tyler 12-10).
   return (
@@ -91,6 +94,7 @@ function Shell() {
             </Pressable>
           ))}
         </View>
+        {!!jobId && <Text numberOfLines={1} accessibilityLabel={"Job " + jobId} {...({ title: "Job " + jobId } as any)} className="mr-2 max-w-[260px] text-[11px] text-white/60">Job {jobId}</Text>}
         {desk && interact !== null && <Text className="mr-1 text-[11px] text-muted-foreground">{interact ? "Interact · Alt+C" : "Click-through · Alt+C"}</Text>}
         {desk && (
           <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(m => !m)} className="mr-1 h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">⋯</Text></Pressable>
