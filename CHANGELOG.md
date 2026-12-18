@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Live eyes (UTO-23068, card c38e359d): `capture/screen_sender.py` streams the laptop screen, `server/screen_stream.py` on Ra frame-diffs it and serves the latest changed frame + change feed (`/latest.jpg`, `/changes?since&wait`, `/events`) to Eagle and Thoth; `scripts/screen_latency.py` measures change-to-agent latency (p50 149 ms, max 240 ms, local).
+
 ### Changed
 - Desktop app loader (12-14): tries the eagle-host read-through edge (https://eagle-host.tail4016d7.ts.net:8449) first and Ra (:8448) second, in either order if the saved server is Ra; the edge origin has the same window commands. Rollback: localStorage `eagle-live.edge=0` (or config `"edge": false`) = Ra alone. Needs the shell swap (scripts/deploy-app.sh) to take effect.
 - **Clear sky v2: jade success, ruby error, aligned to the one cyan (UTO-19710, brand #41).** Success #1fd8a4 (jade-11), error #ff949d (ruby-11), record/solid red #e54666 (ruby-9), solid green #29a383 (jade-9), in the vendored tokens, the app theme, prompter, feed and practice page; `app/expo-web` rebuilt.
