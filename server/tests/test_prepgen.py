@@ -413,3 +413,23 @@ def test_every_shipped_pack_is_prose_never_an_outline():
 
 def test_generated_pack_carries_the_script_band_and_the_prompt_asks_for_exact_words():
     assert "EXACT WORDS" in gen.answer_prompt(P.from_dict(PROF), gen.Job(company="Beta Inc", role="Cloud Engineer"), "story", "Tell me about a hard problem.", [])
+
+
+def test_full_sentence_rule_fails_fragments_and_outline_answers():
+    q = "Tell me about a time you debugged something that looked fine but was not."
+    good = "I once had a database check at Kratos that read green through real outages. I compared what it said with what was happening and found it measured the wrong thing. So I rebuilt it on a direct connection-status gauge."
+    assert G.full_sentence_problem(q, good) == ""
+    for bad in ("Hardest: signals that looked healthy but were not. Traced them to the check.",
+                "Keycloak for auth.",
+                "Define what correct means per task, with a held-out set of known answers. Score each one against it. Report the pass rate with the failures listed beside it.",
+                "I rebuilt it. It got faster.",
+                "I rebuilt the check. " * 6):
+        assert G.full_sentence_problem(q, bad), bad
+    assert G.full_sentence_problem("Software engineer, pick your honest band", good)
+    assert G.lint_pack({"questions": [{"id": "q0", "q": q, "a": "Keycloak for auth."}]})
+
+
+def test_every_shipped_pack_has_a_real_question_and_a_full_spoken_answer():
+    for f in sorted((Path(__file__).resolve().parents[1] / "prep").glob("*.json")):
+        for q in json.loads(f.read_text())["questions"]:
+            assert G.full_sentence_problem(q["q"], q.get("a", "")) == "", (f.name, q["id"])

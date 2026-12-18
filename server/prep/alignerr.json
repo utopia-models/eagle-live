@@ -95,7 +95,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "A database check read green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. Health now reflects real state.",
+   "a": "The hardest one was a database check at Kratos that read green through real outages, while a roll-up sat at zero percent healthy. I traced both to what they actually measured, not what they claimed. Then I rebuilt the check on a direct connection-status gauge, so health now reflects the real state.",
    "theme": "Hardest problem and root cause"
   },
   {
@@ -145,7 +145,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Define what correct means per task, with a held-out set of known answers. Automated checks first: tests, executability. Then rubric-based LLM judges calibrated against human labels. I audit the judge itself: does the metric measure what it claims. I learned that from the health check that read green through outages. Track pass rates per category across model versions.",
+   "a": "I would start by defining what correct means for each task, with a held-out set of known answers. Automated checks come first, like tests and whether the code runs, and then rubric-based LLM judges calibrated against human labels. I also audit the judge itself, because I learned from a health check that read green through outages that a metric can fail to measure what it claims. Then I track pass rates per category across model versions.",
    "theme": "Judging AI output"
   },
   {
@@ -171,7 +171,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "The exporter was too slow at 55 seconds per scrape. Polling in the background with a cache traded a little freshness for speed. It stayed simple: Python, a Helm chart, 13 alert rules. The result was scrapes that finish in 40 milliseconds.",
+   "a": "The exporter I built at Kratos was too slow at 55 seconds per scrape, so I moved the work to background polling with a cache. That traded a little freshness for a lot of speed, and I chose it because it kept the design simple: Python, a Helm chart and 13 alert rules. The result was scrapes that finish in 40 milliseconds.",
    "theme": "Trade-offs and reliability"
   },
   {
@@ -274,7 +274,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Correctness first, then whether it did what was asked, then clarity, then style. I name the one concrete defect that decides it. I do this daily reviewing AI agents' output. I back it with a test or evidence, not a feeling.",
+   "a": "I judge it on correctness first, then on whether it did what was asked, then on clarity and style. I name the one concrete defect that decides the call. I do this daily reviewing AI agents' output, and I always back the call with a test or evidence, not a feeling.",
    "theme": "Judging AI output"
   },
   {
@@ -299,7 +299,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Software engineer at Kratos since June 2025; BS in CS from George Mason. Python, TypeScript, SQL, Bash; FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes, Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes.",
+   "a": "I'm a software engineer at Kratos since June 2025, with a BS in computer science from George Mason. I work mostly in Python, TypeScript, SQL and Bash, with FastAPI, PostgreSQL, Prometheus, Grafana, Kubernetes and Helm. I moved dashboards and alerts to GitOps on about 440,000 active series at 6,300 samples per second. I also migrated services from Docker Compose to Kubernetes.",
    "theme": "Your role and background"
   },
   {
@@ -349,7 +349,7 @@
     "I think maybe",
     "honestly"
    ],
-   "a": "Hardest: signals that looked healthy but weren't. I traced them to what they measured and rebuilt on a direct gauge. Learned: always ask whether a metric measures what it claims. That applies directly to evaluating model output.",
+   "a": "The hardest challenge was signals that looked healthy but weren't. I traced them back to what each one actually measured and rebuilt the check on a direct gauge. What I learned is to always ask whether a metric measures what it claims, and that applies directly to evaluating model output.",
    "theme": "Hardest problem and root cause"
   }
  ],
