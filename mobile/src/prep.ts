@@ -7,7 +7,10 @@ export type PackFull = {
   venue: string; title: string; interview?: { when?: string; role?: string; format?: string; rules?: string };
   stories?: Story[]; cards?: Card[]; questions?: Question[]; sources?: string[];
   process?: { themes?: Theme[]; tests?: Sourced[] };
+  mock?: Mock;
 };
+/** A timed mock run inside the pack: these question ids, one at a time, outline hidden until tap, `seconds` per answer. */
+export type Mock = { title: string; questions: string[]; seconds?: number };
 export type Card = { id: string; tier?: "main" | "more"; hook: string; number: string; exact?: string; beat?: string; outcome: string };
 export type NextInterview = { summary: string; start: string; end: string; venue: string | null; minutes_until: number; live: boolean; requested?: boolean };
 
@@ -85,3 +88,13 @@ export const storyQA = (p: PackFull, c: Card): { q: Question; a: string } | unde
 
 /** A script paragraph (prep, Tyler 12-14: "the exact words I should use"): a whole quoted spoken answer of 40+ words, set larger than body text. */
 export const isScript = (t: string): boolean => /^".{40,}"$/.test(t.trim()) && t.trim().split(/\s+/).length >= 40;
+
+/** The mock run's questions, in the pack's order for the run (not the drill's spaced order); ids the pack no longer has are skipped. */
+export function mockQueue(p: PackFull): Question[] {
+  const by = new Map((p.questions ?? []).map(q => [q.id, q]));
+  return (p.mock?.questions ?? []).map(i => by.get(i)).filter((q): q is Question => !!q);
+}
+export const mockSeconds = (p: PackFull): number => { const s = p.mock?.seconds; return typeof s === "number" && s >= 10 && s <= 300 ? Math.round(s) : 90; };
+/** Seconds left of the answer clock, never below 0, from when the question appeared. */
+export const secondsLeft = (limit: number, startedMs: number, nowMs: number): number => Math.max(0, limit - Math.floor((nowMs - startedMs) / 1000));
+export const clockLabel = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
