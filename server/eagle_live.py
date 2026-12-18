@@ -322,8 +322,9 @@ async def call_end(req):
         CALLS["postcall"] = postcall_build(c, b)
     _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     aid = _insight_run(c.id if c else media_id)
-    if aid and CALLS.get("postcall"):
+    if aid and CALLS.get("postcall"):   # the after-call card Tyler sees carries the analysis summary
         CALLS["postcall"]["analysis_id"] = aid
+        CALLS["postcall"]["analysis_summary"] = (callinsight.load(DATA, aid) or {}).get("summary", "")
     _calls_save()
     return web.json_response({"ok": True, "call_id": c.id if c else media_id, "lines": len(c.lines) if c else 0,
                               "postcall": CALLS["postcall"], "analysis_id": aid})
@@ -3814,6 +3815,14 @@ async def insight_outcome(req):
     return web.json_response({"ok": True, "id": a["id"], "outcome": a["outcome"], "tracker_row": a.get("tracker_row", "")}) if a else bad("no such analysis", 404)
 
 
+async def insight_email(req):
+    """POST /calls/insights/email {from, subject, body}: an invite or rejection that arrived; fills pass/fail on the pending call it names.
+    The mail poller (the fleet's inbox reader) posts every interview-related email here; a non-match changes nothing."""
+    b = await body(req)
+    a = callinsight.apply_email(DATA, str(b.get("from") or ""), str(b.get("subject") or ""), str(b.get("body") or ""))
+    return web.json_response({"ok": True, "matched": bool(a), "id": a["id"] if a else "", "outcome": a["outcome"] if a else ""})
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
@@ -3874,6 +3883,7 @@ def make_app() -> web.Application:
         r.add_get(_pre + "/calls/recordings/{id}", rec_get)
         r.add_get(_pre + "/calls/recordings/{id}/analysis", rec_analysis)
         r.add_get(_pre + "/calls/insights", insights_dash)
+        r.add_post(_pre + "/calls/insights/email", insight_email)
         r.add_get(_pre + "/calls/insights/{id}", insight_get)
         r.add_post(_pre + "/calls/insights/{id}/outcome", insight_outcome)
     r.add_post("/calls/recordings/{id}/practice", rec_practice)

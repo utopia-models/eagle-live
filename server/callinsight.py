@@ -234,3 +234,34 @@ def dashboard(d: Path) -> dict:
                        "tracker_row": r.get("tracker_row", ""), "summary": r.get("summary", "")} for r in rows],
             "decided": len(decided), "passed": sum(1 for r in decided if r["outcome"] == "pass"),
             "correlation": corr}
+
+
+# ---------- outcome from the next email ----------
+_PASS = re.compile(r"\b(next (round|step|interview)|move(d)? forward|schedule (a|your|an)|invite[ds]?|offer|congratulations|pleased to|we'd like to)\b", re.I)
+_FAIL = re.compile(r"\b(unfortunately|not (be )?(moving|proceeding)|will not be|decided to (pursue|move forward with) other|other candidates|regret to|not selected|no longer (being )?considered)\b", re.I)
+
+
+def classify_email(subject: str, body: str) -> str:
+    """'pass' | 'fail' | '' from an invite/rejection email. A rejection phrase wins over a pass phrase ('we'd like to ... but')."""
+    t = f"{subject}\n{body}"[:6000]
+    if _FAIL.search(t):
+        return "fail"
+    return "pass" if _PASS.search(t) else ""
+
+
+def match_call(d: Path, sender: str, subject: str, body: str) -> dict | None:
+    """The newest pending analysis whose tracker_row or title is named in the email (or its sender domain)."""
+    hay = f"{sender} {subject} {body[:4000]}".lower()
+    for a in all_analyses(d):    # newest first
+        if a.get("outcome", "pending") != "pending":
+            continue
+        keys = [str(a.get("tracker_row") or "").lower(), re.sub(r"\b(interview|call|screen)\b", "", str(a.get("title") or "").lower()).strip()]
+        if any(len(k) >= 3 and k in hay for k in keys):
+            return a
+    return None
+
+
+def apply_email(d: Path, sender: str, subject: str, body: str) -> dict | None:
+    out = classify_email(subject, body)
+    a = match_call(d, sender, subject, body) if out else None
+    return set_outcome(d, a["id"], out) if a else None

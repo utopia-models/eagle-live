@@ -84,3 +84,25 @@ def test_no_transcript_writes_nothing(vz):
         await c.post("/calls/start", json={"title": "t"}, headers=H)
         return await (await c.get("/calls/insights", headers=H)).json()
     assert run(v, f)["calls"] == []
+
+
+def test_email_fills_outcome(tmp_path):
+    callinsight.save(tmp_path, callinsight.build({"id": "a1", "title": "Acme interview", "lines": [L("THEM", "q?"), L("ME", GOOD)]}))
+    assert callinsight.classify_email("Next steps", "We'd like to schedule the next round") == "pass"
+    assert callinsight.classify_email("Update", "Unfortunately we decided to pursue other candidates") == "fail"
+    assert callinsight.apply_email(tmp_path, "x@other.com", "Re: Globex", "Unfortunately no") is None
+    a = callinsight.apply_email(tmp_path, "hr@acme.com", "Acme update", "Unfortunately we will not be moving forward")
+    assert a["outcome"] == "fail" and callinsight.load(tmp_path, "a1")["outcome"] == "fail"
+
+
+def test_email_endpoint_and_postcall_summary(vz):
+    v, tmp, _ = vz
+    async def f(c):
+        await c.post("/calls/start", json={"title": "Acme interview"}, headers=H)
+        await c.post("/calls/transcript", json={"speaker": "THEM", "text": "Tell me about a time you improved performance?", "final": True}, headers=H)
+        await c.post("/calls/transcript", json={"speaker": "ME", "text": GOOD, "final": True}, headers=H)
+        end = await (await c.post("/call/end", json={"summary": "x"}, headers=H)).json()
+        m = await (await c.post("/calls/insights/email", json={"from": "hr@acme.com", "subject": "Acme next steps", "body": "We'd like to schedule the next round"}, headers=H)).json()
+        return end, m
+    end, m = run(v, f)
+    assert end["postcall"]["analysis_summary"].startswith("1 question") and m["matched"] and m["outcome"] == "pass"
