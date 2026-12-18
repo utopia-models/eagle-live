@@ -27,6 +27,7 @@ from pathlib import Path
 from aiohttp import web
 
 import mock_llm
+from prepgen import seal
 import mock_report
 import providers
 
@@ -75,8 +76,8 @@ def load_pack(venue: str) -> dict | None:
             p = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
-        if isinstance(p, dict) and isinstance(p.get("questions"), list):
-            return p
+        if isinstance(p, dict) and isinstance(p.get("questions"), list) and not seal.problem(p):
+            return p   # only a pack the generator built and gated (Tyler 12-18, card 63dba0cc); a hand edit or a hand-written file is skipped
     return None
 
 

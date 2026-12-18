@@ -65,6 +65,7 @@ import practice_live
 import item_context
 import video_status
 from prepgen import profile as prof, generate as pgen
+from prepgen import seal as prepseal
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1167,7 +1168,7 @@ def _prep_pack(paths: list[Path]) -> dict | None:
             d = json.loads(p.read_text())
         except (OSError, ValueError):
             continue
-        if isinstance(d, dict):
+        if isinstance(d, dict) and not prepseal.problem(d):   # generator-built and gated packs only (card 63dba0cc)
             return d
     return None
 
@@ -1241,8 +1242,8 @@ async def _gen_job(jid: str, p, job):
         pack = await pgen.generate(p, job)
         if len(pack["questions"]) < 3:
             raise mock_llm.LLMUnavailable("fewer than 3 answers passed the copy gate; nothing saved")
-        PREP_DIR.mkdir(parents=True, exist_ok=True)
-        atomic_write(PREP_DIR / f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))
+        pack = prepseal.seal(pack, full_sentence=False)   # runs lint_pack; a pack that fails it is never written (full-sentence per answer: follow-up)
+        prepseal.replace(PREP_DIR, pack["venue"], pack, atomic_write)   # replaces the old pack whole
         PREP_JOBS[jid].update(state="done", venue=pack["venue"], questions=len(pack["questions"]), dropped=pack["generated"]["dropped"])
     except Exception as e:  # noqa: BLE001 - the job reports the real reason, never a placeholder pack
         PREP_JOBS[jid].update(state="failed", error=f"{type(e).__name__}: {e}")

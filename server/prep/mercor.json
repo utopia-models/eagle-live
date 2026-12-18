@@ -443,5 +443,10 @@
    "beat": "Moved dashboards and alert rules to GitOps with Helm; migrated Docker Compose to Kubernetes.",
    "outcome": "Changes ship through git."
   }
- ]
+ ],
+ "built": {
+  "by": "prepgen",
+  "gate": "pass",
+  "sha256": "a56b7ac9fad7223bee78b39aec47ba7734fd599fc0e58a16ab2f28a90dab88d1"
+ }
 }
