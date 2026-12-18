@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerText, cardFor, dueSummary, countdown, nextTap, NO_PACK_LINE, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
+import { answerText, cardFor, clockLabel, mockQueue, mockSeconds, secondsLeft, dueSummary, countdown, nextTap, NO_PACK_LINE, coverage, drillQueue, grade, host, sourced, web, webSources, type PackFull } from "./prep.ts";
 
 const pack: PackFull = {
   venue: "x", title: "X", stories: [{ id: "s1", title: "A" }, { id: "s2", title: "B" }, { id: "s3", title: "C" }],
@@ -73,4 +73,18 @@ test("isScript: a long quoted spoken paragraph is a script, a bullet or a short 
   assert.equal(isScript(para), true);
   assert.equal(isScript("- Situation: a fleet of agents"), false);
   assert.equal(isScript('"Look at the camera."'), false);
+});
+
+test("mock run: the pack's ids in its own order, unknown ids skipped, seconds default 90 and clamp to a sane band", () => {
+  const p: PackFull = { ...pack, mock: { title: "M", questions: ["q3", "zz9", "q1"] } };
+  assert.deepEqual(mockQueue(p).map(q => q.id), ["q3", "q1"]);
+  assert.equal(mockSeconds(p), 90);
+  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 60 } }), 60);
+  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 5 } }), 10);
+  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 600 } }), 300);
+  assert.deepEqual(mockQueue(pack), []);
+});
+test("answer clock counts down from the limit and stops at 0", () => {
+  assert.equal(secondsLeft(90, 1000, 1000), 90); assert.equal(secondsLeft(90, 1000, 31999), 60); assert.equal(secondsLeft(90, 0, 200000), 0);
+  assert.equal(clockLabel(90), "1:30"); assert.equal(clockLabel(5), "0:05");
 });
