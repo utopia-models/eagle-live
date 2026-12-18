@@ -16,7 +16,7 @@ import { Md } from "../components/Md";
 import { briefTitle, useCalls } from "../calls";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
-import { answerText, cardFor, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, mockQueue, mockSeconds, secondsLeft, clockLabel, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
+import { answerText, cardFor, whoLine, showDrill, showStartMock, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, mockQueue, mockSeconds, secondsLeft, clockLabel, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
 type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
@@ -181,15 +181,28 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
       <View className="flex-row flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" accessibilityLabel="Back" onPress={back}><Text className="text-sm">Back</Text></Button>
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
-        <Button accessibilityLabel="Start mock" onPress={() => setMock({})}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>
-        {!!p.cards?.length && <Button variant="outline" accessibilityLabel="Drill" onPress={() => setDrill("drill")}><Text className="text-sm font-semibold">Drill</Text></Button>}
+        {showStartMock(p) && <Button accessibilityLabel="Start mock" onPress={() => setMock({})}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>}
+        {showDrill(p) && <Button variant="outline" accessibilityLabel="Drill" onPress={() => setDrill("drill")}><Text className="text-sm font-semibold">Drill</Text></Button>}
         {!!p.mock && mockQueue(p).length > 0 && <Button variant="outline" accessibilityLabel="Timed mock" onPress={() => setDrill("mock")}><Text className="text-sm font-semibold">{p.mock.title}</Text></Button>}
       </View>
+      {!!whoLine(p) && <Text accessibilityLabel="Who is asking" className="text-[13px] text-muted-foreground">{whoLine(p)}</Text>}
       <View className="flex-row flex-wrap gap-3">
         {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}
-        {!!iv.rules && <Sec title="Rules"><Text className="text-[13px]">{iv.rules}</Text></Sec>}
         {!!tests.length && <Sec title="What they test">{tests.map(t => <View key={t.text} className="gap-0.5"><Text className="text-[13px]">{t.text}</Text><Link url={t.source} /></View>)}</Sec>}
+        {!!iv.rules && <Sec title="Rules"><Text className="text-[13px]">{iv.rules}</Text></Sec>}
       </View>
+      {!!(p.questions ?? []).length && <Text accessibilityRole="header" className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Questions and answers</Text>}
+      {(p.questions ?? []).map((x, i) => {
+        const t = answerText(p, x);
+        return (
+          <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`Open answer ${i + 1}`} onPress={() => setFocus(i)} className="gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-70">
+            <Text className="text-lg font-bold">{i + 1}. {x.q}</Text>
+            {t ? <Text className="text-2xl leading-9">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
+            {!!web(x.url) && <Link url={x.url!} label={(x.from?.length ? "from: " : "SOURCE · ") + host(x.url!)} />}
+            {x.from === undefined ? null : !x.from.length && !!x.kit && <Text className="text-xs text-muted-foreground">from: kit structure ({x.kit})</Text>}
+          </Pressable>
+        );
+      })}
       {!!cov.rows.length && (
         <Sec title="Question themes and your stories" className="flex-none">
           <View className="flex-row flex-wrap gap-x-4 gap-y-0.5">{cov.stories.map((s, i) => <Text key={s.id} className="text-[11px] text-muted-foreground">S{i + 1} {s.title}</Text>)}</View>
@@ -208,23 +221,12 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
           {hh.trend && <Text className="text-xs text-muted-foreground">{hh.trend === "up" ? "Improving" : hh.trend === "down" ? "Slipping" : "Level"} since the last mock.</Text>}
         </Sec>
       ); })()}
-      {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
-      {(p.questions ?? []).map((x, i) => {
-        const t = answerText(p, x);
-        return (
-          <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`Open answer ${i + 1}`} onPress={() => setFocus(i)} className="gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-70">
-            <Text className="text-lg font-bold">{i + 1}. {x.q}</Text>
-            {t ? <Text className="text-2xl leading-9">{t}</Text> : <Text className="text-sm text-muted-foreground">No answer written for this question yet.</Text>}
-            {!!web(x.url) && <Link url={x.url!} label={(x.from?.length ? "from: " : "SOURCE · ") + host(x.url!)} />}
-            {x.from === undefined ? null : !x.from.length && !!x.kit && <Text className="text-xs text-muted-foreground">from: kit structure ({x.kit})</Text>}
-          </Pressable>
-        );
-      })}
       {!!p.cards?.length && (
         <Sec title="Story notes" className="flex-none">
           <View className="flex-row flex-wrap gap-4">{p.cards.map(c => { const qa = storyQA(p, c); return qa && <View key={c.id} className="min-w-[280px] flex-1 gap-1 border-t border-border pt-2"><StoryCardView c={c} q={qa.q.q} a={qa.a} /></View>; })}</View>
         </Sec>
       )}
+      {!!srcs.length && <Sec title="Sources" className="flex-none">{srcs.map(u => <Link key={u} url={u} label={u.replace(/^https?:\/\//, "")} />)}</Sec>}
     </ScrollView>
   );
 }

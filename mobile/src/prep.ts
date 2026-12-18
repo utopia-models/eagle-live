@@ -99,3 +99,14 @@ export const mockSeconds = (p: PackFull): number => { const s = p.mock?.seconds;
 /** Seconds left of the answer clock, never below 0, from when the question appeared. */
 export const secondsLeft = (limit: number, startedMs: number, nowMs: number): number => Math.max(0, limit - Math.floor((nowMs - startedMs) / 1000));
 export const clockLabel = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Who is asking (Tyler 12-18: "who exactly is testing me here?"): the pack's `interview.who`, else the company or platform from the title and the interviewer type from the role. */
+export const whoLine = (p: PackFull): string => {
+  const iv = p.interview as { who?: string; role?: string } | undefined;
+  if (iv?.who?.trim()) return iv.who.trim();
+  const org = (p.title || "").split(":")[0].trim(), role = (iv?.role ?? "").trim();
+  return org && role ? `Asked by ${org}. ${role}.` : org ? `Asked by ${org}.` : "";
+};
+/** Drill and Start mock show only when the pack opts in (`drill: true`, `start_mock: true`); both stay off until a real-key test passes (Tyler 12-18: "we don't want start mock or drill if both are going to be shitty"). */
+export const showDrill = (p: PackFull & { drill?: boolean }): boolean => p.drill === true && !!p.cards?.length;
+export const showStartMock = (p: PackFull & { start_mock?: boolean }): boolean => p.start_mock === true;
