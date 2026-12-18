@@ -1183,16 +1183,21 @@ async def prep_list(req):
     if (b := await _prep_blocked()):
         return b
     rows = []
+    mtimes: dict[str, int] = {}
     for v, paths in sorted(_prep_files().items()):
         d = _prep_pack(paths)
         if d:
             row = {"venue": v, "title": str(d.get("title") or v), "questions": len(d.get("questions") or [])}
+            try:  # UTO-23046: the Prep tab puts a pack written today first; kept beside the rows so a row's shape is unchanged
+                mtimes[v] = int(max(f.stat().st_mtime for f in paths))
+            except OSError:
+                pass
             if (d.get("interview") or {}).get("when"):
                 row["when"] = d["interview"]["when"]
             if (d.get("interview") or {}).get("format"):
                 row["format"] = d["interview"]["format"]
             rows.append(row)
-    return web.json_response({"ok": True, "packs": rows})
+    return web.json_response({"ok": True, "packs": rows, "mtimes": mtimes})
 
 
 async def prep_pack(req):

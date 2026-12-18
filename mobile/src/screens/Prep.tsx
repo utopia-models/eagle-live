@@ -4,7 +4,8 @@
 // every claim carries a source link or is not shown. Questions list their full answers straight away; tap one to read it large.
 // Eagle's voice is switched only by the tray icon on the laptop: nothing in Prep shows or owns a voice switch.
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { jumpMatches, splitPrep, type PrepRow } from "../prepOrder";
 import { Button } from "../components/ui/button";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
@@ -18,7 +19,7 @@ import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
 import { answerText, cardFor, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, mockQueue, mockSeconds, secondsLeft, clockLabel, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
 
-type Row = { venue: string; title: string; questions: number; when?: string; format?: string };
+type Row = PrepRow;
 type Next = { next: NextInterview | null; calendar: string; error?: string } | null;
 
 const Sec = ({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) => (
@@ -105,6 +106,8 @@ function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; nex
     if (t.file && !filed) call("/api/eagle-live/prep/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: n.summary, start: n.start, end: n.end }) }).then(() => setFiled(true)).catch(() => {});
   };
   const [due, setDue] = useState<Record<string, { due: number; weak: number }>>({}), sc = useArrowScroll();
+  const [q, setQ] = useState(""), [showPast, setShowPast] = useState(false);
+  const { upcoming, past } = splitPrep(rows ?? [], new Date()), hits = jumpMatches(rows ?? [], q), shown = q.trim() ? hits : upcoming;
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
@@ -142,8 +145,10 @@ function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; nex
       </Pressable>
       {!!err && <Text className="text-xs text-destructive">{err}</Text>}
       {rows && !rows.length && !err && <Text className="text-muted-foreground">No interview packs on this Eagle Live yet.</Text>}
+      <TextInput accessibilityLabel="Jump to a pack" placeholder="Jump to a pack (type a name, Enter opens the first)" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false}
+        onSubmitEditing={() => { if (hits[0]) open(hits[0].venue); }} className="rounded-[10px] border border-border bg-card px-3 py-2.5 text-base text-foreground" />
       <View className="flex-row flex-wrap gap-3">
-        {(rows ?? []).map(r => (
+        {shown.map(r => (
           <Pressable key={r.venue} accessibilityRole="button" accessibilityLabel={`Open ${r.title}`} onPress={() => open(r.venue)} className="min-w-[280px] flex-1 gap-1 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
             <Text className="text-base font-semibold">{r.title}</Text>
             {!!r.format && <Text className="text-[13px] text-muted-foreground" numberOfLines={2}>{r.format}</Text>}
@@ -152,6 +157,23 @@ function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; nex
           </Pressable>
         ))}
       </View>
+      {!q.trim() && !!past.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel={showPast ? "Hide past packs" : "Show past packs"} onPress={() => setShowPast(v => !v)} className="self-start rounded-[10px] border border-border px-3 py-2 active:opacity-70">
+          <Text className="text-sm font-semibold">{showPast ? "Hide" : "Show"} past packs ({past.length})</Text>
+        </Pressable>
+      )}
+      {!q.trim() && showPast && (
+        <View className="flex-row flex-wrap gap-3">
+          {past.map(r => (
+            <Pressable key={r.venue} accessibilityRole="button" accessibilityLabel={`Open ${r.title}`} onPress={() => open(r.venue)} className="min-w-[280px] flex-1 gap-1 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
+              <Text className="text-base font-semibold">{r.title}</Text>
+              {!!r.format && <Text className="text-[13px] text-muted-foreground" numberOfLines={2}>{r.format}</Text>}
+              <Text className="text-xs text-faint">{r.questions} questions{r.when ? ` · ${r.when}` : ""}</Text>
+              {!!due[r.venue] && <Text className={cn("text-xs font-semibold", due[r.venue].weak ? "text-destructive" : "text-primary")} accessibilityLabel={`${due[r.venue].due} cards due, ${due[r.venue].weak} weak`}>{due[r.venue].due} due{due[r.venue].weak ? ` · ${due[r.venue].weak} weak` : ""}</Text>}
+            </Pressable>
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -243,8 +265,12 @@ export default function Prep() {
   const { st } = useCalls(), brief = (st?.brief ?? "").trim();
   const [rows, setRows] = useState<Row[] | null>(null), [next, setNext] = useState<Next>(null), [err, setErr] = useState(""), [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
-    call("/api/eagle-live/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
+    // UTO-23046: packs written to the prep dir show within 5 s with no reload: re-read the list every 3 s, set state only when it changed.
+    let dead = false, last = "";
+    const load = () => call("/api/eagle-live/prep").then(r => { if (dead) return; const rs = (r.packs ?? []).map((x: Row) => ({ ...x, mtime: r.mtimes?.[x.venue] })), j = JSON.stringify(rs); if (j !== last) { last = j; setRows(rs); } setErr(""); }).catch(e => { if (!dead) setErr(String(e?.message ?? e)); });
+    load(); const t = setInterval(load, 3000);
     call("/api/eagle-live/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
+    return () => { dead = true; clearInterval(t); };
   }, []);
   if (sel === BRIEF && brief) return <BriefView brief={brief} back={() => setSel(null)} />;
   return sel && sel !== BRIEF ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} brief={brief} title={st?.title ?? ""} />;
