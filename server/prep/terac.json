@@ -512,5 +512,10 @@
    "a": "A database health check at Kratos stayed green through real outages, and a roll-up sat at zero percent healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge, and the health signals matched reality again.",
    "theme": "Debugging and root cause"
   }
- ]
+ ],
+ "built": {
+  "by": "prepgen",
+  "gate": "pass",
+  "sha256": "e95b8c480b439b7ba578b3ce428a0ebef57690dcdca3b5a3f4f710e2c48849d7"
+ }
 }
