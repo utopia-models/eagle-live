@@ -13,7 +13,14 @@
   #text p { margin:0 0 .6em; opacity:.45; }
   #text p.cur { opacity:1; color:var(--hi); }
   @media (max-width:700px) { body { font-size:24px; } #text { padding:60px 16px 60vh; } }
-</style></head>
+</style><script>
+/* Phone prompter (Tyler 12-18): ?mirror=1 flips the page for a beam-splitter glass; ?size=N sets the text size in px (default 28). */
+(function(){var q=new URLSearchParams(location.search);var st=document.createElement('style');var css='';
+if(q.get('mirror')==='1'){css+='html{transform:scaleX(-1)}';}
+var n=parseInt(q.get('size')||'',10);if(n>=16&&n<=120){css+='body{font-size:'+n+'px !important}';}
+st.textContent=css;document.head.appendChild(st);})();
+</script>
+</head>
 <body>
 <div id="bar"><span><span id="rec"></span> <span id="title">loading…</span></span><span></span></div>
 <div id="coach"></div>
