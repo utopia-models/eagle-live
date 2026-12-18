@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prepgen import stamp as _S  # noqa: E402  (UTO-23051: packs in the prep folder carry the generator's stamp)
 from test_queue import vz, run  # noqa: F401,E402
 
 
@@ -13,7 +14,7 @@ def test_prep_list_and_pack(vz, monkeypatch):
     pd = d / "data" / "prep"
     pd.mkdir(parents=True)
     pack = {"title": "Alignerr", "questions": [{"q": "Tell me about a bug", "a": "STAR story", "source": "https://github.com/x/y"}]}
-    (pd / "alignerr.json").write_text(json.dumps(pack))
+    (pd / "alignerr.json").write_text(json.dumps(_S.stamp(pack)))
     (pd / "broken.json").write_text("{nope")
 
     async def f(c):

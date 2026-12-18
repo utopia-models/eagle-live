@@ -249,11 +249,26 @@ _BARE_OPENER = re.compile(r"^(?:ask|define|built|moved|traced|rebuilt|spotted|tr
 _WEAK_Q = re.compile(r"^(?:software engineer|pick|your|honest|band)\b", re.I)
 
 
+def fragment_problem(answer: str) -> str:
+    """'' when no sentence of `answer` is a fragment, a label or a bare-verb outline line (also the floor for one-line logistics answers)."""
+    a = (answer or "").strip()
+    if not sentences(a):
+        return "no answer"
+    if _LABEL_OPENER.match(a):
+        return f"opens with a label, not a sentence: {a[:30]!r}"
+    if (fr := check_fragments(a)):
+        return fr[0].why
+    for s_ in sentences(a):
+        if _BARE_OPENER.match(s_):
+            return f"fragment, starts with a bare verb or label: {s_[:40]!r}"
+    return ""
+
+
 def full_sentence_problem(question: str, answer: str, script_band: bool = False) -> str:
     """'' when `answer` is a full first-person spoken answer (2-5 sentences, each a sentence, no label opener) to a question phrased as an
     interviewer would ask it; else the reason. Fragments and outline-style lines ('Hardest: signals that looked healthy') fail."""
     qn = (question or "").strip()
-    if words(qn) < 5 or not re.search(r"[?.]$", qn) or _WEAK_Q.match(qn):
+    if words(qn) < (3 if script_band else 5) or not re.search(r"[?.]$", qn) or _WEAK_Q.match(qn):
         return f"question is not a realistic interviewer question: {qn[:50]!r}"
     a = (answer or "").strip()
     ss = sentences(a)
@@ -290,6 +305,10 @@ def lint_pack(pack: dict) -> list[str]:
             lo, hi = KIT["kinds"][q["kind"]]["words"]
             if not lo <= words(a) <= hi:
                 bad.append(f"{name}: {words(a)} words; {q['kind']} script is {lo}-{hi}")
-        if (not bad or not bad[-1].startswith(name)) and (why := full_sentence_problem(q.get("q") or "", a, bool(pack.get("script_band")))):
+        if (not bad or not bad[-1].startswith(name)) and pack.get("script_band") and KIT["kinds"].get(q.get("kind"), {}).get("logistics"):
+            # a generated pack's one-line logistics answers ("Where are you based?") are short by design: the fragment floor still applies
+            if (why := fragment_problem(a)):
+                bad.append(f"{name}: {why}")
+        elif (not bad or not bad[-1].startswith(name)) and (why := full_sentence_problem(q.get("q") or "", a, bool(pack.get("script_band")))):
             bad.append(f"{name}: {why}")
     return bad

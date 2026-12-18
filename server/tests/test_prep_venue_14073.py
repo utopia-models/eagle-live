@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prepgen import stamp as _S  # noqa: E402  (UTO-23051: packs in the prep folder carry the generator's stamp)
 from test_queue import vz, run  # noqa: F401,E402
 
 
@@ -14,8 +15,8 @@ def test_long_listed_venue_opens(vz, monkeypatch):
     pd.mkdir(parents=True)
     name = "kyle-conte-innovative-solutions-2026-12-11"
     assert len(name) > 41
-    (pd / f"{name}.json").write_text(json.dumps({"title": "Kyle Conte, Innovative Solutions",
-                                                 "questions": [{"q": "Tell me about yourself", "a": "story", "source": "bank"}]}))
+    (pd / f"{name}.json").write_text(json.dumps(_S.stamp({"title": "Kyle Conte, Innovative Solutions",
+                                                 "questions": [{"q": "Tell me about yourself", "a": "story", "source": "bank"}]})))
     (pd / "Bad.Name.json").write_text(json.dumps({"title": "x", "questions": []}))
 
     async def f(c):
