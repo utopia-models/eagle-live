@@ -54,6 +54,7 @@ import auth
 import obsws
 import player
 import practice
+import callinsight
 import callrec
 import callmemory
 import callrooms
@@ -320,9 +321,13 @@ async def call_end(req):
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
     _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
+    aid = _insight_run(c.id if c else media_id)
+    if aid and CALLS.get("postcall"):   # the after-call card Tyler sees carries the analysis summary
+        CALLS["postcall"]["analysis_id"] = aid
+        CALLS["postcall"]["analysis_summary"] = (callinsight.load(DATA, aid) or {}).get("summary", "")
     _calls_save()
     return web.json_response({"ok": True, "call_id": c.id if c else media_id, "lines": len(c.lines) if c else 0,
-                              "postcall": CALLS["postcall"]})
+                              "postcall": CALLS["postcall"], "analysis_id": aid})
 
 
 def call_open() -> bool:
@@ -3762,6 +3767,62 @@ async def rec_practice(req):
     return web.json_response({"ok": True, "id": sid, "mode": "practice", "questions": qs})
 
 
+# ---------- POST-CALL ANALYSIS (callinsight.py): written at call end from the transcript Tyler's own listening produced ----------
+def _insight_run(call_id=None) -> str:
+    """Analyse the call that just ended and keep it at DATA/insights/<id>.json. Never opens a call or changes a mode: with no
+    final lines (nothing was heard) it writes nothing. Mode `listen` keeps its no-assistance ban on live cards, but the after-call
+    analysis is for Tyler alone, so it runs for every mode that has a transcript."""
+    lines = [l for l in CALLS.get("transcript") or [] if l.get("final") and str(l.get("text") or "").strip()]
+    if not lines:
+        return ""
+    rid = CALLS.get("rec_id") or callrec.safe_id(str(call_id or "")) or time.strftime("%Y%m%d-%H%M%S")
+    try:
+        a = callinsight.build({"id": rid, "title": CALLS.get("title", ""), "event_id": CALLS.get("event_id", ""),
+                               "cards": CALLS.get("cards", []), "lines": lines})
+        a["mode"] = CALLS.get("mode", "")
+        callinsight.save(DATA, a)
+    except (OSError, ValueError, KeyError):
+        return ""
+    return a["id"]
+
+
+async def insights_dash(req):
+    """GET /calls/insights: every analysed call (score, outcome, tracker row) and the answer-pattern vs pass/fail table."""
+    return web.json_response({"ok": True, **callinsight.dashboard(DATA)})
+
+
+async def insight_get(req):
+    rid = callrec.safe_id(req.match_info["id"])
+    if rid == "current":
+        rid = CALLS.get("rec_id", "")
+    a = callinsight.load(DATA, rid)
+    if not a and rid:   # a recording kept on disk but not yet analysed: analyse it now (a read, nothing is opened)
+        c = callrec.load(rec_dir(), rid)
+        if c and c["lines"]:
+            a = callinsight.build({**c, "lines": [{**l, "final": True} for l in c["lines"]]})
+            callinsight.save(DATA, a)
+    return web.json_response({"ok": True, **a}) if a else bad("no such analysis", 404)
+
+
+async def insight_outcome(req):
+    """POST /calls/insights/<id>/outcome {outcome: pass|fail|pending, tracker_row?}: filled when the next invite or rejection arrives."""
+    b = await body(req)
+    try:
+        a = callinsight.set_outcome(DATA, callrec.safe_id(req.match_info["id"]), str(b.get("outcome") or "").lower(),
+                                    str(b.get("tracker_row") or "")[:120])
+    except ValueError as e:
+        return bad(str(e))
+    return web.json_response({"ok": True, "id": a["id"], "outcome": a["outcome"], "tracker_row": a.get("tracker_row", "")}) if a else bad("no such analysis", 404)
+
+
+async def insight_email(req):
+    """POST /calls/insights/email {from, subject, body}: an invite or rejection that arrived; fills pass/fail on the pending call it names.
+    The mail poller (the fleet's inbox reader) posts every interview-related email here; a non-match changes nothing."""
+    b = await body(req)
+    a = callinsight.apply_email(DATA, str(b.get("from") or ""), str(b.get("subject") or ""), str(b.get("body") or ""))
+    return web.json_response({"ok": True, "matched": bool(a), "id": a["id"] if a else "", "outcome": a["outcome"] if a else ""})
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
     app[STATE] = State(Feed(), None, restored_script())
@@ -3821,6 +3882,10 @@ def make_app() -> web.Application:
         r.add_get(_pre + "/calls/recordings", rec_list)
         r.add_get(_pre + "/calls/recordings/{id}", rec_get)
         r.add_get(_pre + "/calls/recordings/{id}/analysis", rec_analysis)
+        r.add_get(_pre + "/calls/insights", insights_dash)
+        r.add_post(_pre + "/calls/insights/email", insight_email)
+        r.add_get(_pre + "/calls/insights/{id}", insight_get)
+        r.add_post(_pre + "/calls/insights/{id}/outcome", insight_outcome)
     r.add_post("/calls/recordings/{id}/practice", rec_practice)
     r.add_post("/calls/practice/start", practice_start)
     r.add_post("/calls/practice/{id}/answer", practice_answer)
