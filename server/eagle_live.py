@@ -556,6 +556,11 @@ def parse_takes(text: str) -> list[dict]:
     # A script with numbered parts ("1 · Hello") keeps only those: its other blocks ("Do not say") are notes.
     if any(re.match(r"\d", k["title"]) for k in takes):
         takes = [k for k in takes if re.match(r"\d", k["title"])]
+    if not takes and text.strip():
+        # A plain script with no `## ` headings (a pasted transcript): one take, one line per sentence, so the prompter never sits empty.
+        body = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+        lines = [t.strip() for t in re.split(r"(?<=[.!?])\s+", " ".join(x.strip() for x in body)) if t.strip()]
+        takes = [{"title": "Script", "lines": lines}]
     return takes
 
 
