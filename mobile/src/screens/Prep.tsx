@@ -45,16 +45,22 @@ function StoryCardView({ c, q, a, big }: { c: StoryCard; q?: string; a: string; 
   );
 }
 
+/** The per-answer countdown: its own component, mounted per question (key), so only the clock re-renders and it starts at the full limit. */
+function MockClock({ limit }: { limit: number }) {
+  const [t0] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
+  const left = secondsLeft(limit, t0, now);
+  return <Text accessibilityLabel={`Answer clock ${clockLabel(left)}`} className={cn("text-3xl font-bold tabular-nums", left <= 15 ? "text-destructive" : "text-primary")}>{clockLabel(left)}</Text>;
+}
+
 // Drill = spaced retrieval: the question, he answers out loud, the real answer to that question is revealed word for word, he taps HIT or MISS. Misses come back first next session.
 function Drill({ p, back, mock }: { p: PackFull; back: () => void; mock?: boolean }) {
   const [st, setSt] = useState<DrillState | null>(null), [queue, setQueue] = useState<Question[]>([]), [i, setI] = useState(0), [show, setShow] = useState(false), [tally, setTally] = useState({ hit: 0, miss: 0 });
-  const key = "drill:" + p.venue, sc = useArrowScroll(), limit = mockSeconds(p), [t0, setT0] = useState(Date.now()), [now, setNow] = useState(Date.now());
+  const key = "drill:" + p.venue, sc = useArrowScroll(), limit = mockSeconds(p);
   // the mock run (pack.mock): the pack's questions in order, a clock per answer, nothing graded or saved; the drill below is unchanged
   useEffect(() => { if (mock) { setSt({}); setQueue(mockQueue(p)); return; } getKv<DrillState>(key, {}).then(s => { setSt(s); setQueue(drillQueue(p.questions ?? [], s, Date.now())); }); }, [key, mock]);
-  useEffect(() => { if (!mock) return; setT0(Date.now()); setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [mock, i]);
   if (!st) return <View className="flex-1 p-4"><Text className="text-muted-foreground">Loading...</Text></View>;
   const q = queue[i], done = i >= queue.length, c = q ? cardFor(p, q) : undefined, a = q ? answerText(p, q) : "";
-  const left = secondsLeft(limit, t0, now);
   const tap = (hit: boolean) => { if (!q) return; if (mock) { setShow(false); setI(i + 1); return; } const n = grade(st, q.id, hit, Date.now()); setSt(n); setKv(key, n); setTally(t => ({ hit: t.hit + +hit, miss: t.miss + +!hit })); setShow(false); setI(i + 1); };
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
@@ -70,7 +76,7 @@ function Drill({ p, back, mock }: { p: PackFull; back: () => void; mock?: boolea
       ) : (
         <Sec title="Say it out loud" className="flex-none">
           <Text className="text-xl font-semibold">{q.q}</Text>
-          {mock && <Text accessibilityLabel={`Answer clock ${clockLabel(left)}`} className={cn("text-3xl font-bold tabular-nums", left <= 15 ? "text-destructive" : "text-primary")}>{clockLabel(left)}</Text>}
+          {mock && <MockClock key={q.id} limit={limit} />}
           {!show
             ? <Button className="mt-2 self-start" accessibilityLabel={mock ? "Reveal outline" : "Reveal card"} onPress={() => setShow(true)}><Text className="text-sm font-semibold text-primary-foreground">{mock ? "Reveal outline" : "Reveal card"}</Text></Button>
             : <View className="mt-2 gap-3">
@@ -177,7 +183,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
         <Text className="min-w-0 flex-1 text-lg font-semibold" numberOfLines={2}>{p.title}</Text>
         <Button accessibilityLabel="Start mock" onPress={() => setMock({})}><Text className="text-sm font-semibold text-primary-foreground">Start mock</Text></Button>
         {!!p.cards?.length && <Button variant="outline" accessibilityLabel="Drill" onPress={() => setDrill("drill")}><Text className="text-sm font-semibold">Drill</Text></Button>}
-        {!!p.mock && mockQueue(p).length > 0 && <Button variant="outline" accessibilityLabel={p.mock.title} onPress={() => setDrill("mock")}><Text className="text-sm font-semibold">{p.mock.title}</Text></Button>}
+        {!!p.mock && mockQueue(p).length > 0 && <Button variant="outline" accessibilityLabel="Timed mock" onPress={() => setDrill("mock")}><Text className="text-sm font-semibold">{p.mock.title}</Text></Button>}
       </View>
       <View className="flex-row flex-wrap gap-3">
         {!!(iv.format || iv.role) && <Sec title="Format">{!!iv.role && <Text className="text-[13px] font-semibold">{iv.role}</Text>}{!!iv.format && <Text className="text-[13px]">{iv.format}</Text>}{!!iv.when && <Text className="text-xs text-muted-foreground">{iv.when}</Text>}</Sec>}

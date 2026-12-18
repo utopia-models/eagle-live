@@ -94,7 +94,8 @@ export function mockQueue(p: PackFull): Question[] {
   const by = new Map((p.questions ?? []).map(q => [q.id, q]));
   return (p.mock?.questions ?? []).map(i => by.get(i)).filter((q): q is Question => !!q);
 }
-export const mockSeconds = (p: PackFull): number => { const s = p.mock?.seconds; return typeof s === "number" && s >= 10 && s <= 300 ? Math.round(s) : 90; };
+/** Seconds per answer: the pack's value clamped to 10..300, 90 when absent or not a number. */
+export const mockSeconds = (p: PackFull): number => { const s = p.mock?.seconds; return typeof s === "number" && isFinite(s) ? Math.min(300, Math.max(10, Math.round(s))) : 90; };
 /** Seconds left of the answer clock, never below 0, from when the question appeared. */
 export const secondsLeft = (limit: number, startedMs: number, nowMs: number): number => Math.max(0, limit - Math.floor((nowMs - startedMs) / 1000));
 export const clockLabel = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

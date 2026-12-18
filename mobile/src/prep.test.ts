@@ -80,7 +80,8 @@ test("mock run: the pack's ids in its own order, unknown ids skipped, seconds de
   assert.deepEqual(mockQueue(p).map(q => q.id), ["q3", "q1"]);
   assert.equal(mockSeconds(p), 90);
   assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 60 } }), 60);
-  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 5 } }), 90);
+  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 5 } }), 10);
+  assert.equal(mockSeconds({ ...p, mock: { ...p.mock!, seconds: 600 } }), 300);
   assert.deepEqual(mockQueue(pack), []);
 });
 test("answer clock counts down from the limit and stops at 0", () => {
