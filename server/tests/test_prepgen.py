@@ -433,3 +433,48 @@ def test_every_shipped_pack_has_a_real_question_and_a_full_spoken_answer():
     for f in sorted((Path(__file__).resolve().parents[1] / "prep").glob("*.json")):
         for q in json.loads(f.read_text())["questions"]:
             assert G.full_sentence_problem(q["q"], q.get("a", "")) == "", (f.name, q["id"])
+
+
+# ---- UTO-23051: packs load only from the generator after its full-sentence check; a new pack replaces the old whole; hand edits refused ----
+def test_fragment_answer_fails_the_full_sentence_check():
+    q = "What years band of experience should we put you in?"
+    assert G.full_sentence_problem(q, "pick your honest years band")
+    assert G.fragment_problem("pick your honest years band")
+    assert G.lint_pack({"questions": [{"id": "q0", "q": q, "kind": "technical", "a": "pick your honest years band"}]})
+
+
+def _hand_pack(venue="terac"):
+    qa = "I run the fleet from one control plane called Paperclip. Senior agents take the intake and junior agents run the jobs through the engine. I check each result against the real system before I call it done."
+    return {"venue": venue, "title": "Hand", "questions": [{"id": "q0", "q": "How do you use AI coding tools in your work?", "a": qa, "kind": "technical"}]}
+
+
+def test_stamp_roundtrip_and_hand_edit_detected():
+    from prepgen import stamp as S
+    p = _hand_pack()
+    assert S.problem(p)                                   # no stamp: hand-written
+    s = S.stamp(p)
+    assert S.problem(s) == ""
+    s["questions"][0]["a"] += " Extra."
+    assert "hand-edited" in S.problem(s)
+    assert S.stamp(p)["stamp"]["pack_id"] != S.stamp(p)["stamp"]["pack_id"]
+
+
+def test_hand_written_pack_in_the_prep_folder_is_refused_and_logged(tmp_path, monkeypatch, capsys):
+    import practice_live as pl
+    from prepgen import stamp as S
+    prep = tmp_path / "prep"
+    prep.mkdir()
+    monkeypatch.setenv("EAGLE_LIVE_PREP_DIR", str(prep))
+    monkeypatch.setenv("EAGLE_LIVE_SHIPPED_PREP", str(tmp_path / "none"))
+    pl._REFUSED.clear()
+    (prep / "terac.json").write_text(json.dumps(_hand_pack()))
+    assert pl.load_pack("terac") is None
+    assert "REFUSED pack" in capsys.readouterr().err
+    (prep / "terac.json").write_text(json.dumps(S.stamp(_hand_pack())))
+    assert pl.load_pack("terac")["title"] == "Hand"
+    # a new stamped pack replaces the old one whole: nothing of the old stories survives
+    new = _hand_pack()
+    new["title"], new["questions"][0]["q"] = "New", "Tell me about a system you built recently."
+    (prep / "terac.json").write_text(json.dumps(S.stamp(new)))
+    got = pl.load_pack("terac")
+    assert got["title"] == "New" and [q["q"] for q in got["questions"]] == ["Tell me about a system you built recently."] and "stories" not in got

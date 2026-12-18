@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prepgen import stamp as _S  # noqa: E402  (UTO-23051: packs in the prep folder carry the generator's stamp)
 from test_queue import vz, run  # noqa: F401,E402
 
 PACK = {"title": "Innovative Solutions", "questions": [{"q": "Why us?", "a": "STAR"}]}
@@ -15,9 +16,9 @@ PACK = {"title": "Innovative Solutions", "questions": [{"q": "Why us?", "a": "ST
 def _packs(d):
     pd = d / "data" / "prep"
     pd.mkdir(parents=True)
-    (pd / "Innovative Solutions.json").write_text(json.dumps(PACK))
-    (pd / "3y-health.member-of-technical-staff-buenos-aires-remote-screen.json").write_text(json.dumps({**PACK, "title": "3Y Health"}))
-    (pd / "alignerr.json").write_text(json.dumps({**PACK, "title": "Alignerr"}))
+    (pd / "Innovative Solutions.json").write_text(json.dumps(_S.stamp(PACK)))
+    (pd / "3y-health.member-of-technical-staff-buenos-aires-remote-screen.json").write_text(json.dumps(_S.stamp({**PACK, "title": "3Y Health"})))
+    (pd / "alignerr.json").write_text(json.dumps(_S.stamp({**PACK, "title": "Alignerr"})))
     return pd
 
 

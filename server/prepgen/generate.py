@@ -16,7 +16,7 @@ from typing import Awaitable, Callable
 
 import mock_llm
 from . import kitclient, retrieve
-from .gate import KIT, Context, Finding, gate, words
+from .gate import KIT, Context, Finding, fragment_problem, gate, words
 from .profile import Profile
 
 MAX_PARALLEL = 3
@@ -169,6 +169,8 @@ async def make_answer(p: Profile, j: Job, kind: str, question: str, ask: Ask, ct
             a = clean(raw)
         _last[question] = a
         fb = gate(a, kind, Context(ctx.profile, ctx.corpus_extra + "\n" + question)) if a else [Finding("format", "reply had no answer text")]
+        if a and (why := fragment_problem(a)):   # the full-sentence floor, so a fragment is regenerated, never shipped
+            fb.append(Finding("fragment", why))
         fb += check_citation(used, hits)
         if not fb and REVIEW:
             fb = await review(kind, question, a, ask, "\n".join(p.prompt_lines()))

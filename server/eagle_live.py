@@ -64,7 +64,7 @@ import livecoach
 import practice_live
 import item_context
 import video_status
-from prepgen import profile as prof, generate as pgen
+from prepgen import profile as prof, generate as pgen, gate as pgate, stamp as pstamp
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1163,11 +1163,7 @@ def _prep_files() -> dict[str, list[Path]]:
 
 def _prep_pack(paths: list[Path]) -> dict | None:
     for p in paths:
-        try:
-            d = json.loads(p.read_text())
-        except (OSError, ValueError):
-            continue
-        if isinstance(d, dict):
+        if (d := practice_live.read_pack(p)) is not None:   # UTO-23051: an unstamped hand-written pack is refused here too
             return d
     return None
 
@@ -1241,8 +1237,11 @@ async def _gen_job(jid: str, p, job):
         pack = await pgen.generate(p, job)
         if len(pack["questions"]) < 3:
             raise mock_llm.LLMUnavailable("fewer than 3 answers passed the copy gate; nothing saved")
+        if (bad := pgate.lint_pack(pack)):   # the full-sentence check, whole pack, before anything is saved
+            raise mock_llm.LLMUnavailable("full-sentence check failed; nothing saved: " + bad[0])
+        pack = pstamp.stamp(pack)
         PREP_DIR.mkdir(parents=True, exist_ok=True)
-        atomic_write(PREP_DIR / f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))
+        atomic_write(PREP_DIR / f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))   # replaces the old pack whole
         PREP_JOBS[jid].update(state="done", venue=pack["venue"], questions=len(pack["questions"]), dropped=pack["generated"]["dropped"])
     except Exception as e:  # noqa: BLE001 - the job reports the real reason, never a placeholder pack
         PREP_JOBS[jid].update(state="failed", error=f"{type(e).__name__}: {e}")

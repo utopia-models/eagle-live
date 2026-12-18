@@ -29,6 +29,7 @@ from aiohttp import web
 import mock_llm
 import mock_report
 import providers
+from prepgen import stamp
 
 HERE = Path(__file__).resolve().parent
 DATA: Path = Path.home() / ".eagle-live"
@@ -69,13 +70,39 @@ def pack_files(dirs) -> dict[str, list[Path]]:
     return out
 
 
+def shipped_dir() -> Path:
+    return Path(os.environ.get("EAGLE_LIVE_SHIPPED_PREP") or HERE / "prep")
+
+
+_REFUSED: set = set()
+
+
+def read_pack(f: Path) -> dict | None:
+    """One pack file, or None. Packs shipped in the repo are reviewed and tested in CI; any other pack (the user's prep folder) is served
+    only with the generator's stamp (prepgen/stamp.py). A hand-written or hand-edited file is refused and logged (UTO-23051)."""
+    try:
+        p = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(p, dict):
+        return None
+    try:
+        shipped = f.resolve().parent == shipped_dir().resolve()
+    except OSError:
+        shipped = False
+    if not shipped and (why := stamp.problem(p)):
+        key = (str(f), why)
+        if key not in _REFUSED:
+            _REFUSED.add(key)
+            LOG(f"REFUSED pack {f}: {why}; packs load only from the generator (POST /prep/generate)")
+        return None
+    return p
+
+
 def load_pack(venue: str) -> dict | None:
     for f in pack_files(prep_dirs()).get(venue_of(venue), []):
-        try:
-            p = json.loads(f.read_text())
-        except (OSError, ValueError):
-            continue
-        if isinstance(p, dict) and isinstance(p.get("questions"), list):
+        p = read_pack(f)
+        if p and isinstance(p.get("questions"), list):
             return p
     return None
 
