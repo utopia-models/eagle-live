@@ -88,3 +88,14 @@ test("answer clock counts down from the limit and stops at 0", () => {
   assert.equal(secondsLeft(90, 1000, 1000), 90); assert.equal(secondsLeft(90, 1000, 31999), 60); assert.equal(secondsLeft(90, 0, 200000), 0);
   assert.equal(clockLabel(90), "1:30"); assert.equal(clockLabel(5), "0:05");
 });
+
+import { whoLine, showDrill, showStartMock } from "./prep.ts";
+test("who is asking: the pack's own line, else company from the title plus the interviewer type", () => {
+  assert.equal(whoLine({ venue: "t", title: "Terac: US Software Engineers", interview: { role: "Paid interview on AI coding tools" } }), "Asked by Terac. Paid interview on AI coding tools.");
+  assert.equal(whoLine({ venue: "t", title: "X", interview: { who: "Terac, a recruiter-led paid interview" } as never }), "Terac, a recruiter-led paid interview");
+});
+test("Drill and Start mock show only when the pack opts in", () => {
+  const base = { venue: "t", title: "T", cards: [{ id: "s1", hook: "h", number: "", outcome: "o" }] };
+  assert.equal(showDrill(base), false); assert.equal(showStartMock(base), false);
+  assert.equal(showDrill({ ...base, drill: true }), true); assert.equal(showStartMock({ ...base, start_mock: true }), true);
+});

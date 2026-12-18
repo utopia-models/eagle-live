@@ -299,7 +299,7 @@
     "action": "Claude Code for work, Paperclip for orchestration, Beads for the queue, my own engine on top.",
     "result": "Agents pick up work without me assigning each step."
    },
-   "a": "Claude Code is the agent runtime: every senior and junior agent is a Claude Code process. Paperclip is the control plane: company, agents, issues, heartbeats, runs, routines and native git worktrees. Beads is the work queue: each agent's open items in priority order, so 'queue next' answers what to do next. Around them I added a fleet engine: dispatch, a Witness for stuck runs, and a Refinery merge queue.",
+   "a": "I use Claude Code as the agent runtime, so every senior and junior agent is a Claude Code process. Paperclip is the control plane that holds the company, agents, issues, heartbeats, runs, routines and native git worktrees. Beads is the work queue, with each agent's open items in priority order, so 'queue next' answers what to do next. Around them I added a fleet engine with dispatch, a Witness for stuck runs, and a Refinery merge queue.",
    "theme": "Background and tools"
   },
   {
@@ -341,7 +341,7 @@
     "action": "Jobs as checked issues; routines as triggered issue generators.",
     "result": "Recurring work runs on schedule and every run is inspectable."
    },
-   "a": "A job is one checked unit of work: a Paperclip issue for one Beads item, with a type, a Check and a Contract for the close-out. A routine is recurring work: a Paperclip routine with a cron, webhook or API trigger. Each time a routine fires it creates a tracked issue assigned to the routine's agent and wakes it, so it has an owner and a history. Example: a board-clear pass every 60 minutes, or a daily routine that turns red goals into new jobs with nobody asking.",
+   "a": "In my setup, a job is one checked unit of work: a Paperclip issue for one Beads item, with a type, a Check and a Contract for the close-out. A routine is recurring work, a Paperclip routine with a cron, webhook or API trigger. Each time a routine fires it creates a tracked issue assigned to the routine's agent and wakes it, so it has an owner and a history. For example, I have a board-clear pass every 60 minutes, and a daily routine that turns red goals into new jobs with nobody asking.",
    "theme": "Onboarding an AI junior"
   },
   {
@@ -362,7 +362,7 @@
     "action": "Senior agents do intake; the ledger and request loop catch what they miss; dispatch picks the seat.",
     "result": "What I say becomes a job a junior can run."
    },
-   "a": "Intake is through an agent, not a ticket form: I talk to a senior agent, Eagle, the Architect or Travis. Travis usually takes intake for a new set of jobs or routines; each owns a lane, like engine for the Architect and money for Travis. Every ask I say is logged in an ask ledger; a request loop runs every minute and files a job if no issue exists for it. fleet-dispatch then puts the job on a junior seat that can run it: least loaded, and never a seat that's down or out of quota.",
+   "a": "New work reaches my agents through an agent, not a ticket form: I talk to a senior agent, Eagle, the Architect or Travis. Travis usually takes intake for a new set of jobs or routines, and each of them owns a lane, like engine for the Architect and money for Travis. Every ask I say is logged in an ask ledger, and a request loop runs every minute and files a job if no issue exists for it. Then fleet-dispatch puts the job on the least loaded junior seat that can run it, and never on a seat that's down or out of quota.",
    "theme": "Intake and delegation"
   },
   {
@@ -383,7 +383,7 @@
     "action": "Done guard, Refinery re-run, proof by kind, my own diff review.",
     "result": "Only checked work reaches main."
    },
-   "a": "A junior can't mark its own work done: a database guard turns its 'done' into in-review. The Refinery lints it, scans for secrets, merges it onto main and re-runs the job's acceptance check before it lands. Proof is by kind: a send needs a message id and a readback, a page needs a live URL and a screenshot. And I read the diff myself: I catch done with nothing proved, tests edited to pass, and the wrong file changed.",
+   "a": "In my setup a junior can't mark its own work done, because a database guard turns its 'done' into in-review. The Refinery lints it, scans for secrets, merges it onto main and re-runs the job's acceptance check before it lands. Proof depends on the kind of work: a send needs a message id and a readback, and a page needs a live URL and a screenshot. I also read the diff myself, and I catch done with nothing proved, tests edited to pass, and the wrong file changed.",
    "theme": "Verifying AI output"
   },
   {
@@ -404,7 +404,7 @@
     "action": "Witness, bounded retries, test-tamper rules, no-questions policy.",
     "result": "Failures turn into retries or follow-up jobs instead of silent stalls."
    },
-   "a": "Runs hang: a Witness cancels a run that's alive but silent for 300 seconds and moves a dead one to another seat. Runs fail on the same thing: a blocked job is retried once per distinct failure, at most five times, with the failure posted for the next run. Agents edit the test instead of the code, so the rules forbid touching tests, checks or CI, and the Refinery re-runs the original check. And they stop to ask questions, so juniors are told to decide from the issue and the repo, note why, and keep going.",
+   "a": "I see three kinds of failure. Runs hang, so a Witness cancels a run that's alive but silent for 300 seconds and moves a dead one to another seat. Runs fail on the same thing, so a blocked job is retried once per distinct failure, at most five times, with the failure posted for the next run. Agents also edit the test instead of the code, so my rules forbid touching tests, checks or CI, and the Refinery re-runs the original check. And they stop to ask questions, so I tell juniors to decide from the issue and the repo, note why, and keep going.",
    "theme": "Failure modes"
   },
   {
@@ -425,7 +425,7 @@
     "action": "Issue-scoped context, shared instructions and skills, one decisions file.",
     "result": "Juniors stay on task and agree with each other."
    },
-   "a": "Context is scoped to the job: the issue body, its Check and Contract, and the repo it names. Standing rules live in one instructions file and in skills, so every junior reads the same rules. Decisions live in one decisions file, newest wins, so a stale message never overrides the plan. A senior agent keeps the long context; a junior gets only what one job needs.",
+   "a": "I scope context to the job: the issue body, its Check and Contract, and the repo it names. Standing rules live in one instructions file and in skills, so every junior reads the same rules. Decisions live in one decisions file where the newest wins, so a stale message never overrides the plan. A senior agent keeps the long context, and a junior gets only what one job needs.",
    "theme": "Onboarding an AI junior"
   },
   {
@@ -446,7 +446,7 @@
     "action": "Worktree per job, single merge queue, capability-based routing.",
     "result": "Parallel work without broken main."
    },
-   "a": "Each job gets its own git worktree on a branch named after the issue, from Paperclip's native worktree support. Juniors never push or merge; the Refinery is the only thing that lands on main. If the merge conflicts, the job goes back to its worker with the conflict, and nothing half-merged reaches main. A job that needs a specific machine or credential goes only to a seat whose host has it.",
+   "a": "I give each job its own git worktree on a branch named after the issue, using Paperclip's native worktree support. Juniors never push or merge, and the Refinery is the only thing that lands on main. If the merge conflicts, the job goes back to its worker with the conflict, so nothing half-merged reaches main. A job that needs a specific machine or credential goes only to a seat whose host has it.",
    "theme": "Intake and delegation"
   },
   {
@@ -467,7 +467,7 @@
     "action": "Re-run the check on main, bounce unproved work.",
     "result": "False dones get caught before they count."
    },
-   "a": "A common one: an agent says done but changed a different file than the task named, or changed nothing at all. The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent. I've also caught tests edited to pass, which is why tests and checks are off limits in the rules. The result is that a done claim alone never closes a job.",
+   "a": "A common one is that an agent says done but changed a different file than the task named, or changed nothing at all. The Refinery finds no branch, or the acceptance check fails on main, so the done is bounced back to the agent. I've also caught tests edited to pass, which is why tests and checks are off limits in my rules. The result is that a done claim alone never closes a job.",
    "theme": "Verifying AI output"
   },
   {
@@ -488,7 +488,7 @@
     "action": "Named the gaps I built workarounds for.",
     "result": "Concrete, experience-based feedback."
    },
-   "a": "Honest status: an agent should say what it proved and what it didn't, not just done. Better long-running control: cancel, resume and hand a run to another agent cleanly. Cheaper verification: re-running checks and screenshots is where a lot of my time and compute go. And agents that ask fewer questions and make a reasoned decision they write down.",
+   "a": "I would want agents to give an honest status, saying what they proved and what they didn't, not just done. I'd also like better long-running control, so I can cancel, resume and hand a run to another agent cleanly. Verification is where a lot of my time and compute go, so I'd want it cheaper. And I'd want agents that ask fewer questions and make a reasoned decision they write down.",
    "theme": "Background and tools"
   },
   {
@@ -509,7 +509,7 @@
     "action": "Checked each metric against real behavior, then replaced the check.",
     "result": "False health signals eliminated."
    },
-   "a": "A database health check stayed green through real outages and a roll-up sat at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the DB check on a direct connection-status gauge. The result was that health signals matched reality again.",
+   "a": "A database health check at Kratos stayed green through real outages, and a roll-up sat at zero percent healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge, and the health signals matched reality again.",
    "theme": "Debugging and root cause"
   }
  ]

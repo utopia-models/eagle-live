@@ -65,7 +65,7 @@
     "result": "55 s down to 40 ms."
    },
    "note": "Braintrust says AIR scores STAR answers with measurable results (blog). Questions below are likely, not a published list; no public question list for freelance software engineers was found.",
-   "a": "At Kratos a Prometheus exporter took 55 seconds per scrape. I redesigned it to poll in the background and serve a cache. Built end to end in Python with a Helm chart, Grafana dashboards and 13 alert rules. Scrapes dropped from 55 s to 40 ms.",
+   "a": "At Kratos a Prometheus exporter took 55 seconds per scrape, so I redesigned it to poll in the background and serve a cache. I built it end to end in Python, with a Helm chart, Grafana dashboards and 13 alert rules. Scrapes dropped from 55 seconds to 40 milliseconds.",
    "theme": "Ownership and measured results"
   },
   {
@@ -87,12 +87,12 @@
     "result": "Health now reflects reality."
    },
    "note": "Behavioral question inferred from the AIR candidate guide's STAR advice.",
-   "a": "A database check stayed green through real outages and a roll-up was stuck at 0% healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge. The signal now matches real health.",
+   "a": "A database check stayed green through real outages, and a roll-up was stuck at zero percent healthy. I traced both to what they actually measured, not what they claimed. I rebuilt the check on a direct connection-status gauge, and the signal now matches real health.",
    "theme": "Debugging and root cause"
   },
   {
    "id": "q3",
-   "q": "Can you give a more specific example of how you resolved it? (AIR-style follow-up)",
+   "q": "Can you give me a more specific example of how you resolved that?",
    "url": "https://usebraintrust.com/blog/mastering-the-ai-interview-candidate-tips",
    "story": "s2",
    "source": "bank.yaml master-b03",
@@ -109,7 +109,7 @@
     "result": "False signals eliminated."
    },
    "note": "The blog quotes this follow-up: 'Can you provide a more specific example of how you resolved the data conflict?'",
-   "a": "The specific fix: replace an indirect check with a direct connection-status gauge. I checked it against a real outage, not just a green dashboard. The roll-up stuck at 0% was fixed separately from the DB check. The result is that there are no more false health signals.",
+   "a": "The specific fix was to replace an indirect check with a direct connection-status gauge, and I checked it against a real outage instead of trusting a green dashboard. I fixed the roll-up that was stuck at zero percent separately from the database check. The result is that the false health signals are gone.",
    "theme": "Debugging and root cause"
   },
   {
@@ -241,7 +241,7 @@
     "result": "Trustworthy signals."
    },
    "note": "Inferred.",
-   "a": "A green check can lie: mine read green through outages. I ask what each metric measures before trusting it. I rebuilt on a direct connection-status gauge. I treat tests the same way: tests edited to pass prove nothing.",
+   "a": "I know a green check can lie, because mine read green through outages. So I ask what each metric measures before I trust it, and I rebuilt that one on a direct connection-status gauge. I treat tests the same way: tests edited to pass prove nothing.",
    "theme": "Debugging and root cause"
   },
   {
@@ -263,7 +263,7 @@
     "result": "Delivered as sole engineer."
    },
    "note": "Third-party Dataford guide; closest public source.",
-   "a": "FastAPI and PostgreSQL behind the alerting app, with WebSockets for live updates. Keycloak for auth. Python exporter with Helm and Grafana on the monitoring side. Schema integrity: I caught a trigger and column-type mismatch before merge.",
+   "a": "I built the alerting app on FastAPI and PostgreSQL, with WebSockets for live updates and Keycloak for authentication. On the monitoring side I wrote a Python exporter with Helm and Grafana. I also care about schema integrity, and I caught a trigger and column-type mismatch in review before it merged.",
    "theme": "Infrastructure and backend stack"
   },
   {

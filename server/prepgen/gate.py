@@ -242,6 +242,39 @@ def gate(text: str, kind: str, ctx: Context) -> list[Finding]:
 _OUTLINE = re.compile(r"^\s*(?:[-*\u2022\u25cf]|\d+[.)]|#{1,6})\s|\b(?:situation|task|action|result)\s*:", re.I | re.M)
 
 
+# ---- full-sentence rule (Tyler 12-18, UTO-23043): per question a realistic interviewer question and a first-person spoken answer of 2-5 sentences ----
+_FIRST_PERSON = re.compile(r"\b(?:I|I'm|I've|I'd|I'll|my|me|we|we're|we've|our)\b", re.I)
+_LABEL_OPENER = re.compile(r"^\s*(?:hardest|biggest|answer|example|summary|short answer|bottom line|key|result|situation|task|action|story|lesson|fix)\b[^.:]{0,20}:\s", re.I)
+_BARE_OPENER = re.compile(r"^(?:ask|define|built|moved|traced|rebuilt|spotted|track|score|report|read|check|name|honest status|better|cheaper|result|learned|and agents)\b", re.I)
+_WEAK_Q = re.compile(r"^(?:software engineer|pick|your|honest|band)\b", re.I)
+
+
+def full_sentence_problem(question: str, answer: str, script_band: bool = False) -> str:
+    """'' when `answer` is a full first-person spoken answer (2-5 sentences, each a sentence, no label opener) to a question phrased as an
+    interviewer would ask it; else the reason. Fragments and outline-style lines ('Hardest: signals that looked healthy') fail."""
+    qn = (question or "").strip()
+    if words(qn) < 5 or not re.search(r"[?.]$", qn) or _WEAK_Q.match(qn):
+        return f"question is not a realistic interviewer question: {qn[:50]!r}"
+    a = (answer or "").strip()
+    ss = sentences(a)
+    if not 2 <= len(ss) <= (12 if script_band else 5):
+        return f"{len(ss)} sentences; a spoken answer is 2-5"
+    if words(a) < 25:
+        return f"{words(a)} words; too short to be a spoken answer"
+    if _LABEL_OPENER.match(a):
+        return f"opens with a label, not a sentence: {a[:30]!r}"
+    if not _FIRST_PERSON.search(" ".join(ss[:3])):
+        return "not first person in its first three sentences (say 'I ...')"
+    if (fr := check_fragments(a)):
+        return fr[0].why
+    for s_ in ss:
+        if _BARE_OPENER.match(s_):
+            return f"fragment, starts with a bare verb or label: {s_[:40]!r}"
+        if re.match(r"^(?:[A-Z][\w-]*(?: and [A-Z][\w-]*)? (?:for|on|via|with|behind) )", s_) and not _FIRST_PERSON.search(s_) and words(s_) < 8:
+            return f"noun-phrase fragment: {s_!r}"
+    return ""
+
+
 def lint_pack(pack: dict) -> list[str]:
     """-> one problem per question whose answer is not the exact words: empty, bullets, STAR labels or a line break; and, for a pack the
     generator wrote (`script_band`), a story or technical answer outside its spoken band. Prior art: Final Round AI writes full spoken answers
@@ -257,4 +290,6 @@ def lint_pack(pack: dict) -> list[str]:
             lo, hi = KIT["kinds"][q["kind"]]["words"]
             if not lo <= words(a) <= hi:
                 bad.append(f"{name}: {words(a)} words; {q['kind']} script is {lo}-{hi}")
+        if (not bad or not bad[-1].startswith(name)) and (why := full_sentence_problem(q.get("q") or "", a, bool(pack.get("script_band")))):
+            bad.append(f"{name}: {why}")
     return bad

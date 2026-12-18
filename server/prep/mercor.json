@@ -87,7 +87,7 @@
     "result": "The false signals went away and green meant green."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source. Interview Query's Mercor SWE guide covers the loop generally.",
-   "a": "A database health check read green through real outages, and a roll-up sat at 0% healthy. I traced each one to what it actually measured, not what its name claimed. I rebuilt the check on a direct connection-status gauge. Health signals then matched reality.",
+   "a": "A database health check at Kratos read green through real outages, and a roll-up sat at zero percent healthy. I traced each one to what it actually measured, not what its name claimed. I rebuilt the check on a direct connection-status gauge, and the health signals then matched reality.",
    "theme": "Debugging and root cause"
   },
   {
@@ -175,7 +175,7 @@
     "result": "55 s to 40 ms."
    },
    "note": "Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "Scrapes took 55 seconds, so dashboards and alerts lagged. I moved the work to background polling and served a cache. Scrape cost dropped to 40 ms. I added 13 alert rules and Grafana dashboards.",
+   "a": "At Kratos, scrapes took 55 seconds, so dashboards and alerts lagged. I moved the work to background polling and served a cache, which dropped the scrape cost to 40 milliseconds. I also added 13 alert rules and Grafana dashboards around it.",
    "theme": "Performance"
   },
   {
@@ -261,7 +261,7 @@
     "result": "A system an operations center relies on."
    },
    "note": "System design (ranking, recommendation feed) is reported for Mercor SWE on Glassdoor (seen in search snippets). Mercor publishes no question list and asks candidates not to share them; this is a likely question built from the role, taken from the closest honest public source.",
-   "a": "Define what correct means per task first. From the alerting app: versioned real-time updates and database-first writes keep state trustworthy. Automated tests in CI gate changes. I audit the metric itself, as with my health check that lied.",
+   "a": "I would define what correct means for each task first. On the alerting app I built, versioned real-time updates and database-first writes keep state trustworthy, and automated tests in CI gate every change. I also audit the metric itself, like I did with my health check that lied.",
    "theme": "Solo ownership and system design"
   },
   {
