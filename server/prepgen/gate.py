@@ -293,3 +293,89 @@ def lint_pack(pack: dict) -> list[str]:
         if (not bad or not bad[-1].startswith(name)) and (why := full_sentence_problem(q.get("q") or "", a, bool(pack.get("script_band")))):
             bad.append(f"{name}: {why}")
     return bad
+
+
+# ---- company-first gate (UTO-23053, Tyler 12-18): refuse ONLY a specific false fact about the candidate ----
+# Tailoring, framing, hypotheticals ("if I joined your team I would ...") and statements about the company pass. What is refused is a claim
+# about the candidate's own history, in a sentence that says it happened: an employer, a title, years of experience, a team size or a number
+# that the record (profile roles, location, authorization) does not hold.
+_HYPO = re.compile(r"\b(?:if|would|could|should|might|imagine|suppose|hypothetically|will|going to|plan to|want to|hope to|look forward|excited|'d|'ll)\b|'d\b|'ll\b", re.I)
+_SELF = re.compile(r"\b(?:I|I'm|I've|my|me|we|we've|our)\b", re.I)
+_EMP = re.compile(r"\b(?:at|for|with|joined|left|from)\s+((?:[A-Z][\w&.'-]*)(?:\s+(?:[A-Z][\w&.'-]*|&))*)")
+_TITLE = re.compile(r"\bas (?:an?|the)\s+((?:[A-Z][\w-]*\s+){0,2}(?:Engineer|Developer|Manager|Director|Architect|Lead|Analyst|Consultant|Designer|Scientist|Intern|VP|Founder|Officer|Administrator|Specialist))\b")
+_YEARS = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\+?\s*(?:or more\s+)?years?\b", re.I)
+_TEAM = re.compile(r"\b(?:team|group|org|squad) of\s+(\w+)|\b(\w+)\s+(?:engineers|developers|reports|people|direct reports|analysts)\b", re.I)
+
+
+def _record_years(p: Profile) -> set[float]:
+    """Years a role spans (from its dates, to now for a current one) and every number in the record: the only year counts the candidate can say."""
+    import datetime
+    out = set(numbers(p.facts_corpus()))
+    now = datetime.date.today().year
+    ys = []
+    for r in p.roles:
+        a = re.search(r"(\d{4})", r.start or "")
+        b = re.search(r"(\d{4})", r.end or "")
+        if a:
+            e = int(b.group(1)) if b else now
+            out.update({float(e - int(a.group(1))), float(e - int(a.group(1)) + 1)})
+            ys.append((int(a.group(1)), e))
+    if ys:
+        span = max(e for _, e in ys) - min(a for a, _ in ys)
+        out.update({float(span), float(span + 1)})
+    return out
+
+
+def check_history(text: str, ctx: Context) -> list[Finding]:
+    """The only content check of the company-first gate. Statements about the company, the role, the future or a hypothetical are never checked."""
+    p = ctx.profile
+    record = p.facts_corpus().lower()
+    known_orgs = {r.org.lower() for r in p.roles}
+    target = {w for w in re.findall(r"[a-z0-9]+", ctx.corpus_extra.split("\n", 1)[0].lower()) if len(w) > 1}   # first line of corpus_extra = "{company} {role}"
+    have = _record_years(p)
+    out: list[Finding] = []
+    for s in sentences(text):
+        if not _SELF.search(s) or _HYPO.search(s):
+            continue
+        for m in _EMP.finditer(s):
+            name = m.group(1).strip(" .,'").rstrip("'s").lower()
+            first = name.split()[0] if name else ""
+            if not name or first in _STOP_CAPS or name in known_orgs or any(name in o or o in name for o in known_orgs):
+                continue
+            if set(re.findall(r"[a-z0-9]+", name)) <= target:
+                continue   # the company being interviewed with
+            if name.split()[-1] in {"home", "work", "scale", "night", "times", "once", "first", "last", "least", "most", "all"} or re.match(r"^(?:the|a|an)\b", name):
+                continue
+            if m.group(0).split()[0].lower() in ("at", "for", "with", "joined", "left", "from") and name not in record:
+                out.append(Finding("history", f"names an employer or organisation {m.group(1)!r} that is not on the candidate's record; say what you would do, not a past you did not have"))
+        for m in _TITLE.finditer(s):
+            t = m.group(1).lower()
+            if not any(t in (r.title or "").lower() or (r.title or "").lower() in t for r in p.roles if r.title) and t not in (p.title or "").lower():
+                out.append(Finding("history", f"states the title {m.group(1)!r}, which is not on the candidate's record"))
+        for m in _YEARS.finditer(s):
+            v = m.group(1).lower()
+            n = float(v) if v.isdigit() else float(_UNITS.get(v, _TENS.get(v, 0)))
+            if n not in have:
+                out.append(Finding("history", f"states {m.group(0)!r} of experience; the record's dates do not give that"))
+        for m in _TEAM.finditer(s):
+            v = (m.group(1) or m.group(2) or "").lower()
+            n = float(v) if v.isdigit() else float(_UNITS.get(v, _TENS.get(v, 0)))
+            if n >= 2 and n not in have:
+                out.append(Finding("history", f"states a team size ({m.group(0)!r}) that is not on the candidate's record"))
+        for n in sorted(numbers(s)):
+            if n >= 4 and n not in have and not _YEARS.search(s) and not _TEAM.search(s):
+                shown = int(n) if n == int(n) else n
+                out.append(Finding("history", f"states the number {shown} about the candidate's own work; it is not on the record"))
+    return out
+
+
+def gate_company(text: str, kind: str, ctx: Context) -> list[Finding]:
+    """Company-first gate: full spoken sentences + the record's own hard checks (location, authorization, never-mention, tense) + false history facts.
+    No concession, salary-wording, register, length-band or proper-noun grounding rules: tailoring and framing are the point."""
+    if kind not in KIT["kinds"]:
+        return [Finding("kind", f"unknown question kind {kind!r}")]
+    p = ctx.profile
+    out = check_fragments(text) + check_hard(text, kind, p) + check_tense(text, p) + check_history(text, ctx)
+    if not out and words(text) < 8:
+        out.append(Finding("fragment", "too short to be a spoken answer"))
+    return out

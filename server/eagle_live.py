@@ -1238,7 +1238,7 @@ async def profile_put(req):
 async def _gen_job(jid: str, p, job):
     import mock_llm
     try:
-        pack = await pgen.generate(p, job)
+        pack = await pgen.generate(p, job, company_first=job.mode == "company-first", cache=PREP_DIR / "_company")
         if len(pack["questions"]) < 3:
             raise mock_llm.LLMUnavailable("fewer than 3 answers passed the copy gate; nothing saved")
         PREP_DIR.mkdir(parents=True, exist_ok=True)
@@ -1249,7 +1249,7 @@ async def _gen_job(jid: str, p, job):
 
 
 async def prep_generate(req):
-    """POST /prep/generate (write secret) {company, role, venue?, post_text?, research?, when?, format?, user?} -> 202 {job}. Poll GET /prep/generate/<job>."""
+    """POST /prep/generate (write secret) {company, role, venue?, post_text?, research?, when?, format?, user?, mode?: 'company-first' | 'profile' (default EAGLE_LIVE_PREP_MODE, else profile)} -> 202 {job}. Poll GET /prep/generate/<job>."""
     if not write_allowed(req):
         return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
     if (b := await _prep_blocked()):
@@ -1269,7 +1269,8 @@ async def prep_generate(req):
     if not company or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", venue):
         return bad("company, role and a valid venue are required", 400)
     job = pgen.Job(company=company, role=role, venue=venue, post_text=str(d.get("post_text") or ""), research=str(d.get("research") or ""),
-                   role_source=str(d.get("role_source") or ""), when=str(d.get("when") or ""), format=str(d.get("format") or pgen.Job.format))
+                   role_source=str(d.get("role_source") or ""), when=str(d.get("when") or ""), format=str(d.get("format") or pgen.Job.format),
+                   mode=str(d.get("mode") or os.environ.get("EAGLE_LIVE_PREP_MODE") or "profile"))
     jid = f"{int(time.time())}-{venue}"
     PREP_JOBS[jid] = {"state": "running", "venue": venue, "started": time.time()}
     asyncio.get_running_loop().create_task(_gen_job(jid, p, job))

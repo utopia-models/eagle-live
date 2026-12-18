@@ -93,6 +93,25 @@ class Profile:
         parts += [n.text for n in self.notes]
         return "\n".join(p for p in parts if p)
 
+    def facts_lines(self) -> list[str]:
+        """The history slots only (name, location, authorization, each role's employer, title and dates). No notes and no role summaries:
+        the company-first generator reads these to fill factual slots, never as an answer source (Tyler 12-18)."""
+        L = [f"Who: {self.name} {('- ' + self.title) if self.title else ''}".strip()] if self.name or self.title else []
+        if self.location:
+            L.append(f"Location: {self.location}")
+        if self.work_authorization:
+            L.append(f"Work authorization: {self.work_authorization}")
+        for r in self.roles:
+            tag = "CURRENT ROLE (present tense)" if r.current else f"PAST ROLE, ended {r.end} (past tense)"
+            L.append(f"{tag}: {r.title} at {r.org} ({r.start}-{r.end or 'present'})")
+        if self.never_mention:
+            L.append("Never mention, in any form: " + ", ".join(self.never_mention))
+        return L
+
+    def facts_corpus(self) -> str:
+        parts = [self.name, self.title, self.location, self.work_authorization] + [f"{r.org} {r.title} {r.start} {r.end}" for r in self.roles]
+        return "\n".join(x for x in parts if x)
+
     def prompt_lines(self) -> list[str]:
         L = []
         if self.name or self.title:
