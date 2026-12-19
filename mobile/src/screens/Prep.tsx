@@ -238,8 +238,24 @@ export default function Prep() {
   const { st } = useCalls(), brief = (st?.brief ?? "").trim();
   const [rows, setRows] = useState<Row[] | null>(null), [next, setNext] = useState<Next>(null), [err, setErr] = useState(""), [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
-    call("/api/eagle-live/prep").then(r => { setRows(r.packs ?? []); setErr(""); }).catch(e => setErr(String(e?.message ?? e)));
-    call("/api/eagle-live/prep/next").then(setNext).catch(e => setNext({ next: null, calendar: "unreadable", error: String(e?.message ?? e) }));
+    let dead = false, timer: any, fails = 0;
+    const load = () => {
+      Promise.all([
+        call("/api/eagle-live/prep").then(r => { if (!dead) { setRows(r.packs ?? []); setErr(""); } }),
+        call("/api/eagle-live/prep/next").then(n => { if (!dead) setNext(n); }),
+      ]).then(() => { fails = 0; }).catch(e => {
+        if (dead) return;
+        fails += 1;
+        setErr(String(e?.message ?? e));
+        setNext(n => n ?? { next: null, calendar: "unreadable", error: String(e?.message ?? e) });
+      }).finally(() => {
+        if (!dead) timer = setTimeout(load, fails ? Math.min(30000, 4000 * 2 ** Math.min(fails, 3)) : 12000);
+      });
+    };
+    load();
+    const onOnline = () => { clearTimeout(timer); load(); };
+    if (typeof window !== "undefined") window.addEventListener("online", onOnline);
+    return () => { dead = true; clearTimeout(timer); if (typeof window !== "undefined") window.removeEventListener("online", onOnline); };
   }, []);
   if (sel === BRIEF && brief) return <BriefView brief={brief} back={() => setSel(null)} />;
   return sel && sel !== BRIEF ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} brief={brief} title={st?.title ?? ""} />;
