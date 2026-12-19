@@ -9,6 +9,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Legacy `Next call / Open brief` card on the Prep tab (Tyler 12-19).** Prep now shows only the interview's calendar card and stamped prep packs; the raw markdown call brief no longer sits above them as a duplicate card.
 
 ### Fixed
+- **Calls reconnect & on-camera readability (Tyler 12-19).** A dropped connection now shows `Reconnecting` instead of a frozen green `Listening` pill, and sticky action errors clear on reconnect. Prep polls with backoff and retries on `online` instead of staying stuck on `no answer from …:8448` until the tab is reopened. `SAY THIS` auto-fits type size to word count so long cards never clip below a 1080p fold, follow-up cards show a `Follow-up` badge, the header shows the active call instead of a stale `Job …` pill during a call, and the redundant `With <same title>` subtitle is omitted. `app/expo-web` rebuilt.
 - **Calls pill reflects the call's own capture, and 24-hour Cairo times (Tyler 12-19).** `callsView.view()` no longer reads the idle voice-chat room to mark a live call `Idle`: an active call with `capture.alive` shows `Listening`, dead capture shows `Paused`, armed-not-started shows `Ready`. Prep and Past Calls times render in 24-hour Cairo (`en-GB`, `Africa/Cairo`: `Sat 18:00`, never `06:00 PM`). Pure view helpers split into `mobile/src/callsView.ts` with `calls.test.ts`; `app/expo-web` rebuilt.
 
 ### Changed

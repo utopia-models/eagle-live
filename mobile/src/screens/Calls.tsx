@@ -18,8 +18,8 @@ import { MODE_ORDER, PHASE_LABEL, briefTitle, clockOf, useCalls, view, type Card
 type Panel = "live" | "post";   // the brief lives in Prep ("Next call"), not here
 
 export default function Calls() {
-  const { st, err, now, refresh } = useCalls();
-  const v = view(st, now);
+  const { st, err, now, lastOk, refresh } = useCalls();
+  const v = view(st, now, lastOk);
   const [w, setW] = useState(0), [panel0, setPanel] = useState<Panel>("live"), [busy, setBusy] = useState(""), [note, setNote] = useState("");
   // One arrow-scroll target (UTO-14097): the transcript while a call shows, else the one panel in front. Up/Down/PageUp/PageDown, as Prep/Calendar/Session.
   const sc = useArrowScroll(), trs = sc.ref, seenPost = useRef(0);
@@ -29,6 +29,7 @@ export default function Calls() {
   useEffect(() => { if (postAt && postAt !== seenPost.current) { seenPost.current = postAt; setPanel("post"); } }, [postAt]);
   useEffect(() => { if (v.active) setPanel(p => (p === "post" ? "live" : p)); }, [v.active, v.title]);
   useEffect(() => { trs.current?.scrollToEnd({ animated: false }); }, [v.lines.length]);
+  useEffect(() => { if (!err && lastOk) setNote(""); }, [err, lastOk]);
 
   const act = async (what: string, path: string, body: unknown) => { setBusy(what); setNote(""); try { await post(path, body); refresh(); } catch (e: any) { setNote(String(e?.message ?? e)); } setBusy(""); };
   const cycle = () => act("mode", "/calls/mode", { mode: MODE_ORDER[(MODE_ORDER.indexOf(v.mode) + 1) % MODE_ORDER.length] });
@@ -60,9 +61,9 @@ export default function Calls() {
       <View className="gap-y-1 border-b border-border px-4 py-2">
         <View className="flex-row items-center gap-3">
           <Text className="min-w-0 flex-1 text-[20px] font-semibold" numberOfLines={1}>{v.title}</Text>
-          <View className={cn("flex-row items-center gap-2 rounded-full px-3 py-1", v.phase === "listening" ? "bg-success/20" : v.phase === "paused" ? "bg-destructive/20" : "bg-muted")} accessibilityLabel={"State " + PHASE_LABEL[v.phase]}>
-            <View className={cn("h-2.5 w-2.5 rounded-full", v.phase === "listening" ? "bg-success" : v.phase === "paused" ? "bg-destructive" : "bg-faint")} />
-            <Text className="text-[13px] font-bold uppercase tracking-widest">{PHASE_LABEL[v.phase]}</Text>
+          <View className={cn("flex-row items-center gap-2 rounded-full px-3 py-1", v.stale ? "bg-muted" : v.phase === "listening" ? "bg-success/20" : v.phase === "paused" ? "bg-destructive/20" : "bg-muted")} accessibilityLabel={"State " + (v.stale ? "Reconnecting" : PHASE_LABEL[v.phase])}>
+            <View className={cn("h-2.5 w-2.5 rounded-full", v.stale ? "bg-faint" : v.phase === "listening" ? "bg-success" : v.phase === "paused" ? "bg-destructive" : "bg-faint")} />
+            <Text className="text-[13px] font-bold uppercase tracking-widest">{v.stale ? "Reconnecting" : PHASE_LABEL[v.phase]}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Call mode" onPress={cycle} disabled={!!busy} className="rounded-full border-2 border-primary px-3 py-0.5">
             <Text className="text-[13px] font-bold uppercase tracking-widest text-primary">{v.modeLabel}</Text>
@@ -131,14 +132,20 @@ const Sec = ({ t, children }: { t: string; children: any }) => <View className="
 
 function CardView({ c, cur, age, used }: { c: Card; cur: boolean; age: number; used: () => void }) {
   // Final Round / LockedIn live layout: ONE big answer, older suggestions fade out step by step.
+  // Auto-fit the current card so a long answer never clips below a 1080p fold while Tyler is on camera (12-19).
+  const wc = (c.say ?? "").trim().split(/\s+/).filter(Boolean).length;
+  const sayCls = !cur ? "text-[16px] leading-6" : wc > 85 ? "text-[17px] leading-[23px]" : wc > 60 ? "text-[20px] leading-[27px]" : wc > 45 ? "text-[23px] leading-[30px]" : "text-[27px] leading-[35px]";
   return (
     <View className={cn("mb-3 rounded-2xl", cur ? "bg-white/10 p-5" : "bg-white/5 p-3")} style={{ opacity: fadeOf(age, 4) }}>
       <View className="mb-1 flex-row items-center justify-between">
-        <Text className="text-xs text-muted-foreground" style={{ fontFamily: "monospace" }}>{clockOf(c.t)}</Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="text-xs text-muted-foreground" style={{ fontFamily: "monospace" }}>{clockOf(c.t)}</Text>
+          {c.kind === "followup" && <Text className="text-[10px] font-bold uppercase tracking-widest text-primary">Follow-up</Text>}
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Used" onPress={used} className="flex-row items-center gap-1 rounded-full px-3.5 py-1" style={cur ? blueFill : greyFill}><Text className={cn("text-[13px] font-bold", cur ? "text-primary-foreground" : "text-white")}>✓ Used</Text></Pressable>
       </View>
-      {!!c.asked && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[17px]" : "text-sm")}><Text className="text-[11px] font-bold tracking-widest text-primary">ASKED  </Text>{c.asked}</Text>}
-      {!!c.say && <Text className={cn("mb-1 font-semibold text-white", cur ? "text-[30px] leading-[38px]" : "text-[16px] leading-6")}>{c.say}</Text>}
+      {!!c.asked && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[15px]" : "text-sm")} numberOfLines={cur ? 2 : 1}><Text className="text-[11px] font-bold tracking-widest text-primary">ASKED  </Text>{c.asked}</Text>}
+      {!!c.say && <Text className={cn("mb-1 font-semibold text-white", sayCls)}>{c.say}</Text>}
       {!!c.next && <Text className={cn("mb-1 text-muted-foreground", cur ? "text-[17px]" : "text-sm")}><Text className="text-[11px] font-bold tracking-widest text-primary">NEXT  </Text>{c.next}</Text>}
       {cur && !!c.source && <Text className="mt-1 text-[14px] text-muted-foreground"><Text className="text-[11px] font-bold tracking-widest text-primary">SOURCE  </Text>{c.source}</Text>}
     </View>

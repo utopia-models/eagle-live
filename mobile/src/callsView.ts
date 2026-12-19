@@ -1,6 +1,6 @@
 // The Calls view model: a pure port of callsRender in app/ui/app.html (same rules, no HTML). The server owns the state (GET /calls/state); this only shapes it.
 export type Line = { id: number; t: number; speaker: string; text: string; final?: boolean };
-export type Card = { id: number; t: number; asked?: string; say?: string; next?: string; source?: string; used?: boolean };
+export type Card = { id: number; t: number; asked?: string; say?: string; next?: string; source?: string; used?: boolean; kind?: string; line_id?: number; supersedes?: number; superseded?: boolean };
 export type CallsState = {
   ok?: boolean; title?: string; active?: boolean; mode?: string; armed?: { title: string; t: number } | null; brief?: string;
   capture?: { alive: boolean; hb_age: number | null; line_age: number | null } | null;
@@ -20,22 +20,26 @@ const urlOf = (t: string) => (t.match(/https?:\/\/[^\s)>\]]+/) ?? [])[0];
 const field = (md: string, k: RegExp) => { const m = md.match(new RegExp("^\\s*[-*]?\\s*\\**(?:" + k.source + ")\\**\\s*:\\s*(.+)$", "im")); return m?.[1]?.replace(/\*\*/g, "").trim(); };
 
 /** One state, read from the backend only (/calls/state): Ready = no call open (armed or not); Listening = a call is open and capture is alive; Paused = a call is open and capture is not. */
-export function view(st: CallsState | null, now: number) {
+export function view(st: CallsState | null, now: number, lastOk = 0) {
   const mode = st?.mode && MODES[st.mode] ? st.mode : "copilot", quiet = mode === "listen";   // listen-only: a card is never drawn, whatever arrives
   const lines = st?.transcript ?? [], cards = quiet ? [] : st?.cards ?? [];
-  const open = cards.filter(c => !c.used).reverse();   // newest first; the first is the current card
+  const open = cards.filter(c => !c.used && !c.superseded).reverse();   // newest first; the first is the current card
   const cap = st?.capture, active = !!st?.active, brief = (st?.brief ?? "").trim();
+  const stale = active && lastOk > 0 && now - lastOk > 12000;
   // The call's own capture is the truth (Tyler 12-19): an open call with live capture is Listening even when the voice-chat room is idle.
-  const phase: Phase = !active ? (st?.armed ? "ready" : "idle") : cap && cap.alive === false ? "paused" : "listening";
+  // A dropped connection never keeps showing a green Listening pill off stale state (12-19).
+  const phase: Phase = !active ? (st?.armed ? "ready" : "idle") : stale || (cap && cap.alive === false) ? "paused" : "listening";
   const quietFor = cap ? (cap.line_age ?? cap.hb_age ?? 99) : 0;   // the red banner: listening ON and no transcript for 20+ s, never before the call
   const first = lines[0]?.t;
+  const title = st?.title || st?.armed?.title || "No call";
+  const rawWho = (st?.title || st?.armed?.title || "").split(/[:\u2013-]/)[0].trim();
   return {
-    real: !!(st?.title || st?.armed?.title), title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase,
+    real: !!(st?.title || st?.armed?.title), title, mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase, stale,
     lines, open, usedN: cards.length - open.length,
-    dead: active && mode !== "brief" && !!cap && cap.alive === false,
-    deadMsg: "NO TRANSCRIPT" + (cap?.line_age != null ? ` for ${Math.round(cap.line_age)} s` : " yet") + (phase === "paused" ? " · capture is off" : ""),
+    dead: active && !stale && mode !== "brief" && !!cap && cap.alive === false,
+    deadMsg: "NO TRANSCRIPT" + (cap?.line_age != null ? ` for ${Math.round(cap.line_age)} s` : " yet") + (phase === "paused" && !stale ? " · capture is off" : ""),
     brief, post: st?.postcall ?? null,
-    who: (st?.title || st?.armed?.title || "").split(/[:\u2013-]/)[0].trim() || undefined,
+    who: rawWho && rawWho.toLowerCase() !== title.toLowerCase() ? rawWho : undefined,
     when: field(brief, /when|time|date/),
     join: urlOf(field(brief, /join|link|meet|zoom/) ?? "") ?? urlOf(brief),
     elapsed: active && first ? Math.max(0, Math.round(now / 1000 - first)) : 0,
