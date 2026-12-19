@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Calls pill reflects the call's own capture, and 24-hour Cairo times (Tyler 12-19).** `callsView.view()` no longer reads the idle voice-chat room to mark a live call `Idle`: an active call with `capture.alive` shows `Listening`, dead capture shows `Paused`, armed-not-started shows `Ready`. Prep and Past Calls times render in 24-hour Cairo (`en-GB`, `Africa/Cairo`: `Sat 18:00`, never `06:00 PM`). Pure view helpers split into `mobile/src/callsView.ts` with `calls.test.ts`; `app/expo-web` rebuilt.
+
 ### Changed
 - **No-AI / AI-interview capture guardrail removed (Tyler 12-19).** Eagle Live always listens in and feeds cards on every call, even when an invite or calendar event says "no AI" or "AI interview": `policy_off()` is always False, `practice_live.capture_block()` is always None, and `callpolicy._default_mode()` always defaults to `full` (cards). `no_ai` arms no longer force listen mode or clear cards.
 
