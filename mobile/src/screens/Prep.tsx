@@ -108,13 +108,6 @@ function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; nex
   useEffect(() => { (rows ?? []).forEach(r => getKv<DrillState>("drill:" + r.venue, {}).then(st => setDue(d => ({ ...d, [r.venue]: dueSummary(r.questions, st, Date.now()) })))); }, [rows]);
   return (
     <ScrollView {...sc} {...({ dataSet: { hit: "1" } } as any)} style={{ minHeight: 0 }} className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}>
-      {!!brief && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Next call" onPress={() => open(BRIEF)} className="gap-1.5 rounded-[14px] border border-primary bg-card p-3.5 active:opacity-70">
-          <Text className="text-[11px] font-semibold uppercase tracking-widest text-primary">Next call</Text>
-          <Text className="text-lg font-semibold">{briefTitle(brief, title)}</Text>
-          <Text className="text-sm font-semibold text-primary">Open brief</Text>
-        </Pressable>
-      )}
       <Pressable accessibilityRole="button" accessibilityLabel="Next interview" disabled={!n} onPress={tapNext} className="gap-1.5 rounded-[14px] border border-border bg-card p-3.5 active:opacity-70">
         <Text className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next interview</Text>
         {n ? (
