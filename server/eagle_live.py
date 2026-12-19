@@ -2718,11 +2718,27 @@ def capture_view(now: float | None = None) -> dict:
     return {"alive": alive, "hb_age": r(hb_age), "line_age": r(line_age), "stt_lag": CAPTURE["lag"], "sources": CAPTURE["sources"]}
 
 
-def calls_put_card(asked, say, nxt, source="") -> dict | None:
+def calls_put_card(asked, say, nxt, source="", extra=None) -> dict | None:
     if calls_no_cards():
         return None
     card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(asked, 600), "say": _calls_text(say, 900),
             "next": _calls_text(nxt, 600), "source": _calls_text(source, 300), "used": False}
+    extra = extra or {}
+    if extra.get("kind") in ("question", "objection", "point", "followup", "meta"):
+        card["kind"] = extra["kind"]
+    if isinstance(extra.get("line_id"), int):
+        card["line_id"] = extra["line_id"]
+    if extra.get("confidence") in ("high", "medium", "low"):
+        card["confidence"] = extra["confidence"]
+    if isinstance(extra.get("ms"), dict):
+        card["ms"] = {k: v for k, v in extra["ms"].items() if isinstance(v, (int, float))}
+    sup = extra.get("supersedes")
+    if isinstance(sup, int):
+        card["supersedes"] = sup
+        for prev in CALLS["cards"]:
+            if prev.get("id") == sup and not prev.get("used"):
+                prev["used"] = True
+                prev["superseded"] = True
     CALLS["cards"].append(card)
     del CALLS["cards"][:-CALLS_KEEP_CARDS]
     _calls_save()
@@ -2898,7 +2914,7 @@ async def calls_card(req):
     b = await body(req)
     if not call_open():
         return refuse_no_call(req, "card")
-    card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"), b.get("source"))
+    card = calls_put_card(b.get("asked"), b.get("say"), b.get("next"), b.get("source"), extra=b)
     return web.json_response(card or {"suppressed": True, "mode": calls_mode()})
 
 
