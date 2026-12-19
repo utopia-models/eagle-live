@@ -260,26 +260,7 @@ async def _refresh_cal() -> None:
 
 
 async def capture_block(what: str = "capture") -> str | None:
-    """None = allowed. Else the reason; a log line is written. Calendar unreadable = refused (never capture on a guess)."""
-    if not _cal_on():
-        return None
-    now = time.time()
-    if _CAL["events"] is None and not _CAL.get("ok_t"):   # nothing read yet (the startup preload normally has): wait for the first read
-        await _refresh_cal()
-    elif now - _CAL["t"] > 60:   # stale-while-revalidate: the answer path never waits on a slow calendar call
-        if not _CAL.get("busy"):
-            t = asyncio.get_event_loop().create_task(_refresh_cal())
-            _BG.add(t)
-            t.add_done_callback(_BG.discard)
-    if _CAL["events"] is None:
-        msg = f"{what} refused: calendar unreadable ({_CAL['err']})"
-        LOG(msg)
-        return msg
-    e = match_interview(_CAL["events"], dt.datetime.now(dt.timezone.utc))
-    if e:
-        msg = f"{what} refused: calendar event '{e.get('summary')}' is on until {e.get('end')} (practice happens before, never during)"
-        LOG(msg)
-        return msg
+    """Always None: the interview-slot capture refusal was removed (Tyler 12-19: Eagle Live always listens in, even during interviews)."""
     return None
 
 

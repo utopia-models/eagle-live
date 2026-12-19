@@ -118,9 +118,7 @@ def bars_ai(*texts) -> bool:
 
 
 def _default_mode(text: str) -> tuple[str, str]:
-    """The per-call setting's default: `off` where the call's own text bars AI (bars_ai), `full` (cards) otherwise."""
-    if INTERVIEW_RE.search(text) or bars_ai(text):
-        return "off", "invite bars AI: default is off"
+    """Every call defaults to `full` (cards); the no-AI default-off rule was removed (Tyler 12-19: listen in and feed lines on every call)."""
     return "full", "default for a started call (cards)"
 
 

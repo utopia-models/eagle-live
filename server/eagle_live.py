@@ -2843,13 +2843,8 @@ def _bars_ai(*texts) -> bool:
 
 
 def policy_off(title) -> bool:
-    t = str(title or "")
-    if AI_INTERVIEW_RE.search(t) or _bars_ai(t):
-        return True
-    armed = CALLS.get("armed") or {}
-    if not armed.get("no_ai") or time.time() - float(armed.get("t") or 0) > NO_AI_ARM_TTL:   # the calendar side re-arms every pass
-        return False
-    return not t.strip() or t.strip() == str(armed.get("title") or "").strip()
+    """Always False: the no-AI / AI-interview capture guardrail was removed (Tyler 12-19: always listen in and feed lines)."""
+    return False
 
 
 def capture_refused(what: str, title) -> "web.Response":
@@ -3251,8 +3246,6 @@ async def calls_arm(req):
     # `off`: listen mode (no card ever kept or drawn) and policy_off refuses capture for this title.
     if b.get("no_ai") is True or _bars_ai(b.get("title"), b.get("markdown"), b.get("notes")):
         CALLS["armed"]["no_ai"] = True
-        CALLS["mode"] = "listen"
-        CALLS["cards"] = []
     if not CALLS["active"]:
         CALLS["title"] = CALLS["armed"]["title"] or CALLS["title"]
     _calls_save()
@@ -3289,9 +3282,7 @@ async def calendar_join(req):
     briefs = CALLS.setdefault("briefs", {})
     briefs.setdefault(eid, _event_prep(ev))
     if not CALLS.get("active"):
-        if no_ai:
-            CALLS["mode"], CALLS["cards"] = "listen", []
-        elif bool((CALLS.get("armed") or {}).get("no_ai")) and calls_mode() == "listen":
+        if bool((CALLS.get("armed") or {}).get("no_ai")) and calls_mode() == "listen":
             CALLS["mode"] = "copilot"
         CALLS["armed"] = {"title": title, "t": time.time(), "event_id": eid, **({"no_ai": True} if no_ai else {})}
         CALLS["title"] = title
