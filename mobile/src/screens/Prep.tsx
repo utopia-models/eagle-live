@@ -13,7 +13,7 @@ import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
 import { useArrowScroll } from "../arrowScroll";
 import { Md } from "../components/Md";
-import { briefTitle, useCalls } from "../calls";
+import { briefTitle, useCalls , cairo24 } from "../calls";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
 import { answerText, cardFor, whoLine, showDrill, showStartMock, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, mockQueue, mockSeconds, secondsLeft, clockLabel, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
@@ -91,7 +91,7 @@ function Drill({ p, back, mock }: { p: PackFull; back: () => void; mock?: boolea
     </ScrollView>
   );
 }
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => cairo24(new Date(iso), true);
 
 const BRIEF = "\u0000brief";
 function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; next: Next; err: string; open: (v: string) => void; brief: string; title: string }) {

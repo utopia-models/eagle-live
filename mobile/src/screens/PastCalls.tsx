@@ -6,7 +6,7 @@ import { call } from "../api";
 import { lengthOf, newestFirst, openingText, search, transcriptText, type Rec, type Tline } from "../pastCalls";
 
 type Detail = Rec & { lines: Tline[]; postcall?: { summary?: string; asks?: string[]; followup?: { status?: string; draft?: string } } };
-const when = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+const when = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString("en-GB", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" }) : "");
 
 /** Past calls inside the Calendar tab: a search box, newest first; a tap opens the call on its Summary, with Transcript one tap away. */
 export default function PastCalls() {
