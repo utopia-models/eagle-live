@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Card metadata & follow-up superseding (Tyler 12-19).** `/calls/card` now keeps `kind`, `line_id`, `confidence`, `ms`, and `supersedes`; when a follow-up card supersedes an earlier broad card, the earlier card is marked used/superseded so tapping `Used` never resurrects it.
+- **Optional speakerphone re-arm off for loopback calls.** `EAGLE_LIVE_STT_REARM_AFTER_QUIET=0` keeps `Phone` from relabelling Tyler's own `me` audio as `THEM` after 60 s of far-end silence once the far end has its own loopback track (default stays `1`).
+
 ### Removed
 - **Legacy `Next call / Open brief` card on the Prep tab (Tyler 12-19).** Prep now shows only the interview's calendar card and stamped prep packs; the raw markdown call brief no longer sits above them as a duplicate card.
 

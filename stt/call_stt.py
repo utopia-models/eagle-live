@@ -80,6 +80,7 @@ def cfg() -> dict:
             "lag_light_s": float(e("EAGLE_LIVE_STT_LAG_LIGHT_S", "5")),
             "speakerphone": (e("EAGLE_LIVE_STT_SPEAKERPHONE") or c.get("speakerphone") or "auto").lower(),
             "them_quiet_s": float(e("EAGLE_LIVE_STT_THEM_QUIET_S", "60")),
+            "rearm_after_quiet": e("EAGLE_LIVE_STT_REARM_AFTER_QUIET", "1").lower() not in ("0", "false", "no"),
             "phone_db": float(e("EAGLE_LIVE_STT_PHONE_DB", "-20")), "phone_gap_db": float(e("EAGLE_LIVE_STT_PHONE_GAP_DB", "6")),
             "floor_mult": float(e("EAGLE_LIVE_STT_FLOOR_MULT", "1.5")),
             "threads": int(e("EAGLE_LIVE_STT_THREADS", "2")), "rms": float(e("EAGLE_LIVE_STT_RMS", "450")),
@@ -160,6 +161,7 @@ class Phone:
         self.np = np
         self.mode = c.get("speakerphone", "auto")
         self.quiet_s = c.get("them_quiet_s", 60.0)
+        self.rearm = c.get("rearm_after_quiet", True)
         self.cut0, self.gap = c.get("phone_db", -20.0), c.get("phone_gap_db", 6.0)
         self.scores: collections.deque = collections.deque(maxlen=self.KEEP)
         self.them_t = None   # monotonic time of the newest `them` utterance in this call (None: none yet)
@@ -174,7 +176,7 @@ class Phone:
             return False
         if self.mode == "on":
             return True
-        return self.them_t is None or now - self.them_t > self.quiet_s
+        return self.them_t is None or (self.rearm and now - self.them_t > self.quiet_s)
 
     def band_db(self, x) -> float | None:
         np = self.np
