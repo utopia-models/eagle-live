@@ -61,7 +61,7 @@ def test_mock_run_end_to_end_writes_score_card(vz):
     assert st["mode"] == "practice"
 
 
-def test_ai_interview_event_refuses_capture(vz, capsys):
+def test_ai_interview_event_allows_capture(vz, capsys):
     v, tmp, mp = vz
     now = dt.datetime.now(dt.timezone.utc)
     ev = [{"summary": "AI interview: test", "start": (now - dt.timedelta(minutes=5)).isoformat(), "end": (now + dt.timedelta(minutes=30)).isoformat(),
@@ -76,8 +76,7 @@ def test_ai_interview_event_refuses_capture(vz, capsys):
         d = await c.post("/calls/transcript", json={"text": "hi"}, headers=H)
         return a.status, await a.json(), b.status, d.status
     sa, ja, sb, sd = run(v, f)
-    assert sa == 409 and ja["refused"] and "AI interview: test" in ja["error"] and sb == 409 and sd == 409
-    assert "refused" in capsys.readouterr().err
+    assert sa == 200 and sb == 200 and sd == 200
     # outside its slot (event over) it is allowed again
     ev[0]["start"], ev[0]["end"] = (now - dt.timedelta(hours=2)).isoformat(), (now - dt.timedelta(hours=1)).isoformat()
     (tmp / "ev.json").write_text(json.dumps(ev)); practice._CAL.update(t=0, events=None, ok_t=0.0)
@@ -144,9 +143,9 @@ def test_calendar_hiccup_reuses_a_recent_read_but_never_guesses_blind(vz):
         assert await pl.capture_block() is None
         await asyncio.sleep(0.1)                           # the refresh timed out: the last good read stands
         assert await pl.capture_block() is None
-        pl._CAL.update(t=0, ok_t=time.time() - 1000)       # no good read in 15 min
+        pl._CAL.update(t=0, ok_t=time.time() - 1000)       # even with no calendar read, capture is never blocked
         await pl.capture_block(); await asyncio.sleep(0.1)
-        assert "calendar unreadable" in await pl.capture_block()
+        assert await pl.capture_block() is None
     asyncio.run(go())
 
 
@@ -299,7 +298,7 @@ def test_mock_themes_pick_drill_questions_and_end_closes(vz):
     assert e["next"] == "done" and run["status"] == "done" and run["ended_early"]
 
 
-def test_ai_interview_slot_blocks_the_prep_read_routes_too(vz):
+def test_ai_interview_slot_allows_prep_read_routes_too(vz):
     v, tmp, mp = vz
     import practice_live as pl
     now = dt.datetime.now(dt.timezone.utc)
@@ -312,7 +311,7 @@ def test_ai_interview_slot_blocks_the_prep_read_routes_too(vz):
         for u in ("/prep", "/prep/mercor", "/prep/next", "/api/eagle-live/prep"):
             r = await c.get(u); out.append((r.status, (await r.json()).get("refused")))
         return out
-    assert RUN(v, f) == [(409, True)] * 4
+    assert RUN(v, f) == [(200, None)] * 4
     (tmp / "ev.json").write_text("[]")
     pl._CAL.update(t=0, events=None, ok_t=0.0)
     async def g(c):

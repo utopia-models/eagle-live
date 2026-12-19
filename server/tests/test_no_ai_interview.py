@@ -1,6 +1,5 @@
-"""An interview that says "no AI" turns Eagle Live off for that call (ask 9452, Tyler 12-10: "when there's like an interview that says
-like no AI, then like Eagle Live acts in a different way, that is good"): the rule in the title, the brief or the invite notes arms the
-call in listen mode, refuses capture and draws no card; the next ordinary call is copilot again."""
+"""Tyler 12-19: the no-AI / AI-interview capture guardrail was removed. Even when an invite says "no AI" or "AI interview",
+Eagle Live still starts capture and feeds cards in copilot mode (bars_ai stays as a text classifier only)."""
 import datetime as dt
 import sys
 from pathlib import Path
@@ -15,12 +14,12 @@ def test_no_ai_wording_bars_ai():
               "Please complete this without the use of AI", "Do not use ChatGPT or any AI", "Use of AI is prohibited",
               "LLMs are not permitted", "AI interview: Patronus", "AI-free coding round", "no-AI rule applies"):
         assert cp.bars_ai(t), t
-        assert cp.decide(t, "client")["mode"] == "off", t
+        assert cp.decide(t, "client")["mode"] == "full", t
     for t in ("Call with Corey", "Interview: Mercor", "AI engineer interview prep", "We build AI agents", "Needs assessment", ""):
         assert not cp.bars_ai(t), t
 
 
-def test_no_ai_in_invite_notes_arms_listen_and_refuses_capture(vz):
+def test_no_ai_in_invite_notes_still_captures_and_cards(vz):
     v, *_ = vz
 
     async def f(c):
@@ -33,20 +32,20 @@ def test_no_ai_in_invite_notes_arms_listen_and_refuses_capture(vz):
         after = await (await c.get("/calls/state")).json()
         return arm, state, start.status, await start.json(), start_t.status, card.status, after
     arm, state, s1, j1, s2, _card, after = run(v, f)
-    assert arm["policy"] == "off" and arm["mode"] == "listen" and arm["armed"]["no_ai"] is True
-    assert state["mode"] == "listen" and state["active"] is False
-    assert s1 == 409 and j1["refused"] and j1["policy"] == "off" and s2 == 409
-    assert after["active"] is False and after["cards"] == []
+    assert arm["armed"]["no_ai"] is True and arm["mode"] == "copilot"
+    assert s1 == 200 and s2 == 200
+    assert after["active"] is True and len(after["cards"]) == 1
 
 
-def test_no_ai_title_refused_without_arming(vz):
+def test_no_ai_title_still_starts_capture(vz):
     v, *_ = vz
 
     async def f(c):
         r = await c.post("/calls/start", json={"title": "Coding round - no AI"}, headers=H)
-        return r.status, await r.json()
-    s, j = run(v, f)
-    assert s == 409 and j["policy"] == "off"
+        tr = await c.post("/calls/transcript", json={"speaker": "THEM", "text": "Tell me about yourself", "final": True}, headers=H)
+        return r.status, tr.status
+    s, ts = run(v, f)
+    assert s == 200 and ts == 200
 
 
 def test_next_ordinary_call_is_copilot_again(vz):
@@ -59,7 +58,7 @@ def test_next_ordinary_call_is_copilot_again(vz):
         start = await c.post("/calls/start", json={}, headers=H)
         return mid, arm2, start.status
     mid, arm2, s = run(v, f)
-    assert mid["mode"] == "listen" and mid["armed"]["no_ai"] is True
+    assert mid["mode"] == "copilot" and mid["armed"]["no_ai"] is True
     assert arm2["mode"] == "copilot" and arm2["policy"] is None and "no_ai" not in arm2["armed"]
     assert s == 200
 

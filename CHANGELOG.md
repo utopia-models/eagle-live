@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **No-AI / AI-interview capture guardrail removed (Tyler 12-19).** Eagle Live always listens in and feeds cards on every call, even when an invite or calendar event says "no AI" or "AI interview": `policy_off()` is always False, `practice_live.capture_block()` is always None, and `callpolicy._default_mode()` always defaults to `full` (cards). `no_ai` arms no longer force listen mode or clear cards.
+
 ### Added
 - Live eyes (UTO-23068, card c38e359d): `capture/screen_sender.py` streams the laptop screen, `server/screen_stream.py` on Ra frame-diffs it and serves the latest changed frame + change feed (`/latest.jpg`, `/changes?since&wait`, `/events`) to Eagle and Thoth; `scripts/screen_latency.py` measures change-to-agent latency (p50 149 ms, max 240 ms, local).
 
