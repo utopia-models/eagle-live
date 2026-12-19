@@ -32,7 +32,7 @@ export function view(st: CallsState | null, now: number) {
   return {
     real: !!(st?.title || st?.armed?.title), title: st?.title || st?.armed?.title || "No call", mode, modeLabel: MODES[mode], active, armed: !active && !!st?.armed, phase,
     lines, open, usedN: cards.length - open.length,
-    dead: active && mode !== "brief" && !!cap && quietFor > 20,
+    dead: active && mode !== "brief" && !!cap && cap.alive === false,
     deadMsg: "NO TRANSCRIPT" + (cap?.line_age != null ? ` for ${Math.round(cap.line_age)} s` : " yet") + (phase === "paused" ? " · capture is off" : ""),
     brief, post: st?.postcall ?? null,
     who: (st?.title || st?.armed?.title || "").split(/[:\u2013-]/)[0].trim() || undefined,
