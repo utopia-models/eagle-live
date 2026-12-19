@@ -17,3 +17,10 @@ test("armed but not started shows Ready; no call shows Idle", () => {
 test("prep times render in 24-hour Cairo", () => {
   assert.equal(cairo24(new Date("2026-12-19T18:00:00+02:00"), true), "Sat 18:00");
 });
+
+test("quiet room with live heartbeats does not raise NO TRANSCRIPT; dead capture does", () => {
+  const quiet = view({ ...base, capture: { alive: true, hb_age: 0.5, line_age: 60 } }, Date.now());
+  assert.equal(quiet.dead, false);
+  const dead = view({ ...base, capture: { alive: false, hb_age: 30, line_age: 60 } }, Date.now());
+  assert.equal(dead.dead, true);
+});
