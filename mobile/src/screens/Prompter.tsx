@@ -14,7 +14,15 @@ export default function Prompter() {
   useEffect(() => {
     const w = window as any;
     w.eagleLiveStep = (d: number) => { step(d); };
-    return () => { if (w.eagleLiveStep) delete w.eagleLiveStep; };
+    // "Open Prompter" on a Universe web page (card 6cf85f87) bumps open_seq; this window comes forward (it is the capture-hidden one, so it never shows in a recording).
+    let seen = -1;
+    const poll = () => fetch(UNIVERSE_URL + "/api/universe/prompter", { cache: "no-store" }).then(r => r.json()).then(v => {
+      const n = Number(v?.open_seq ?? 0);
+      if (seen >= 0 && n > seen) { const win = w.__TAURI__?.window?.getCurrentWindow?.(); win?.show?.(); win?.setFocus?.(); }
+      seen = n;
+    }).catch(() => {});
+    poll(); const t = setInterval(poll, 1000);
+    return () => { clearInterval(t); if (w.eagleLiveStep) delete w.eagleLiveStep; };
   }, []);
   return (
     <View style={{ flex: 1 }}>
