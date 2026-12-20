@@ -16,21 +16,31 @@ REC = {"take_id": "t1", "item_id": "universe:a", "state": "reviewed", "ended_at"
 IT = {"id": "universe:a", "state": "recorded", "text": "x"}
 
 
-def test_the_status_is_the_most_advanced_stage():
-    st = lambda it=IT, row=ROW, recs=(REC,), played=None: V.status_of(it, row, list(recs), played)
+def test_the_status_is_where_the_take_is_in_the_pipeline():
+    st = lambda it=IT, row=ROW, recs=(REC,), sent=False: V.status_of(it, row, list(recs), None, sent)
     assert V.status_of({"id": "n", "state": "ready"}, None, [], None) == "not_recorded"
-    assert V.status_of({"id": "n", "state": "recorded"}, None, [], None) == "recorded"
-    assert st() == "final"
-    assert st(played={"played": True, "at": "z"}) == "shown"
-    assert st(it={**IT, "take": {"verdict": "keep"}}) == "kept"
+    assert V.status_of({"id": "n", "state": "recorded"}, None, [], None) == "uploading"      # Tyler marked it recorded, no take record yet
+    assert st() == "ready"
+    assert st(it={**IT, "take": {"verdict": "keep"}}) == "ready"
+    assert st(sent=True) == "sent"
     assert st(it={**IT, "state": "redo"}) == "redo"
-    assert st(recs=({**REC, "qa": "held"},)) == "qa_held"
-    assert st(row={**ROW, "verdict": "held"}, recs=({**REC, "review": {"verdict": "held"}},)) == "qa_held"   # the AI review holds it even when the render checks pass
-    assert st(row=None, recs=({**REC, "state": "rendering", "qa": None, "review": None},)) == "render"
-    assert st(row=None, recs=({**REC, "state": "recorded", "stages": {"broll": {}}, "qa": None, "review": None},)) == "broll"
-    assert st(row=None, recs=({**REC, "state": "recorded", "stages": {"cut": {}}, "qa": None, "review": None},)) == "cut"
-    assert st(row=None, recs=({**REC, "state": "rendered", "qa": "pass", "review": None},)) == "qa_pass"
-    assert set(V.STATUSES) >= {"final", "shown", "kept", "redo", "qa_held", "qa_pass"}
+    # a failed check or review is the fleet's: the chip says In Review, never a hold (Tyler 12-20)
+    assert st(recs=({**REC, "qa": "held"},)) == "in_review"
+    assert st(row={**ROW, "verdict": "held"}, recs=({**REC, "review": {"verdict": "held"}},)) == "in_review"
+    assert st(row=None, recs=({**REC, "state": "rendered", "qa": "pass", "review": None},)) == "in_review"      # rendered, no video file registered yet
+    assert st(row=None, recs=({**REC, "state": "rendering", "qa": None, "review": None},)) == "rendering"
+    assert st(row=None, recs=({**REC, "state": "recorded", "stages": {"broll": {}}, "qa": None, "review": None},)) == "rendering"
+    assert st(row=None, recs=({**REC, "state": "recorded", "stages": {}, "qa": None, "review": None},)) == "uploading"
+    assert V.status_of({"id": "n", "state": "ready"}, None, [{"take_id": "s", "state": "short", "stages": {}}], None) == "not_recorded"      # a short take is no take
+    assert set(V.STATUSES) == {"not_recorded", "stopped", "uploading", "rendering", "in_review", "ready", "sent", "redo"}
+
+
+def test_an_incomplete_take_says_where_it_stopped():
+    inc = {**REC, "missing_lines": [10, 11], "multitake": {"n_lines": 16}}
+    assert V.status_of(IT, ROW, [inc], None) == "stopped" and V.stopped_of(inc) == {"line": 10, "of": 16}
+    assert V.stopped_of({"state": "incomplete", "first_missing_line": 5, "coverage": {"n_lines": 8}}) == {"line": 5, "of": 8}
+    assert V.stopped_of({**REC, "missing_lines": []}) is None
+    assert V.status_of(IT, ROW, [inc], None) == "stopped" and V.status_of({**IT, "take": {"verdict": "keep"}}, ROW, [inc], None) == "ready"      # his keep wins
 
 
 def test_stumbles_counts_repeats_and_fillers_and_pace():
@@ -50,9 +60,10 @@ def test_the_timeline_states_only_what_was_recorded():
     assert rows["qa"]["state"] == "done"
     assert "pace and stumbles not tracked yet" in rows["take"]["text"]
     slow = {r["key"]: r for r in V.stage_rows(IT, ROW, [{**REC, "t": {**REC["t"], "take_to_tab_s": 1530.0}}], None, None, {"sha": "x"})}
-    assert slow["render"]["state"] == "held" and "25.5 min" in slow["render"]["text"] and "over target" in slow["render"]["text"]
+    assert slow["render"]["state"] == "done" and "25.5 min" in slow["render"]["text"] and "over target" in slow["render"]["text"]
     held = {r["key"]: r for r in V.stage_rows(IT, ROW, [{**REC, "qa": "held", "qa_failed": ["visual_match_4: ahead"]}], None, None, {"sha": "x"})}
-    assert held["qa"]["state"] == "held" and "visual_match_4: ahead" in held["qa"]["text"]
+    assert held["qa"]["state"] == "pending" and held["qa"]["text"].startswith("in review") and "visual_match_4" not in held["qa"]["text"]      # never a hold
+    assert all(r["state"] != "held" for r in V.stage_rows(IT, ROW, [REC], None, None, {"sha": "x"}))
     none = {r["key"]: r for r in V.stage_rows({"id": "n", "state": "ready"}, None, [], None, None, {"sha": "x"})}
     assert none["take"]["state"] == "pending" and none["qa"]["state"] == "pending" and none["broll"]["state"] == "untracked"
     assert V.findings_of([REC])[0]["picture"] == "the app" and V.findings_of([{**REC, "gate": {}}]) == []
@@ -69,10 +80,10 @@ def test_endpoints_read_the_pipeline_and_serve_the_final_cut(vz, monkeypatch):
     async def f(c):
         await put(c, [{"id": "universe:a", "title": "A", "text": script(1), "meta": {"touch": "universe"}}, {"id": "b", "title": "B", "text": script(2), "meta": {}}])
         s = await (await c.get("/queue/status")).json()
-        assert s["statuses"]["universe:a"] == {"status": "final", "finished": True, "url": "https://universe.utopiamodels.ai/set/universe:a", "length_s": 75.7, "video": True, "thumb": True}
+        assert s["statuses"]["universe:a"] == {"status": "ready", "finished": True, "url": "https://universe.utopiamodels.ai/set/universe:a", "length_s": 75.7, "video": True, "thumb": True}
         assert s["statuses"]["b"] == {"status": "not_recorded", "finished": False, "url": None} and s["fresh"] is True
         t = await (await c.get("/queue/timeline?id=universe:a")).json()
-        assert t["status"] == "final" and t["video"]["length_s"] == 75.7 and t["findings"][0]["says"] == "Hello"
+        assert t["status"] == "ready" and t["video"]["length_s"] == 75.7 and t["findings"][0]["says"] == "Hello"
         r = await c.get("/queue/video?id=universe:a", headers={"Range": "bytes=2-4"})
         assert r.status == 206 and await r.read() == b"234"
         assert (await c.get("/queue/thumb?id=universe:a")).status == 200
@@ -98,12 +109,12 @@ def test_a_deleted_render_leaves_no_stale_stage(tmp_path, monkeypatch):
     played = {"played": True, "at": "2026-12-14T17:38:00Z"}
     recs = V.live_recs([rec])
     assert recs[-1]["render_gone"] == "gone.mp4" and "qa" not in recs[-1] and "gate" not in recs[-1]
-    assert V.status_of(IT, ROW, recs, played, has_file=False) == "recorded"
-    assert V.status_of(IT, ROW, recs, played, has_file=True) == "recorded"   # another version's file never stands in for this take's render
+    assert V.status_of(IT, ROW, recs, has_file=False) == "rendering"      # the fleet renders it again
+    assert V.status_of(IT, ROW, recs, has_file=True) == "rendering"   # another version's file never stands in for this take's render
     rows = {r["key"]: r for r in V.stage_rows(IT, ROW, recs, played, None, {"sha": "x"}, {"set": None, "clips": [], "known": True})}
     for k in ("render", "qa", "played"):
         assert rows[k]["state"] == "pending" and "no render yet" in rows[k]["text"], k
-    assert rows["qa"]["failed"] == [] and "47" not in rows["render"]["text"]
+    assert "47" not in rows["render"]["text"]
     assert rows["broll"]["state"] == "pending" and rows["broll"]["text"].startswith("none:")
     (tmp_path / "files" / "gone.mp4").write_bytes(b"x")   # the file is back: the record counts again
     assert V.live_recs([rec])[-1].get("qa") == "held"
@@ -167,3 +178,12 @@ def test_a_set_row_serves_only_its_current_script():
     rows = {"universe:m1": {"id": "universe:m1", "video_url": "/api/universe/file/x.mp4", "set": {"id": "universe:m1", "scripts": ["universe:a", "universe:b"], "current": "universe:b"}}}
     assert V._row_of(rows, "universe:b")["id"] == "universe:m1" and V._row_of(rows, "universe:a") is None
     assert V.set_map({"rows": list(rows.values())})["universe:a"] == "universe:m1"
+
+
+def test_status_entries_carry_the_stopped_line_and_the_for_page_universe_resolved(monkeypatch):
+    inc = {**REC, "missing_lines": [10, 11], "multitake": {"n_lines": 16}}
+    rows = {"universe:a": {**ROW, "for_page": "https://tyleryouk.com/for/a"}, "universe:b": {"id": "universe:b"}}
+    monkeypatch.setattr(V, "_snap", {"at": 9e12, "rows": rows, "recs": {"universe:a": [inc]}, "played": {}, "sent": set(), "ok": True, "error": ""})
+    s = V.statuses([{"id": "universe:a", "state": "recorded"}, {"id": "universe:b", "state": "ready"}])["statuses"]
+    assert s["universe:a"]["status"] == "stopped" and (s["universe:a"]["line"], s["universe:a"]["of"]) == (10, 16) and s["universe:a"]["finished"] is False
+    assert s["universe:a"]["for_page"] == "https://tyleryouk.com/for/a" and "for_page" not in s["universe:b"]

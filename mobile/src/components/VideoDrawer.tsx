@@ -18,7 +18,7 @@ export function Chip({ id, e, small }: { id: string; e?: Entry; small?: boolean 
   const c = chipOf(e?.status);
   return (
     <View accessibilityLabel={"Video status: " + chipText(e)} className={cn("flex-row items-center gap-1.5 self-start rounded-full border px-2 py-0.5", BORDER[c.tone])}>
-      {e?.status === "final" && e.thumb && !small ? createElement("img", { src: media("thumb", id), alt: "", style: { width: 28, height: 16, borderRadius: 3, objectFit: "cover" } }) : null}
+      {e?.status === "ready" && e.thumb && !small ? createElement("img", { src: media("thumb", id), alt: "", style: { width: 28, height: 16, borderRadius: 3, objectFit: "cover" } }) : null}
       <Text className={cn("text-[11px] font-semibold", TEXT[c.tone])}>{c.glyph}  {chipText(e)}</Text>
     </View>
   );
@@ -98,12 +98,12 @@ export function TimelineDrawer({ id, tab, setTab, scripts, statuses, onPick, onC
               {tl && tl.fresh === false && <Text className="text-[12px] text-muted-foreground">The Universe pipeline did not answer; showing its last read ({tl.error}).</Text>}
               {tl?.stages.map(s => (
                 <View key={s.key} className="flex-row items-start gap-2" accessibilityLabel={`${s.label}: ${s.text}`}>
-                  <Text className={cn("w-[18px] text-[13px] font-bold", s.state === "held" ? "text-destructive" : s.state === "done" ? "text-foreground" : "text-muted-foreground")}>{STAGE_MARK[s.state]}</Text>
+                  <Text className={cn("w-[18px] text-[13px] font-bold", s.state === "done" ? "text-foreground" : "text-muted-foreground")}>{STAGE_MARK[s.state]}</Text>
                   <Text className="w-[120px] text-[13px] font-semibold">{s.label}</Text>
                   <Text className={cn("min-w-0 flex-1 text-[13px]", s.state === "untracked" || s.state === "pending" ? "text-muted-foreground" : "text-foreground")}>{s.text}</Text>
                 </View>))}
               {tl && (tl.findings.length ? (
-                <View className="gap-1 pt-1"><Text className="text-[12px] font-bold text-muted-foreground">QA review, per sentence</Text>
+                <View className="gap-1 pt-1"><Text className="text-[12px] font-bold text-muted-foreground">Review, per sentence</Text>
                   {tl.findings.map((f, i) => <Text key={i} className={cn("text-[12px]", f.matches ? "text-foreground" : "text-destructive")}>{(f.matches ? "✓ " : "▲ ") + findingLine(f)}</Text>)}</View>)
                 : <Text className="pt-1 text-[12px] text-muted-foreground">{NO_FINDINGS}</Text>)}
             </View>

@@ -6,10 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **Prompter header: `FOR page ↗` next to `Universe ↗` (Tyler 12-20: every lead gets a FOR page).** The link is the item's `meta.for_page` (tyleryouk.com/for/<slug>; the slug is not always the lead id), so any lead shows it; an item with none shows none. `app/expo-web` rebuilt.
+- **Prompter header: `FOR page ↗` next to `Universe ↗` (Tyler 12-20).** The link comes from the script's status entry (`GET /queue/status` -> `for_page`), which the host's Universe resolves from its own FOR pages; it is not a field on the queue item, so a page built later shows up on its own.
 - **Kimi call copilot (`server/copilot.py`).** Start listening now also starts an AI that reads the live transcript with the call's brief, calendar event and a context any agent can set, and puts a suggested answer on Eagle Live as a card (`source: kimi`) when the other side asks a question. It runs on Kimi only (`EAGLE_LIVE_COPILOT_CMD` = the flat-plan `kimi` CLI, or Kimi's own API with `EAGLE_LIVE_COPILOT_KEY`); a command that is `claude` is refused. `GET|POST /calls/copilot` and the MCP tool `set_copilot` read and change its prompt, context and on/off; `scripts/copilot-replay.py` runs a recorded transcript through it.
 
 ### Changed
+- **One status per script on the prompter, from the take pipeline (Tyler 12-20: "does QA held mean I recorded it and now it's up to the fleet?").** `Not recorded` -> `Recorded · uploading` -> `Rendering` -> `In Review` -> `Ready` / `Sent`, and `Stopped at line N of M` for a take that left lines unread. A failed check, stale preview or missing B-roll never shows as a hold: the fleet's checks read `In Review`, and the timeline drawer has no held state. `qa_held`, `qa_pass`, `cut`, `broll`, `final`, `shown`, `kept` are gone.
 - The prompter moved to Universe (fleet#17485): `GET /prompter` redirects to Universe's `/prompter` page; `server/prompter.html` is deleted.
 
 ### Fixed

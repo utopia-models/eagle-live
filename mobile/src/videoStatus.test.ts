@@ -10,14 +10,18 @@ test("every status has its own shape and its own word", () => {
   assert.equal(chipOf("nonsense").label, "Not recorded");
 });
 test("a final cut says its length; the others say the word", () => {
-  assert.equal(chipText({ status: "final", length_s: 75.7 }), "Final cut 1:16");
-  assert.equal(chipText({ status: "qa_held" }), "QA held");
+  assert.equal(chipText({ status: "ready", length_s: 75.7 }), "Ready 1:16");
+  assert.equal(chipText({ status: "uploading" }), "Recorded · uploading");
+  assert.equal(chipText({ status: "in_review" }), "In Review");
+  assert.equal(chipText({ status: "stopped", line: 10, of: 16 }), "Stopped at line 10 of 16");
+  assert.equal(chipText({ status: "stopped" }), "Stopped");
+  assert.ok(!STATUSES.some(s => /held/i.test(s) || /held/i.test(CHIPS[s].label)), "no status says held");
   assert.equal(mmss(312.5), "5:13");
 });
 test("a failed status read keeps the chips already held", () => {
-  const held = { a: { status: "final" as const } };
+  const held = { a: { status: "ready" as const } };
   assert.equal(applyStatus(held, null), held);
-  assert.deepEqual(applyStatus(held, { statuses: { b: { status: "kept" } } }), { b: { status: "kept" } });
+  assert.deepEqual(applyStatus(held, { statuses: { b: { status: "sent" } } }), { b: { status: "sent" } });
 });
 test("T opens the drawer and collides with nothing the prompter uses", () => {
   assert.ok(isDrawerKey("t") && isDrawerKey("T"));
@@ -38,7 +42,7 @@ test("a finding reads as one sentence line", () => {
 });
 test("finished scripts leave the queue and link to Universe; the open script stays", () => {
   const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
-  const st: any = { a: { status: "final", finished: true, url: "u" }, b: { status: "redo" }, c: { status: "kept", finished: true } };
+  const st: any = { a: { status: "ready", finished: true, url: "u" }, b: { status: "redo" }, c: { status: "sent", finished: true } };
   assert.deepEqual(splitQueue(items, st), { queue: [{ id: "b" }], finished: [{ id: "a" }, { id: "c" }] });
   assert.deepEqual(splitQueue(items, st, "a").queue.map(i => i.id), ["a", "b"]);
 });

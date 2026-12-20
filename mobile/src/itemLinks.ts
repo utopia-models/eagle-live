@@ -2,7 +2,7 @@
 //   "Live demo"     = meta.demo_url            (absent for a teardown of an outside company)
 //   "System design" = meta.system_design_url   (the hosted tyleryouk.com/for/<tag>/system-design/ page)
 // Old producers: meta.diagram_url (hosted) then meta.diagram (a path the server serves, e.g. /ui/dia-<slug>.png, resolved against the server base), then the teardown id convention.
-export type ItemLinks = { systemDesign: string; demo: string; universe: boolean; universeUrl: string; forPage: string };
+export type ItemLinks = { systemDesign: string; demo: string; universe: boolean; universeUrl: string };
 export const UNIVERSE = "Universe", UNIVERSE_URL = "https://universe.utopiamodels.ai";
 export const LIVE_DEMO = "Live demo", SYSTEM_DESIGN = "System design", FOR_PAGE = "FOR page";
 // The Universe page of a script is the page of its video SET (Tyler 12-14: "it should go directly to the page associated with the script"; every version of a course module is one set).
@@ -27,6 +27,7 @@ export function itemLinks(id: string, meta: any, base: string): ItemLinks {
   const systemDesign = page(m.system_design_url) || page(m.diagram_url) || (tag ? `https://tyleryouk.com/for/${tag}/system-design/` : "");
   const str = (x: unknown) => (typeof x === "string" ? x : ""), src = str(m.source).toLowerCase();
   const universe = /^universe:/.test(id || "") || m.touch === "universe" || src.startsWith("universe") || src.startsWith("teardown");
-  // "FOR page" = meta.for_page, the lead's own page (tyleryouk.com/for/<slug>; the slug is not always the id). Data only: an item with no for_page shows no link.
-  return { systemDesign, demo, universe, universeUrl: universe ? universeUrl(id) : "", forPage: page(m.for_page) };
+  return { systemDesign, demo, universe, universeUrl: universe ? universeUrl(id) : "" };
 }
+/** "FOR page" link: the page Universe resolved for this script and sent with its status (GET /queue/status -> for_page; Universe finds it from the sites's own FOR pages, never a field on the queue item). */
+export const forPageUrl = (e?: { for_page?: unknown } | null) => { const u = https(e?.for_page); return u && !IMAGE.test(u) ? u : ""; };
