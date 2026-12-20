@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Kimi call copilot (`server/copilot.py`).** Start listening now also starts an AI that reads the live transcript with the call's brief, calendar event and a context any agent can set, and puts a suggested answer on Eagle Live as a card (`source: kimi`) when the other side asks a question. It runs on Kimi only (`EAGLE_LIVE_COPILOT_CMD` = the flat-plan `kimi` CLI, or Kimi's own API with `EAGLE_LIVE_COPILOT_KEY`); a command that is `claude` is refused. `GET|POST /calls/copilot` and the MCP tool `set_copilot` read and change its prompt, context and on/off; `scripts/copilot-replay.py` runs a recorded transcript through it.
+
 ### Changed
 - The prompter moved to Universe (fleet#17485): `GET /prompter` redirects to Universe's `/prompter` page; `server/prompter.html` is deleted.
 
