@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The prompter moved to Universe (fleet#17485): `GET /prompter` redirects to Universe's `/prompter` page; `server/prompter.html` is deleted.
+
 ### Fixed
 - **Cairo time everywhere (Tyler's audit 12-20, fleet#17412).** One shared formatter (`mobile/src/time.ts`, Africa/Cairo) for every clock and date in the app (Calendar, Calls, Prep, Past calls, Session, Rundown, Settings' build time) and the classic page; the calendar API defaults to Africa/Cairo instead of the machine's zone (UTC on the server).
 - **Phone header (fleet#17412).** At 390 px the job or call name no longer sits over the tabs: on the phone it moves to its own line under the pill, cut with an ellipsis.

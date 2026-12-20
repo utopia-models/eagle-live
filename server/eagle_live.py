@@ -565,7 +565,9 @@ def parse_takes(text: str) -> list[dict]:
 
 
 async def prompter(_):
-    return web.FileResponse(HERE / "prompter.html")
+    """The prompter lives in Universe now (fleet#17485): this window path sends the browser to Universe's /prompter page."""
+    base = os.environ.get("EAGLE_LIVE_UNIVERSE_API", "http://127.0.0.1:8796").rstrip("/")
+    raise web.HTTPFound(base + "/prompter")
 
 
 async def prompter_scripts(req):
