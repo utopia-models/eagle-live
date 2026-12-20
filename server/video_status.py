@@ -42,7 +42,7 @@ def _get_json(url: str, timeout: float = 2.5):
 
 def read_state() -> dict:
     """One fresh read of the pipeline: {rows: {id: row}, recs: {id: [take record, newest last]}, played: {id: record}, ok, error}."""
-    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "setmap": {}, "ok": True, "error": ""}
+    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "setmap": {}, "store": set(), "ok": True, "error": ""}
     try:
         u = _get_json(API + "/api/universe")
         out["rows"] = {r["id"]: r for r in u.get("rows", []) if r.get("id")}
@@ -58,8 +58,10 @@ def read_state() -> dict:
             if d.get("item_id"):
                 out["recs"].setdefault(d["item_id"], []).append(d)
         for v in (json.loads((STATE / "videos.json").read_text()).get("videos") or []):
-            if isinstance(v, dict) and v.get("id") and isinstance(v.get("played"), dict):
-                out["played"][v["id"]] = v["played"]
+            if isinstance(v, dict) and v.get("id"):
+                out["store"].add(v["id"])
+                if isinstance(v.get("played"), dict):
+                    out["played"][v["id"]] = v["played"]
     except (OSError, ValueError):
         pass
     for lst in out["recs"].values():
@@ -344,12 +346,28 @@ def set_map(u: dict) -> dict:
     return m
 
 
-def set_url(item_id: str, setmap: dict | None = None) -> str:
-    """The Universe set page of a script (universe.utopiamodels.ai/set/<id>); /module/<id> redirects to it."""
+def resolve_set(item_id: str, setmap: dict | None = None, meta: dict | None = None, store=None) -> str:
+    """The Universe store id of a script's page: the item's own meta.set, else the setmap, else the id. When that id is not a Universe item (`store`: the ids
+    of videos.json and the setmap's sets) a reel resolves by its code: universe:reel-<code> -> eagle-reel-<code> (the store's name for an Instagram reel)."""
     m = setmap or {}
     cid = canon_id(item_id)
-    sid = m.get(item_id) or m.get(cid) or cid
-    return f"{UNIVERSE_SITE}/set/{urllib.parse.quote(sid, safe=':')}"
+    ms = (meta or {}).get("set")
+    sid = (ms if isinstance(ms, str) and ms else "") or m.get(item_id) or m.get(cid) or cid
+    if store is None:
+        return sid
+    known = set(store) | set(m.values())
+    if sid in known:
+        return sid
+    for cand in (sid, cid):
+        code = cand.split(":", 1)[-1]
+        if code.startswith("reel-") and "eagle-" + code in known:
+            return "eagle-" + code
+    return sid
+
+
+def set_url(item_id: str, setmap: dict | None = None, meta: dict | None = None, store=None) -> str:
+    """The Universe set page of a script (universe.utopiamodels.ai/set/<id>); /module/<id> redirects to it."""
+    return f"{UNIVERSE_SITE}/set/{urllib.parse.quote(resolve_set(item_id, setmap, meta, store), safe=':')}"
 
 
 def _row_of(rows: dict, item_id: str) -> dict | None:
@@ -373,7 +391,10 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
     for it in items:
         row = _row_of(s["rows"], it["id"])
         st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), s["played"].get(it["id"]), _media(row, "file") is not None)
-        e: dict = {"status": st, "finished": st in FINISHED, "url": set_url(it["id"], s.get("setmap")) if (row or canon_id(it["id"]) in (s.get("setmap") or {})) else None}
+        e: dict = {"status": st, "finished": st in FINISHED, "url": None}
+        sid = resolve_set(it["id"], s.get("setmap"), it.get("meta"), s.get("store") or set())
+        if row or canon_id(it["id"]) in (s.get("setmap") or {}) or sid in (s.get("store") or set()):
+            e["url"] = set_url(it["id"], s.get("setmap"), it.get("meta"), s.get("store") or set())
         if st in ("final", "shown", "kept") and _media(row, "file"):
             e.update(length_s=row.get("length_s"), video=True, thumb=bool(_media(row, "thumb")))
         out[it["id"]] = e
