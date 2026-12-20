@@ -137,6 +137,32 @@ def test_set_url_uses_the_sets_universe_names():
     assert V.set_url("universe:zz", m).endswith("/set/universe:zz")
 
 
+def test_set_url_prefers_meta_set():
+    m = {"universe:reel-dg-a-retake": "universe:other"}
+    store = {"eagle-reel-Dg_A", "universe:other"}
+    assert V.set_url("universe:reel-dg-a-retake", m, {"set": "eagle-reel-Dg_A"}, store).endswith("/set/eagle-reel-Dg_A")
+
+
+def test_set_url_falls_back_to_setmap_then_id():
+    m = {"universe:a": "set-a"}
+    assert V.set_url("universe:a", m, {}, {"set-a"}).endswith("/set/set-a")
+    assert V.set_url("universe:b", m, None, {"universe:b"}).endswith("/set/universe:b")
+
+
+def test_set_url_resolves_a_reel_code_to_the_store_id():
+    store = {"eagle-reel-DfqiyrYupsG", "eagle-reel-Df1Q87HO4B9"}
+    assert V.set_url("universe:reel-DfqiyrYupsG", {}, None, store).endswith("/set/eagle-reel-DfqiyrYupsG")
+    assert V.set_url("universe:reel-Df1Q87HO4B9", {}, {"set": "universe:reel-Df1Q87HO4B9"}, store).endswith("/set/eagle-reel-Df1Q87HO4B9")
+    assert V.set_url("universe:reel-nope", {}, None, store).endswith("/set/universe:reel-nope")
+
+
+def test_statuses_link_uses_meta_set_without_a_row():
+    snap = {"rows": {}, "recs": {}, "played": {}, "setmap": {}, "store": {"eagle-reel-Dg_A"}, "ok": True, "at": 0}
+    s = V.statuses([{"id": "universe:reel-dg-a-retake", "meta": {"set": "eagle-reel-Dg_A"}}, {"id": "universe:zz"}], snap)
+    assert s["statuses"]["universe:reel-dg-a-retake"]["url"].endswith("/set/eagle-reel-Dg_A")
+    assert s["statuses"]["universe:zz"]["url"] is None
+
+
 def test_a_set_row_serves_only_its_current_script():
     rows = {"universe:m1": {"id": "universe:m1", "video_url": "/api/universe/file/x.mp4", "set": {"id": "universe:m1", "scripts": ["universe:a", "universe:b"], "current": "universe:b"}}}
     assert V._row_of(rows, "universe:b")["id"] == "universe:m1" and V._row_of(rows, "universe:a") is None
