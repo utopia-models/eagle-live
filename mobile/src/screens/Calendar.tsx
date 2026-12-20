@@ -7,6 +7,7 @@ import { useArrowScroll } from "../arrowScroll";
 import PastCalls from "./PastCalls";
 import { goTab } from "../nav";
 import { until, who } from "../calendar";
+import { TZ, cairoDay } from "../time";
 
 type Ev = { id?: string; summary: string; start: string; end: string; all_day: boolean; time: string; now: boolean; location?: string; url?: string; join_url?: string; attendees?: string[] };
 type Joined = { ok?: boolean; error?: string; join_url?: string; started?: boolean; reason?: string };
@@ -14,7 +15,7 @@ type Day = { date: string; label: string; today: boolean; events: Ev[] };
 type Cal = { calendar: "ok" | "none" | "unreadable"; source: string; tz: string; from: string; to: string; days: Day[]; error?: string };
 
 const SPANS = [[1, "Today"], [7, "Week"], [14, "2 weeks"]] as const;
-const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+const zone = () => TZ;   // Cairo, whatever zone this device is in (fleet#17412)
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const shift = (s: string, n: number) => { const [y, m, d] = s.split("-").map(Number); return iso(new Date(y, m - 1, d + n)); };
 // A meeting address opens in the browser: the desktop app's open_url command (its webview does not leave Eagle Live), the phone's Linking.
@@ -26,13 +27,13 @@ const openUrl = async (url: string) => {
 };
 
 // The Calendar tab (UTO-13896): his own calendar inside Eagle Live, read only (GET /api/eagle-live/calendar), so he never opens the calendar app.
-// Today, a week or two weeks, day by day in this device's zone; ‹ › move by that span. Refreshes every minute.
+// Today, a week or two weeks, day by day in Cairo time; ‹ › move by that span. Refreshes every minute.
 // UTO-16472 (copied from Granola's "Coming up" and Cluely's meeting join): the next meeting sits on top with a countdown; every meeting with a video
 // link has a Join button = POST /calendar/join (the server arms the call with the event's Prep and starts capture unless the policy bars AI for it),
 // then the meeting opens and, once listening started, the Calls tab comes to the front. Who is in the meeting shows under its title.
 export default function Calendar() {
   const [span, setSpan] = useState<number>(7);
-  const [from, setFrom] = useState<string>(iso(new Date()));
+  const [from, setFrom] = useState<string>(cairoDay());
   const [c, setC] = useState<Cal | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -60,7 +61,7 @@ export default function Calendar() {
   }, [span, from]);
   useEffect(() => { let dead = false; const go = () => { if (!dead) read(); }; go(); const iv = setInterval(go, 60000); return () => { dead = true; clearInterval(iv); }; }, [read]);
   const sc = useArrowScroll();
-  const today = iso(new Date());
+  const today = cairoDay();
   const count = c ? c.days.reduce((n, d) => n + d.events.length, 0) : 0;
   const next = c ? c.days.flatMap(d => d.events).find(e => !e.all_day && until(e.start, e.end, tick)) : undefined;
   return (

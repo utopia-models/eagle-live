@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Cairo time everywhere (Tyler's audit 12-20, fleet#17412).** One shared formatter (`mobile/src/time.ts`, Africa/Cairo) for every clock and date in the app (Calendar, Calls, Prep, Past calls, Session, Rundown, Settings' build time) and the classic page; the calendar API defaults to Africa/Cairo instead of the machine's zone (UTC on the server).
+- **Phone header (fleet#17412).** At 390 px the job or call name no longer sits over the tabs: on the phone it moves to its own line under the pill, cut with an ellipsis.
 - **Card metadata & follow-up superseding (Tyler 12-19).** `/calls/card` now keeps `kind`, `line_id`, `confidence`, `ms`, and `supersedes`; when a follow-up card supersedes an earlier broad card, the earlier card is marked used/superseded so tapping `Used` never resurrects it.
 - **Optional speakerphone re-arm off for loopback calls.** `EAGLE_LIVE_STT_REARM_AFTER_QUIET=0` keeps `Phone` from relabelling Tyler's own `me` audio as `THEM` after 60 s of far-end silence once the far end has its own loopback track (default stays `1`).
 

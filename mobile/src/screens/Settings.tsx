@@ -5,6 +5,7 @@ import { BUILD } from "../build";
 import { updateInfo } from "../updates";
 import { TAILNET, call } from "../api";
 import { pairedToken } from "../pair";
+import { cairoWhen } from "../time";
 
 // "Listening device": read-only. GET /calls/listen/check with this device's token answers 200 (paired) or 403; it never opens a call.
 function usePaired() {
@@ -24,7 +25,7 @@ function usePaired() {
 
 export default function Settings() {
   const paired = usePaired();
-  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt || "n/a"], ...((u => u ? [["Update", u.embedded ? "embedded (APK)" : String(u.updateId).slice(0, 8)] as [string, string]] : [])(updateInfo())), ["Eagle Live", TAILNET], ["Listening device", paired]];
+  const rows: [string, string][] = [["Build", BUILD.sha], ["Version", BUILD.version], ["Platform", BUILD.platform], ["Built", BUILD.builtAt && !isNaN(Date.parse(BUILD.builtAt)) ? cairoWhen(BUILD.builtAt) : BUILD.builtAt || "n/a"], ...((u => u ? [["Update", u.embedded ? "embedded (APK)" : String(u.updateId).slice(0, 8)] as [string, string]] : [])(updateInfo())), ["Eagle Live", TAILNET], ["Listening device", paired]];
   return (
     <View className="gap-3 p-4">
       {rows.map(([k, v]) => (
