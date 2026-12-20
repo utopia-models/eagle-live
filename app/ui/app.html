@@ -736,10 +736,12 @@ function reportPos() {   // where the reader is in the script, for whoever drive
   api("prompter/position", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
 }
 function step(d) { if (takes[t]) { goLine(curIdx + d); } }
+const UNIVERSE_PROMPTER = "https://universe.utopiamodels.ai/api/universe/prompter";
+function universePrompterStep(d) { fetch(UNIVERSE_PROMPTER, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cmd: d > 0 ? "next" : "prev" }) }).catch(() => {}); }
 window.eagleLiveStep = d => {
   if (mode === "cal") { $("p-cal").scrollTop += d * 120; return; }
   if (PANELS.includes(mode)) return panelStep(d);   // global Up / Down drive the panel's list
-  if (mode !== "rec") return;
+  if (mode !== "rec") return universePrompterStep(d);   // card 4e9a1af6: Universe owns the prompter; Up / Down step it
   if (rtab === "script") step(d); else $("doc").scrollTop += d * 140;   // CONTEXT / DO NOT SAY scroll by hand
 };
 window.eagleLivePart = d => { if (PANELS.includes(mode)) return panelChange(d); if (mode === "rec" && takes.length) { goTake(t + d); if (recording) record(); } };   // global Left / Right (main.rs)

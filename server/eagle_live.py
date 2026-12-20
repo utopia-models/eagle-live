@@ -565,7 +565,8 @@ def parse_takes(text: str) -> list[dict]:
 
 
 async def prompter(_):
-    return web.FileResponse(HERE / "prompter.html")
+    """Universe owns the prompter (card 4e9a1af6): the old page is gone; /prompter sends the reader to Universe's."""
+    raise web.HTTPFound(UNIVERSE_URL + "/prompter")
 
 
 async def prompter_scripts(req):
@@ -675,6 +676,20 @@ def cursor_set(b: dict) -> bool:
     return True
 
 
+UNIVERSE_URL = os.environ.get("EAGLE_LIVE_UNIVERSE", "https://universe.utopiamodels.ai").rstrip("/")
+
+
+def universe_prompter():
+    """GET Universe's prompter view (the one prompter); None when it cannot be reached."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(UNIVERSE_URL + "/api/universe/prompter", timeout=3) as r:
+            j = json.load(r)
+        return j if isinstance(j, dict) else None
+    except Exception:
+        return None
+
+
 async def prompter_position(req):
     """POST {"part","parts","title","line","lines","text"} from the app on every move; GET returns it with its age, so
     whoever drives the screen follows the reader (an agent can know where the reader is in the script)."""
@@ -687,6 +702,11 @@ async def prompter_position(req):
             await arm_note_move(ln - 1, int(b.get("lines", 0) or 0) - 1)
         cursor_set(b)
         return web.json_response({"ok": True, "seq": CURSOR["seq"]})
+    # GET: where the reader is now = Universe's prompter (card 4e9a1af6), not a copy kept here; POS stays the fallback when Universe is unreachable.
+    u = await asyncio.get_running_loop().run_in_executor(None, universe_prompter)
+    if u:
+        return web.json_response({"part": u.get("index", 0) + 1, "parts": len(u.get("items") or []), "title": next((i["title"] for i in u.get("items") or [] if i["id"] == u.get("id")), ""),
+                                  "line": u.get("line", 0) + 1, "lines": u.get("n", 0), "text": u.get("text", ""), "seq": u.get("seq", 0), "t": u.get("at") or 0.0, "age_s": None, "source": "universe"})
     return web.json_response({**POS, "age_s": round(time.time() - POS["t"], 1) if POS["t"] else None})
 
 
