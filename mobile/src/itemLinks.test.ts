@@ -43,3 +43,8 @@ test("Universe link is the module page of the script's set; course versions shar
   assert.equal(itemLinks("universe:eagle-course-1-v2-course-intro", {}, B).universeUrl, "https://universe.utopiamodels.ai/module/universe%3Aeagle-course-1");
   assert.equal(itemLinks("fd-1", {}, B).universeUrl, "");
 });
+test("FOR page link is meta.for_page, https only, never derived from the id", () => {
+  assert.equal(itemLinks("universe:lead-cincinnatichildrens", { for_page: "https://tyleryouk.com/for/cincinnati-childrens" }, B).forPage, "https://tyleryouk.com/for/cincinnati-childrens");
+  assert.equal(itemLinks("universe:lead-mastra", {}, B).forPage, "");
+  assert.equal(itemLinks("universe:lead-x", { for_page: "javascript:x" }, B).forPage, "");
+});
