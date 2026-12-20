@@ -12,7 +12,7 @@ import { applyQueue, load as loadCache, position, pullPath, save as saveCache, t
 import { clampLine, keyAction, positionBody, shouldSend } from "../prompterKeys";
 import { HOTKEY, advance, cueLabel, cueMs, fontLabel, nextCount, speedLabel, stepFont, stepSpeed, transportKey, type Act } from "../transport";
 import { follow } from "../follow";
-import { itemLinks, FOR_PAGE, LIVE_DEMO, SYSTEM_DESIGN, UNIVERSE, type ItemLinks } from "../itemLinks";
+import { itemLinks, forPageUrl, FOR_PAGE, LIVE_DEMO, SYSTEM_DESIGN, UNIVERSE, type ItemLinks } from "../itemLinks";
 import { useListen } from "../voice";
 import { Chip, TimelineDrawer } from "../components/VideoDrawer";
 import { applyStatus, isDrawerKey, isOpen, loadDrawer, saveDrawer, setOpen, type StatusMap } from "../videoStatus";
@@ -44,7 +44,7 @@ const openUrl = async (url: string) => {
   if (typeof window !== "undefined") window.open(url, "_blank", "noopener");
 };
 function useItemLinks(id: string): ItemLinks {
-  const [l, setL] = useState<ItemLinks>({ systemDesign: "", demo: "", universe: false, universeUrl: "", forPage: "" });
+  const [l, setL] = useState<ItemLinks>({ systemDesign: "", demo: "", universe: false, universeUrl: "" });
   useEffect(() => {
     setL(itemLinks(id, null, TAILNET)); if (!id) return; let off = false;
     call("/queue", undefined, 8000).then(d => { const it = (d?.items ?? []).find((x: any) => x?.id === id); if (!off) setL(itemLinks(id, it ? { ...it.meta, source: it.source } : null, TAILNET)); }).catch(() => {});
@@ -200,7 +200,7 @@ export default function LaptopPrompter() {
     <View className="flex-1" style={{ minHeight: 0 }}>
       <View className="flex-row items-center gap-3 border-b border-border px-4 py-2">
         <View className="min-w-0 flex-1"><View className="flex-row items-center gap-2"><Text className="min-w-0 shrink text-[17px] font-semibold" numberOfLines={1}>{v?.label || v?.title || "Prompter"}</Text>{!!v?.id && <Chip id={v.id} e={vs[v.id]} />}</View><Text className="text-[13px] text-muted-foreground">{script} · {cueLabel(cur, lines.length)}{playing ? " · playing" : ""}{words ? " · " + words : ""}</Text></View>
-        {[[UNIVERSE + " ↗", links.universe ? links.universeUrl : ""], [FOR_PAGE + " ↗", links.forPage], [LIVE_DEMO, links.demo], [SYSTEM_DESIGN, links.systemDesign]].filter(x => x[1]).map(([t, u]) => (
+        {[[UNIVERSE + " ↗", links.universe ? links.universeUrl : ""], [FOR_PAGE + " ↗", forPageUrl(vs[v?.id || ""])], [LIVE_DEMO, links.demo], [SYSTEM_DESIGN, links.systemDesign]].filter(x => x[1]).map(([t, u]) => (
           <Pressable key={t} accessibilityRole="link" accessibilityLabel={t} onPress={() => openUrl(u)} {...({ dataSet: { hit: "1" }, title: u } as any)} className="rounded-md border border-primary px-3 py-1">
             <Text className="text-[14px] font-semibold text-primary">{t}</Text>
           </Pressable>))}

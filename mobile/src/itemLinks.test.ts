@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { itemLinks, LIVE_DEMO, SYSTEM_DESIGN } from "./itemLinks";
+import { itemLinks, forPageUrl, LIVE_DEMO, SYSTEM_DESIGN } from "./itemLinks";
 
 const B = "http://srv:18787/";
 test("button names are the standard pair", () => { assert.equal(LIVE_DEMO, "Live demo"); assert.equal(SYSTEM_DESIGN, "System design"); });
@@ -43,8 +43,10 @@ test("Universe link is the module page of the script's set; course versions shar
   assert.equal(itemLinks("universe:eagle-course-1-v2-course-intro", {}, B).universeUrl, "https://universe.utopiamodels.ai/module/universe%3Aeagle-course-1");
   assert.equal(itemLinks("fd-1", {}, B).universeUrl, "");
 });
-test("FOR page link is meta.for_page, https only, never derived from the id", () => {
-  assert.equal(itemLinks("universe:lead-cincinnatichildrens", { for_page: "https://tyleryouk.com/for/cincinnati-childrens" }, B).forPage, "https://tyleryouk.com/for/cincinnati-childrens");
-  assert.equal(itemLinks("universe:lead-mastra", {}, B).forPage, "");
-  assert.equal(itemLinks("universe:lead-x", { for_page: "javascript:x" }, B).forPage, "");
+test("FOR page link is the status entry's for_page (resolved by Universe), https only, never read from the item's meta or derived from the id", () => {
+  assert.equal(forPageUrl({ for_page: "https://tyleryouk.com/for/cincinnati-childrens" }), "https://tyleryouk.com/for/cincinnati-childrens");
+  assert.equal(forPageUrl({}), "");
+  assert.equal(forPageUrl(undefined), "");
+  assert.equal(forPageUrl({ for_page: "javascript:x" }), "");
+  assert.equal("forPage" in itemLinks("universe:lead-x", { for_page: "https://tyleryouk.com/for/x" }, B), false);
 });

@@ -27,8 +27,10 @@ TTL = 8.0               # seconds a snapshot is reused: a toggle never waits on 
 RENDER_TARGET_MIN = 10  # Tyler 12-13: a take is a finished video 10 minutes later
 FILLERS = {"um", "umm", "uh", "uhh", "er", "erm", "hmm"}
 
-# the chip vocabulary, least to most advanced (mobile/src/videoStatus.ts holds the same list, labels and shapes)
-STATUSES = ("not_recorded", "recorded", "cut", "broll", "render", "qa_held", "qa_pass", "final", "shown", "kept", "redo")
+# the ONE chip vocabulary (mobile/src/videoStatus.ts holds the same list, labels and shapes): where the take is on its way from Tyler's recording to a video.
+# Tyler 12-20: "does QA held mean I recorded it and now it's up to the fleet?" Yes, so the chip says where the fleet has it (Rendering, In Review), never a hold:
+# a failed check, a stale preview or a missing B-roll is the fleet's to fix and is never a state Tyler sees. `stopped` is the one that asks him (finish the script).
+STATUSES = ("not_recorded", "stopped", "uploading", "rendering", "in_review", "ready", "sent", "redo")
 
 _lock = threading.Lock()
 _snap: dict = {"at": 0.0, "rows": {}, "recs": {}, "played": {}, "words": {}, "ok": False, "error": "not read yet"}
@@ -42,7 +44,7 @@ def _get_json(url: str, timeout: float = 2.5):
 
 def read_state() -> dict:
     """One fresh read of the pipeline: {rows: {id: row}, recs: {id: [take record, newest last]}, played: {id: record}, ok, error}."""
-    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "setmap": {}, "store": set(), "ok": True, "error": ""}
+    out: dict = {"at": time.time(), "rows": {}, "recs": {}, "played": {}, "setmap": {}, "store": set(), "sent": set(), "ok": True, "error": ""}
     try:
         u = _get_json(API + "/api/universe")
         out["rows"] = {r["id"]: r for r in u.get("rows", []) if r.get("id")}
@@ -60,6 +62,8 @@ def read_state() -> dict:
         for v in (json.loads((STATE / "videos.json").read_text()).get("videos") or []):
             if isinstance(v, dict) and v.get("id"):
                 out["store"].add(v["id"])
+                if isinstance(v.get("send"), dict) and v["send"].get("state") == "Sent":
+                    out["sent"].add(v["id"])
                 if isinstance(v.get("played"), dict):
                     out["played"][v["id"]] = v["played"]
     except (OSError, ValueError):
@@ -141,34 +145,48 @@ def _qa(last: dict, row: dict | None) -> str | None:
     return None
 
 
-def status_of(item: dict, row: dict | None, recs: list[dict], played: dict | None, has_file: bool | None = None) -> str:
-    """The most advanced stage this script has reached. A redo or a keep is Tyler's verdict and wins; then the laptop showing, the final cut, QA, and so on back."""
+def stopped_of(last: dict) -> dict | None:
+    """{"line": N, "of": M} when the newest take left lines of the script unread: the first line missing from every take (universe_pipe's multitake merge writes
+    missing_lines and multitake.n_lines); the older records said stopped_at {line, of} or first_missing_line with coverage.n_lines. None for a complete take."""
+    n = (last.get("multitake") or {}).get("n_lines") or (last.get("coverage") or {}).get("n_lines")
+    ml = [x for x in (last.get("missing_lines") or []) if isinstance(x, int)]
+    if ml:
+        return {"line": min(ml), "of": n}
+    sa = last.get("stopped_at")
+    if isinstance(sa, dict) and sa.get("line"):
+        return {"line": int(sa["line"]), "of": sa.get("of") or n}
+    if last.get("state") == "incomplete" and last.get("first_missing_line"):
+        return {"line": int(last["first_missing_line"]), "of": n}
+    return None
+
+
+def status_of(item: dict, row: dict | None, recs: list[dict], has_file: bool | None = None, sent: bool = False) -> str:
+    """The one status: Tyler's own marks first (Sent, Redo, Kept), then an incomplete take, then how far the newest take has got through the fleet:
+    uploading (recorded, not in the pipeline yet) -> rendering -> in_review (rendered; the fleet's checks and review have not passed, whatever they found) -> ready."""
     take = item.get("take") or {}
+    if sent:
+        return "sent"
     if item.get("state") == "redo":
         return "redo"
     if (take.get("verdict") or "").lower() in ("keep", "kept"):
-        return "kept"
+        return "ready"
     last = (real_takes(recs) or [{}])[-1]
-    gone = bool(last.get("render_gone"))   # the render file was deleted: nothing it produced counts
+    if last and stopped_of(last):
+        return "stopped"
+    gone = bool(last.get("render_gone"))   # the render file was deleted: nothing it produced counts, the fleet renders it again
     qa = None if gone else _qa(last, row if has_file is not False else None)
     has_video = bool(row and row.get("video_url") and not row.get("error")) and has_file is not False and not gone
-    if played and played.get("played") and has_video:
-        return "shown"
-    if has_video and qa == "pass":
-        return "final"
-    if qa == "held":
-        return "qa_held"
-    if last.get("state") in ("rendered", "reviewed") and qa == "pass":
-        return "qa_pass"
-    stages = last.get("stages") or {}
-    if last.get("state") == "rendering" or "render" in stages:
-        return "render"
-    if "broll" in stages:
-        return "broll"
-    if "cut" in stages:
-        return "cut"
-    if last or item.get("state") == "recorded" or (row or {}).get("takes"):
-        return "recorded"
+    if last:
+        stages = last.get("stages") or {}
+        if gone or last.get("state") == "rendering" or ({"cut", "broll"} & set(stages) and "render" not in stages):
+            return "rendering"
+        if last.get("state") in ("rendered", "reviewed") or "render" in stages:
+            return "ready" if has_video and qa == "pass" else "in_review"
+        return "uploading"
+    if has_video:      # a video Universe holds with no take of Tyler's here (an agent-made cut): the same two states
+        return "ready" if qa == "pass" else "in_review"
+    if item.get("state") == "recorded" or (row or {}).get("takes"):
+        return "uploading"
     return "not_recorded"
 
 
@@ -236,11 +254,10 @@ def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | No
     else:
         used = [c for c in (t.get("screen_clips") or []) if str(c.get("id")) in reg["clips"]] if last and not gone else []
         total = len(reg["clips"])
-        br = next((c for c in gate.get("checks") or [] if c.get("name") == "broll_matches_video_type"), None)
         bits = [f"set {reg['set']}", f"shots {len(used)} of {total}" if last and not gone else f"{total} clips registered, none rendered yet"]
         if t.get("look") and not gone:
             bits.insert(0, f"look {t['look']}")
-        rows.append(_stage("broll", "B-roll", "held" if br and br.get("ok") is False else ("done" if used and len(used) >= total else "pending"), " · ".join(bits), shots=[len(used), total]))
+        rows.append(_stage("broll", "B-roll", "done" if used and len(used) >= total else "pending", " · ".join(bits), shots=[len(used), total]))
     # 5 render
     if gone:
         rows.append(_stage("render", "Render", "pending", "no render yet (the last render file is gone)"))
@@ -248,44 +265,33 @@ def stage_rows(item: dict, row: dict | None, recs: list[dict], played: dict | No
         mins = round(t["take_to_tab_s"] / 60, 1)
         over = mins > RENDER_TARGET_MIN
         sb = f" · sandbox {round(t['remote_s'])} s" if isinstance(t.get("remote_s"), (int, float)) else ""
-        rows.append(_stage("render", "Render", "held" if over else "done", f"{mins} min from the take to the video (target {RENDER_TARGET_MIN}){' · over target' if over else ''}{sb}", minutes=mins, target=RENDER_TARGET_MIN))
+        rows.append(_stage("render", "Render", "done", f"{mins} min from the take to the video (target {RENDER_TARGET_MIN}){' · over target' if over else ''}{sb}", minutes=mins, target=RENDER_TARGET_MIN))
     elif last and last.get("state") == "rendering":
         rows.append(_stage("render", "Render", "pending", "rendering now"))
     else:
         rows.append(_stage("render", "Render", "untracked" if last else "pending", UNTRACKED if last else "waits for a take"))
-    # 6 QA
+    # 6 review: the fleet's checks and AI review. A failing check is the fleet's to fix and reads "in review", never a hold (Tyler 12-20)
     qa = None if gone else _qa(last or {}, row)
     rv = (last or {}).get("review") or ({} if gone else (row or {}).get("review")) or {}
-    reasons = [] if gone else list(rv.get("reasons") or (row or {}).get("review_notes") or [])
-    failed = list((last or {}).get("qa_failed") or [])
     if gone:
-        rows.append(_stage("qa", "QA", "pending", "no render yet", failed=[], notes=[]))
-    elif qa in ("pass", "held"):
-        bits = [f"QA {qa}"]
-        if failed:
-            bits.append("failing: " + "; ".join(failed)[:400])
-        if rv.get("score") is not None:
-            bits.append(f"review {rv['score']}/10" + (f" ({rv.get('verdict')})" if rv.get("verdict") else ""))
-        if reasons and not failed:
-            bits.append("notes: " + "; ".join(dict.fromkeys(reasons))[:300])
-        rows.append(_stage("qa", "QA", "done" if qa == "pass" else "held", " · ".join(bits), failed=failed, notes=reasons))
-    elif row and row.get("verdict") in ("pass", "held") and not last:
-        rows.append(_stage("qa", "QA", "done" if row["verdict"] == "pass" else "held", f"review {row['verdict']}" + (f" {row['score']}/10" if row.get("score") is not None else "") + (" · " + "; ".join(dict.fromkeys(reasons))[:300] if reasons else ""), failed=failed, notes=reasons))
+        rows.append(_stage("qa", "Review", "pending", "no render yet"))
+    elif qa == "pass":
+        rows.append(_stage("qa", "Review", "done", "passed" + (f" · review {rv['score']}/10" if rv.get("score") is not None else "")))
+    elif last or (row and row.get("verdict")):
+        rows.append(_stage("qa", "Review", "pending", "in review: the fleet is checking the video"))
     else:
-        rows.append(_stage("qa", "QA", "untracked" if last else "pending", UNTRACKED if last else "waits for a render"))
+        rows.append(_stage("qa", "Review", "pending", "waits for a render"))
     # 7 played on the laptop
     if gone:
         rows.append(_stage("played", "Played on laptop", "pending", "no render yet"))
     elif played and played.get("played"):
         rows.append(_stage("played", "Played on laptop", "done", f"opened on the laptop {played.get('at', '')}".strip()))
-    elif played:
-        rows.append(_stage("played", "Played on laptop", "held", f"tried {played.get('at', '')}, did not open: {str(played.get('error') or 'no proof')[:120]}"))
     else:
         rows.append(_stage("played", "Played on laptop", "pending", "not played yet (a passed render opens on the laptop by itself)" if qa == "pass" else "waits for a passing render"))
     # 8 verdict
     v = (take.get("verdict") or "").lower()
     if item.get("state") == "redo":
-        rows.append(_stage("verdict", "Verdict", "held", "redo" + (f": {item['redo']}" if item.get("redo") else "")))
+        rows.append(_stage("verdict", "Verdict", "done", "redo" + (f": {item['redo']}" if item.get("redo") else "")))
     elif v in ("keep", "kept"):
         rows.append(_stage("verdict", "Verdict", "done", "kept"))
     else:
@@ -322,7 +328,7 @@ def thumb_file(item_id: str) -> Path | None:
 
 
 UNIVERSE_SITE = os.environ.get("EAGLE_LIVE_UNIVERSE_SITE", "https://universe.utopiamodels.ai").rstrip("/")
-FINISHED = ("final", "shown", "kept")   # a rendered cut that passed, was shown, or was kept: Universe owns it from here, the queue keeps only what is still to record
+FINISHED = ("ready", "sent")   # a rendered cut that passed (or that Tyler kept) and what went out: Universe owns it from here, the queue keeps only what is still to record
 
 
 def canon_id(item_id: str) -> str:
@@ -390,12 +396,17 @@ def statuses(items: list[dict], snap: dict | None = None) -> dict:
     out = {}
     for it in items:
         row = _row_of(s["rows"], it["id"])
-        st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), s["played"].get(it["id"]), _media(row, "file") is not None)
+        st = status_of(it, row, live_recs(s["recs"].get(it["id"], [])), _media(row, "file") is not None, canon_id(it["id"]) in s.get("sent", set()) or it["id"] in s.get("sent", set()))
         e: dict = {"status": st, "finished": st in FINISHED, "url": None}
+        if st == "stopped":
+            e.update(stopped_of((real_takes(live_recs(s["recs"].get(it["id"], []))) or [{}])[-1]) or {})
+        own = s["rows"].get(it["id"]) or s["rows"].get(canon_id(it["id"])) or {}
+        if own.get("for_page"):      # the FOR page Universe resolved for this script (eagle/universe/for_pages.py): read from its row, never a field typed on the queue item
+            e["for_page"] = own["for_page"]
         sid = resolve_set(it["id"], s.get("setmap"), it.get("meta"), s.get("store") or set())
         if row or canon_id(it["id"]) in (s.get("setmap") or {}) or sid in (s.get("store") or set()):
             e["url"] = set_url(it["id"], s.get("setmap"), it.get("meta"), s.get("store") or set())
-        if st in ("final", "shown", "kept") and _media(row, "file"):
+        if st in FINISHED and _media(row, "file"):
             e.update(length_s=row.get("length_s"), video=True, thumb=bool(_media(row, "thumb")))
         out[it["id"]] = e
     return {"ok": True, "now": time.time(), "statuses": out, "fresh": s["ok"], **({"error": s["error"]} if not s["ok"] else {}), "read_at": s["at"]}
@@ -407,9 +418,9 @@ def timeline(item: dict, script_info: dict, snap: dict | None = None) -> dict:
     last = (real_takes(recs) or [{}])[-1]
     words = words_of_take(last["take_id"]) if last.get("take_id") else None
     has_file = bool(_media(row, "file"))
-    st = status_of(item, row, recs, played, has_file)
+    st = status_of(item, row, recs, has_file, canon_id(item["id"]) in s.get("sent", set()) or item["id"] in s.get("sent", set()))
     video = None
-    if has_file and st in ("final", "shown", "kept"):
+    if has_file and st in FINISHED:
         video = {"length_s": row.get("length_s"), "thumb": bool(_media(row, "thumb")), "score": row.get("score")}
     return {"ok": True, "id": item["id"], "status": st, "video": video, "stages": stage_rows(item, row, recs, played, words, script_info, broll_registry(item["id"])),
             "findings": findings_of(recs), "fresh": s["ok"], **({"error": s["error"]} if not s["ok"] else {}), "read_at": s["at"]}
