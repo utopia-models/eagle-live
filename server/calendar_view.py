@@ -5,7 +5,7 @@ EAGLE_LIVE_CAL_CMD / EAGLE_LIVE_CAL_EVENTS_FILE; see providers.py) and answers t
 
   ?days=7          how many days from the start (1..31, default 7)
   ?from=YYYY-MM-DD the first day (default today in the zone)
-  ?tz=<IANA zone>  the zone the days and times are in (default EAGLE_LIVE_TZ, else this machine's zone)
+  ?tz=<IANA zone>  the zone the days and times are in (default EAGLE_LIVE_TZ, else Africa/Cairo)
 
   {ok, calendar: "ok"|"none"|"unreadable", source: ics|json|cmd|module|none, tz, from, to,
    days: [{date: "YYYY-MM-DD", label: "Thu 11 Dec", today: bool, events: [{summary, start, end, all_day, status, time,
@@ -83,7 +83,7 @@ def _people(e: dict) -> list[str]:
 
 
 def _zone(name: str | None) -> dt.tzinfo:
-    name = (name or os.environ.get("EAGLE_LIVE_TZ") or "").strip()
+    name = (name or os.environ.get("EAGLE_LIVE_TZ") or "Africa/Cairo").strip()   # Cairo unless told otherwise (fleet#17412)
     if name:
         try:
             from zoneinfo import ZoneInfo

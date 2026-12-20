@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { cairoClock } from "../time";
 import { Linking, Pressable, TextInput, View } from "react-native";
 import { Text } from "../components/ui/text";
 import { call } from "../api";
@@ -16,7 +17,7 @@ export type RunDown = { blocks: Block[]; now: string | null; next: string | null
 const KIND: Record<string, string> = { terac: "Terac", handshake: "Handshake", vsl: "VSL", lead_video: "Lead video", account_video: "Account video",
   network_video: "Network video", loan: "Loan", signing: "Signing", call: "Call", task: "Task" };
 export const usd = (n: number) => (n ? "$" + (Number.isInteger(n) ? n : n.toFixed(2)) : "");
-const clock = (t: number) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Cairo" });   // Cairo, like the rest of the Session tab
+const clock = (t: number) => cairoClock(t);   // Cairo, like the rest of the Session tab
 
 function Ready({ b }: { b: Block }) {
   const r = b.ready, bits: string[] = [];

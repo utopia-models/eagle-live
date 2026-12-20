@@ -519,7 +519,7 @@ function callsRender(st, now, clearedAt) {
   const e = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), cut = clearedAt || 0;
   const mode = st && CALLS_MODES[st.mode] ? st.mode : "copilot", quiet = mode === "listen";   // listen-only: a card is never drawn, whatever arrives
   const lines = ((st && st.transcript) || []).filter(l => l.t > cut), cards = quiet ? [] : ((st && st.cards) || []).filter(c => c.t > cut);
-  const hm = t => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const hm = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" });   // Cairo time (fleet#17412)
   const last = Math.max(0, ...lines.map(l => l.t), ...cards.map(c => c.t));
   const open = cards.filter(c => !c.used).reverse(), usedN = cards.length - open.length;   // newest first; the first is the current card
   return {
@@ -1303,7 +1303,7 @@ async function loadApproval() { await readPanel("approval", "approval", m => ({ 
 // the browser (the app's open_url command; a plain page uses window.open).
 let calData = null, calErr = "", calAt = 0, calBusy = "", calMsg = "", calPast = null, calOpenRec = null;
 const calDismissed = new Set(), CAL_ALERT_MS = 60000;
-const calZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+const calZone = () => "Africa/Cairo";   // Cairo, whatever zone this machine is in (fleet#17412)
 const calAttr = v => esc(v).replace(/"/g, "&quot;");
 async function calLoad() {
   try {
@@ -1317,7 +1317,7 @@ async function calLoadPast() {
   if (mode === "cal") calDraw();
 }
 function calOpen() { calDraw(); if (Date.now() - calAt > 30000) calLoad(); calLoadPast(); }
-const calWhen = ep => { try { return new Date(ep * 1000).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
+const calWhen = ep => { try { return new Date(ep * 1000).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" }); } catch { return ""; } };
 function calDraw() {
   const el = $("p-cal"), top = el.scrollTop, d = calData;
   let h = "";
@@ -1334,7 +1334,7 @@ function calDraw() {
         + (e.join_url ? `<button class="joinbtn" data-join="${calAttr(e.id)}"${calBusy ? " disabled" : ""}>${calBusy === e.id ? "Joining…" : "Join"}</button>` : "") + `</div>`;
     }
   }
-  if (d && d.calendar === "ok") h += `<div class="note">Times in ${esc(d.tz)} · declined events, focus time and out of office are hidden · read only · updated ${new Date(calAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>`;
+  if (d && d.calendar === "ok") h += `<div class="note">Times in ${esc(d.tz)} · declined events, focus time and out of office are hidden · read only · updated ${new Date(calAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" })}</div>`;
   h += `<h3>Past calls</h3>`;
   if (calPast === null) h += `<div class="note">reading past calls…</div>`;
   else if (!calPast.length) h += `<div class="note">No recorded calls yet. A call you join from here is recorded and listed here.</div>`;

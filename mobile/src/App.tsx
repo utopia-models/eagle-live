@@ -91,6 +91,10 @@ function Shell() {
     rd(); const t = setInterval(rd, 5000); return () => { off = true; clearInterval(t); };
   }, []);
   const desk = isDesktop();
+  // What is on screen now: the live call, else the queue job; one line, cut with an ellipsis, never over the tabs.
+  const onScreen = (cls: string) => !!liveCall
+    ? <Text numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={"Call " + liveCall} {...({ title: "Call " + liveCall } as any)} className={cn(cls, "text-[11px] font-semibold text-white/85")}>Call · {liveCall}</Text>
+    : jobId ? <Text numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={"Job " + jobId} {...({ title: "Job " + jobId } as any)} className={cn(cls, "text-[11px] text-white/60")}>Job {jobId}</Text> : null;
   // Cluely's shape: a pill (logo, tabs, menu) and ONE glass card under it, 6 px apart. It fills the window: no width cap, no bars (Tyler 12-10).
   return (
     <View className={desk ? "flex-1" : "flex-1 bg-background"} style={{ paddingTop: (Platform.OS === "web" ? 0 : insets.top) + 6, paddingBottom: insets.bottom + 6, paddingHorizontal: 6, gap: 6 }}>
@@ -103,14 +107,15 @@ function Shell() {
             </Pressable>
           ))}
         </View>
-        {!!liveCall ? <Text numberOfLines={1} accessibilityLabel={"Call " + liveCall} {...({ title: "Call " + liveCall } as any)} className="mr-2 max-w-[260px] text-[11px] font-semibold text-white/85">Call · {liveCall}</Text>
-          : !!jobId && <Text numberOfLines={1} accessibilityLabel={"Job " + jobId} {...({ title: "Job " + jobId } as any)} className="mr-2 max-w-[260px] text-[11px] text-white/60">Job {jobId}</Text>}
+        {desk && onScreen("mr-2 max-w-[260px] shrink")}
         {desk && interact !== null && <Text className="mr-1 text-[11px] text-muted-foreground">{interact ? "Interact · Alt+C" : "Click-through · Alt+C"}</Text>}
         {desk && (
           <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(m => !m)} className="mr-1 h-8 w-8 items-center justify-center rounded-full" style={greyFill}><Text className="text-[16px] font-bold leading-4 text-white">⋯</Text></Pressable>
         )}
         {desk && <WindowButtons />}
       </View>
+      {/* On the phone the six tabs fill the pill, so the job or call name sits on its own line under it, cut with an ellipsis (fleet#17412: it covered the tabs at 390 px). */}
+      {!desk && (liveCall || jobId) ? <View className="px-3" style={{ marginTop: -2 }}>{onScreen("w-full")}</View> : null}
       {menu && desk && (
         <View {...ds({ hit: "1" })} className="absolute right-[10px] top-[62px] z-50 w-56 rounded-2xl p-1.5" style={glass}>
           {([["Hide Eagle Live", "Alt+V", () => winCtl("hide")], [interact === true ? "Back to click-through" : "Interact (click Eagle Live)", "Alt+C", () => winCtl("interact")], ["Quit Eagle Live", "", () => winCtl("quit")]] as const).map(([l, k, f]) => (

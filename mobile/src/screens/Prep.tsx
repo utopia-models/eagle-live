@@ -13,7 +13,8 @@ import { getKv, setKv } from "../db";
 import Debrief from "./Debrief";
 import { useArrowScroll } from "../arrowScroll";
 import { Md } from "../components/Md";
-import { briefTitle, useCalls , cairo24 } from "../calls";
+import { briefTitle, useCalls } from "../calls";
+import { cairo24, cairoWhen } from "../time";
 import MockRoom from "./MockRoom";
 import { history, type RunRow } from "../debrief";
 import { answerText, cardFor, whoLine, showDrill, showStartMock, storyQA, countdown, nextTap, NO_PACK_LINE, dueSummary, coverage, drillQueue, grade, host, mockQueue, mockSeconds, secondsLeft, clockLabel, sourced, web, webSources, type Card as StoryCard, type DrillState, type NextInterview, type PackFull, type Question } from "../prep";
@@ -120,8 +121,8 @@ function Home({ rows, next, err, open, brief, title }: { rows: Row[] | null; nex
             {more && !n.venue && (
               <View className="mt-1 gap-0.5" accessibilityLabel="Event details">
                 <Text className="text-sm">{n.summary}</Text>
-                <Text className="text-sm text-muted-foreground">Starts {new Date(n.start).toLocaleString()}</Text>
-                <Text className="text-sm text-muted-foreground">Ends {new Date(n.end).toLocaleString()}</Text>
+                <Text className="text-sm text-muted-foreground">Starts {cairoWhen(n.start)}</Text>
+                <Text className="text-sm text-muted-foreground">Ends {cairoWhen(n.end)}</Text>
                 <Text className="text-sm font-semibold">{NO_PACK_LINE}.</Text>
                 <Text className="text-xs text-muted-foreground">{n.requested || filed ? "Request filed." : "Filing the request..."}</Text>
               </View>
@@ -210,7 +211,7 @@ function Card({ venue, back }: { venue: string; back: () => void }) {
       )}
       {(() => { const hh = history(past, venue); return !!hh.runs.length && (
         <Sec title="Mock history" className="flex-none">
-          {[...hh.runs].reverse().map(r => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`Open debrief ${r.verdict}`} onPress={() => setDebrief(r.id)} className="flex-row items-center justify-between border-t border-border py-1.5"><Text className="text-[13px] font-semibold">{r.verdict}</Text><Text className="text-xs text-muted-foreground">{r.started_at ? new Date(r.started_at * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</Text></Pressable>)}
+          {[...hh.runs].reverse().map(r => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`Open debrief ${r.verdict}`} onPress={() => setDebrief(r.id)} className="flex-row items-center justify-between border-t border-border py-1.5"><Text className="text-[13px] font-semibold">{r.verdict}</Text><Text className="text-xs text-muted-foreground">{r.started_at ? cairoWhen(r.started_at) : ""}</Text></Pressable>)}
           {hh.trend && <Text className="text-xs text-muted-foreground">{hh.trend === "up" ? "Improving" : hh.trend === "down" ? "Slipping" : "Level"} since the last mock.</Text>}
         </Sec>
       ); })()}

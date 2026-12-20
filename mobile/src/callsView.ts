@@ -1,3 +1,4 @@
+import { cairo24, cairoClock } from "./time";
 // The Calls view model: a pure port of callsRender in app/ui/app.html (same rules, no HTML). The server owns the state (GET /calls/state); this only shapes it.
 export type Line = { id: number; t: number; speaker: string; text: string; final?: boolean };
 export type Card = { id: number; t: number; asked?: string; say?: string; next?: string; source?: string; used?: boolean; kind?: string; line_id?: number; supersedes?: number; superseded?: boolean };
@@ -47,7 +48,7 @@ export function view(st: CallsState | null, now: number, lastOk = 0) {
 }
 /** The brief's own title: its first markdown heading, else the call title. */
 export const briefTitle = (brief: string, fallback = "") => (brief.match(/^\s*#{1,3}\s+(.+)$/m)?.[1] ?? fallback).replace(/\*\*/g, "").trim();
-export const clockOf = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+export const clockOf = (t: number) => cairoClock(t);
 
 /** A small markdown reader for briefs and prep packs: # ## ### headings, - bullets, **bold** runs, paragraphs. */
 export type Block = { k: "h1" | "h2" | "h3" | "li" | "p"; t: string };
@@ -60,6 +61,5 @@ export function blocks(md: string): Block[] {
   return out;
 }
 
-/** 24-hour clock in Cairo for call and prep times (Tyler 12-19: Saturday 18:00, never 06:00 PM). */
-export const cairo24 = (d: Date, weekday = false) =>
-  d.toLocaleString("en-GB", { ...(weekday ? { weekday: "short" as const } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" });
+/** 24-hour clock in Cairo for call and prep times (one shared formatter, ./time). */
+export { cairo24 };

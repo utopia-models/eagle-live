@@ -8,6 +8,7 @@ import { rowStep } from "../arrowScrollKeys";
 import Rundown from "./Rundown";
 import { briefTitle, useCalls } from "../calls";
 import { goTab } from "../nav";
+import { cairoClock } from "../time";
 
 type Ev = { t: number; hm: string; day?: string; kind: string; text: string; full?: string; ref?: string; link?: string };
 type Line = { text: string; ref?: string; link?: string };
@@ -17,7 +18,7 @@ const evKey = (e: Ev) => e.t + "|" + e.text;
 const open = (url?: string) => { if (url) Linking.openURL(url); };
 const TAG: Record<string, string> = { send: "SENT", take: "TAKE", pr: "PR", card: "CARD" };
 type Item = { id: string; title: string; detail: string; done: boolean };
-const clock = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+const clock = (t: number) => cairoClock(t);   // Cairo time, whatever zone the device is in
 type View_ = { plan: boolean; title?: string; goal?: string; since?: number | null; with?: string; now?: string; items?: Item[]; current?: number | null; end?: { calls_booked: number; paid_started: number; videos_recorded: number } };
 const ago = (t: number) => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 
