@@ -2493,7 +2493,10 @@ async def web_app(req):
     if base not in f.parents and f != base or not f.is_file():
         f = base / "index.html"   # single-page app: any other path is the shell
     ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-    return web.Response(body=f.read_bytes(), content_type=ctype.split(";")[0], headers={"Cache-Control": "no-cache"})
+    hashed = "/_expo/static/" in str(f) or f.suffix in (".ttf", ".woff2", ".png")      # content-hashed names never change: cache them for a year (12-21: a 3.2 MB bundle re-downloaded every launch took 60 s+ on hotel Wi-Fi, Eagle Live stayed black)
+    r = web.Response(body=f.read_bytes(), content_type=ctype.split(";")[0], headers={"Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache"})
+    r.enable_compression()      # gzip/deflate when the client asks: the JS bundle shrinks about 4x
+    return r
 
 
 async def ui_file(req):
