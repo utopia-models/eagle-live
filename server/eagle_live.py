@@ -6,7 +6,7 @@ call transcript (ME / THEM lines), short bullets to say next, a status line, and
 does the listening and the thinking (an agent, a script, a person with curl) posts to this API, and
 every window on /feed redraws. The full contract is docs/openapi.yaml; connectors/ has an MCP client.
 
-  HTTP  GET  /health                         server state (the desktop app polls it); "ui": {commit, hash} of app/ui
+  HTTP  GET  /health                         server state (the desktop app polls it); "commit" (the process's start commit), "ui": {commit, hash} of app/ui (commit read from disk)
         GET  /ui/<file>  the app's page (app/ui/*), read from disk on every request: UI changes need no app rebuild
         POST /call/start  {"call_id"?, "title"?}     POST /call/end
         POST /lines       {"ch": "me"|"them", "text", "final"?: true, "t_audio_end"?}   one line or {"lines": [...]}
@@ -2444,7 +2444,7 @@ async def llm_settings(req):
 
 async def health(req):
     c = S(req.app).call
-    return web.json_response({"ok": True, "recording": REC.get("take"), "call": c.id if c else None,
+    return web.json_response({"ok": True, "commit": PROCESS_COMMIT, "recording": REC.get("take"), "call": c.id if c else None,
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
                               "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
                               "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
@@ -2480,6 +2480,9 @@ def git_head(root: Path = ROOT) -> str | None:
     except (OSError, IndexError):
         pass
     return None
+
+
+PROCESS_COMMIT = git_head()   # the commit this process started from: /health "commit" (ui.commit is read from disk, so it moves at a pull; this does not)
 
 
 def web_bundle() -> str:
