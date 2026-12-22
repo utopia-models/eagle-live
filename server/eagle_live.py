@@ -1672,7 +1672,8 @@ def queue_load() -> dict:
         q = json.loads(queue_path().read_text())
         if isinstance(q.get("items"), list):
             return {"items": q["items"], "current": q.get("current"), "seq": int(q.get("seq", 0)), "rev": int(q.get("rev", q.get("seq", 0))),
-                    "pin": q["pin"] if isinstance(q.get("pin"), str) else None}
+                    "pin": q["pin"] if isinstance(q.get("pin"), str) else None,
+                    "pin_at": float(q.get("pin_at") or time.time()) if isinstance(q.get("pin"), str) else None}   # a pin from before spec 002 counts from now
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     return {"items": [], "current": None, "seq": 0, "rev": 0, "pin": None}
@@ -1874,8 +1875,11 @@ async def queue_put(req):
     if len({r["id"] for r in rows}) != len(rows):
         return bad("duplicate id in items")
     q = queue_load()
-    if q.get("pin") and any(r["id"] != q["pin"] for r in rows):   # single-script mode: no feed may add another script until it is released
-        return bad(f'the queue is pinned to {q["pin"]}: release it with POST /queue/pin {{"id": null}}', 409)
+    log_event({"t": time.time(), "ev": "queue_write", "agent": req.headers.get("X-Eagle-Live-Agent", "")[:40], "source": source,
+               "ids": [r["id"] for r in rows][:20]})
+    pin = pin_holds(q, b, req)
+    if pin and any(r["id"] != pin for r in rows):   # single-script mode: no feed may add another script until it is released
+        return bad(f'the queue is pinned to {pin}: release it with POST /queue/pin {{"id": null}}, or send "force": true', 409)
     old = {it["id"]: it for it in q["items"]}
     for r in rows:
         was = old.get(r["id"])
@@ -2023,7 +2027,7 @@ async def queue_pin(req):
     it = next((x for x in q["items"] if x["id"] == b["id"]), None)
     if not it:
         return bad("no such script in the queue", 404)
-    q["items"], q["pin"] = [it], it["id"]
+    q["items"], q["pin"], q["pin_at"] = [it], it["id"], time.time()
     queue_save(q)
     r = await queue_go(req) if q["current"] != it["id"] else None
     return r if r is not None else web.json_response(queue_head(queue_load()))
@@ -2043,6 +2047,27 @@ async def queue_clear(req):
 GO_CIDS: dict = {}   # client id -> the answer it got: a retried press (same cid) is answered again, never applied twice
 
 
+PIN_TTL_S = 30 * 60   # spec 002: a pin lasts 30 minutes at most
+
+
+def pin_holds(q: dict, b: dict, req) -> str | None:
+    """Spec 002 (Tyler 12-22: Eagle and Thoth have full access to Eagle Live): the pin that still holds, or None. A pin older
+    than PIN_TTL_S expires, and a write-secret holder that sends {"force": true} releases it, so no agent blocks another.
+    Prior art: lease expiry (Kubernetes Lease, etcd TTL locks)."""
+    p = q.get("pin")
+    if not p:
+        return None
+    old = time.time() - float(q.get("pin_at") or 0) > PIN_TTL_S
+    if old or (b.get("force") is True and write_allowed(req)):
+        q["pin"] = None
+        q.pop("pin_at", None)
+        queue_save(q)
+        log_event({"t": time.time(), "ev": "queue_pin_released", "id": p, "why": "expired" if old else "force",
+                   "agent": req.headers.get("X-Eagle-Live-Agent", "")[:40]})
+        return None
+    return p
+
+
 async def queue_go(req):
     t0 = time.perf_counter()
     b = await body(req)
@@ -2053,8 +2078,9 @@ async def queue_go(req):
     if not target:
         return bad("the speaker script is not configured on this server (EAGLE_LIVE_SPEAKER_SCRIPT)", 409)
     q = queue_load()
-    if q.get("pin") and b.get("id") != q["pin"]:
-        return bad(f'the queue is pinned to {q["pin"]}: release it with POST /queue/pin {{"id": null}}', 409)
+    pin = pin_holds(q, b, req)
+    if pin and b.get("id") != pin:
+        return bad(f'the queue is pinned to {pin}: release it with POST /queue/pin {{"id": null}}, or send "force": true', 409)
     if b.get("id") is not None:
         it = next((it for it in q["items"] if it["id"] == b["id"]), None)
     else:
