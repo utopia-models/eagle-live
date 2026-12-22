@@ -10,6 +10,7 @@ last BUFFER_S seconds of audio it held while down, so a short drop loses no word
 
   python audio_client.py --title "Call with Ann"        open a call, stream mic + system audio until Ctrl-C
   python audio_client.py --join                         the call is already open
+  python audio_client.py --follow                       resident: stream while the server has a call open, idle quietly otherwise
   python audio_client.py --wav them.wav [--mic-wav me.wav]   stream WAV files in real time (16 kHz mono PCM16), then exit
 config: EAGLE_LIVE_URL, EAGLE_LIVE_WRITE / EAGLE_LIVE_WRITE_FILE (or capture.json beside this file), as eagle_live_capture.py.
 deps: pip install aiohttp numpy soundcard
@@ -108,6 +109,34 @@ def start_call(cfg: dict, title: str) -> None:
     urllib.request.urlopen(req, timeout=10).read()
 
 
+def call_open(cfg: dict) -> bool | None:
+    """True/False from GET /calls/state `active`; None when the server cannot be asked (down, tunnel blip)."""
+    req = urllib.request.Request(cfg["url"] + "/calls/state", headers={"X-Eagle-Live-Write": cfg["write"]})
+    try:
+        return bool(json.loads(urllib.request.urlopen(req, timeout=10).read()).get("active"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def follow(cfg: dict, sources: dict, poll: float = 3.0, is_open=call_open, mk_link=Link) -> None:
+    """Resident mode: stream mic + system audio while a call is open on the server, stop when it closes, idle quietly otherwise.
+    One log line per state change; a server that cannot be reached keeps the current state (a blip must not cut a call)."""
+    loop = asyncio.get_running_loop()
+    state, run = False, None
+    while True:
+        o = await loop.run_in_executor(None, is_open, cfg)
+        if o is not None and o != state:
+            state = o
+            cap.log("audio: call open, streaming" if o else "audio: call closed, idle")
+            if o:
+                link = mk_link(cfg)
+                link.on_transcript = lambda d: None
+                run = asyncio.ensure_future(stream(link, sources))
+            elif run:
+                run.cancel(); run = None
+        await asyncio.sleep(poll)
+
+
 async def stream(link: Link, sources: dict) -> None:
     """sources: {channel: fn(q, loop, stop)} like eagle_live_capture's; each block goes to link.send."""
     loop = asyncio.get_running_loop()
@@ -139,6 +168,7 @@ async def stream(link: Link, sources: dict) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--title", help="open a call with this title first")
+    ap.add_argument("--follow", action="store_true", help="resident: stream while a call is open on the server")
     ap.add_argument("--join", action="store_true", help="the call is already open")
     ap.add_argument("--wav", help="stream this WAV as Them, then exit")
     ap.add_argument("--mic-wav", help="stream this WAV as Me")
@@ -152,6 +182,13 @@ def main(argv=None) -> int:
         sources[0] = lambda q, l, s: cap.wav_blocks(a.mic_wav, q, l, s)
     elif not a.wav and not a.no_mic:
         sources[0] = lambda q, l, s: cap.loopback_blocks(q, l, s, mic=True)
+    if a.follow:
+        srcs = {1: lambda q, l, s: cap.loopback_blocks(q, l, s), 0: lambda q, l, s: cap.loopback_blocks(q, l, s, mic=True)}
+        try:
+            asyncio.run(follow(cfg, srcs))
+        except KeyboardInterrupt:
+            pass
+        return 0
     link = Link(cfg)
     link.on_transcript = lambda d: cap.log(f"{d['side']}{'' if d['final'] else '~'} {d['text']}")
     try:
