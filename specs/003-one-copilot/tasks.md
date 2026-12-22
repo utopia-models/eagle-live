@@ -15,5 +15,8 @@
 - [ ] T005 [P] [US2] Move `callbriefs.py`, `pack.py`, `postcall.py`; connectors stay in fleet
 - [ ] T006 [US2] Remove the fleet copies and timers (fleet PR)
 
+## Phase 3b: Kimi everywhere
+- [ ] T008 [US1] `mock_llm.py` default provider = Kimi CLI via the copilot's runner; remove `anthropic`; test that no code path starts `claude`
+
 ## Phase 4: Proof
 - [ ] T007 Replay matches baseline; one copilot in `ps`
