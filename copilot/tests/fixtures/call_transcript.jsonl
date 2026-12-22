@@ -1,0 +1,6 @@
+{"ev": "stream_up", "speaker": "THEM", "source": "loop", "ts": 1796000000.0}
+{"ev": "line", "speaker": "ME", "id": 1, "text": "Thanks for jumping on, Pat. You wanted a bot for the Acme support inbox?", "ts": 1796000010.0}
+{"ev": "line", "speaker": "THEM", "id": 2, "text": "Yes, around two hundred tickets a day. Budget is about three thousand a month.", "ts": 1796000030.0}
+{"ev": "echo_dropped", "text": "ignored", "ts": 1796000031.0}
+{"ev": "line", "speaker": "ME", "id": 3, "text": "I will send a scoped proposal by Friday.", "ts": 1796000060.0}
+{"ev": "line", "speaker": "THEM", "id": 4, "text": "Great. I will send you the Zendesk export on Monday.", "ts": 1796000080.0}

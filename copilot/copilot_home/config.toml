@@ -1,0 +1,18 @@
+default_model = "kimi-code/kimi-for-coding-highspeed"
+default_permission_mode = "auto"
+
+[providers."managed:kimi-code"]
+base_url = "https://api.kimi.ai/coding/v1"
+type = "kimi"
+
+[providers."managed:kimi-code".oauth]
+storage = "file"
+key = "oauth/kimi-code-env-0e4f99c69cc27850"
+oauth_host = "https://auth.kimi.ai"
+
+[models."kimi-code/kimi-for-coding-highspeed"]
+provider = "managed:kimi-code"
+model = "kimi-for-coding-highspeed"
+max_context_size = 262144
+capabilities = ["thinking", "always_thinking", "image_in", "video_in", "tool_use"]
+display_name = "K2.7 Code Highspeed"

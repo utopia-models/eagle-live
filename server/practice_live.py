@@ -49,6 +49,9 @@ def prep_dirs() -> list[Path]:
     return [Path(os.environ.get("EAGLE_LIVE_PREP_DIR") or DATA / "prep"), HERE / "prep"]
 
 
+sys.path.insert(0, str(HERE.parent))
+from prep import store as prep_store  # noqa: E402
+
 VENUE_RE = r"[a-z0-9][a-z0-9_-]{0,40}"
 
 
@@ -67,6 +70,9 @@ def pack_files(dirs) -> dict[str, list[Path]]:
             v = venue_of(f.stem)
             if v:
                 out.setdefault(v, []).append(f)
+        for v, fs in prep_store.pack_files(d).items():   # spec 004: <dir>/<event-id>/prep.json, the one per-call store
+            if (v := venue_of(v)):
+                out.setdefault(v, [])[0:0] = fs
     return out
 
 

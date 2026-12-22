@@ -1,0 +1,11 @@
+# Per-call prep (spec 004): builds prep/<event-id>/ at T-60 and refreshes at T-10 for every calendar interview/call. Install: cp to ~/.config/systemd/user/ and enable --now eagle-live-prep.timer.
+[Unit]
+Description=Eagle Live prep: one folder per calendar interview (T-60 build, T-10 refresh), Kimi research
+
+[Service]
+Type=oneshot
+Environment=EAGLE_LIVE_DATA=%h/.local/state/eagle-live-display
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 %h/.local/share/eagle-live/repo/prep/build.py
+TimeoutStartSec=1800
+Nice=10

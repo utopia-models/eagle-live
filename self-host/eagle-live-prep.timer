@@ -1,0 +1,10 @@
+[Unit]
+Description=Eagle Live prep, every 5 minutes (T-60 and T-10 windows)
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

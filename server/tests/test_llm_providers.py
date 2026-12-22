@@ -1,5 +1,5 @@
-"""LLM providers (UTO-13289): the model is the customer's choice (EAGLE_LIVE_LLM = cli | anthropic | openai | off) with their own key;
-the `claude -p` CLI is only the default command, never the only backend. GET /llm never returns the key."""
+"""LLM providers (UTO-13289, spec 003 FR-006): the model is the customer's choice (EAGLE_LIVE_LLM = cli | openai | off); the default is the Kimi CLI
+through the one shared runner (kimi_run.py), never Claude, no `anthropic` provider. GET /llm never returns the key."""
 import asyncio, json, sys
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from aiohttp.test_utils import TestServer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mock_llm  # noqa: E402
 
-KEYS = ("EAGLE_LIVE_LLM", "EAGLE_LIVE_LLM_CMD", "EAGLE_LIVE_LLM_API_KEY", "EAGLE_LIVE_LLM_URL", "EAGLE_LIVE_LLM_MODEL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+KEYS = ("EAGLE_LIVE_LLM", "EAGLE_LIVE_LLM_CMD", "EAGLE_LIVE_LLM_API_KEY", "EAGLE_LIVE_LLM_URL", "EAGLE_LIVE_LLM_MODEL", "OPENAI_API_KEY")
 
 
 @pytest.fixture(autouse=True)
@@ -26,8 +26,6 @@ def run(coro):
 async def fake(kind, seen):
     async def h(req):
         seen.append({"path": req.path, "headers": dict(req.headers), "body": await req.json()})
-        if kind == "anthropic":
-            return web.json_response({"content": [{"type": "text", "text": '{"ok": "anthropic"}'}]})
         return web.json_response({"choices": [{"message": {"content": '{"ok": "openai"}'}}]})
     app = web.Application()
     app.router.add_post("/{tail:.*}", h)
@@ -51,23 +49,37 @@ def test_cli_command_is_configurable(monkeypatch):
     assert run(mock_llm.ask("echo me")) == "echo me"
 
 
-def test_anthropic_byok(monkeypatch):
-    seen = []
+def test_default_cli_is_kimi_through_the_shared_runner(monkeypatch, tmp_path):
+    fake_kimi = tmp_path / "kimi"
+    fake_kimi.write_text("#!/bin/sh\necho '(node warning)' >&2\necho '{\"role\":\"meta\",\"type\":\"system.version\"}'\n"
+                         "echo \"{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"kimi said: $2\\\"}\"\n")
+    fake_kimi.chmod(0o755)
+    monkeypatch.setenv("EAGLE_LIVE_KIMI_BIN", str(fake_kimi))
+    assert run(mock_llm.ask("hello")) == "kimi said: hello"
+    assert mock_llm.settings()["command"] == str(fake_kimi)
 
-    async def go():
-        s = await fake("anthropic", seen)
-        try:
-            monkeypatch.setenv("EAGLE_LIVE_LLM", "anthropic")
-            monkeypatch.setenv("EAGLE_LIVE_LLM_API_KEY", "sk-customer")
-            monkeypatch.setenv("EAGLE_LIVE_LLM_URL", str(s.make_url("")).rstrip("/"))
-            return await mock_llm.ask("question")
-        finally:
-            await s.close()
-    assert mock_llm.parse_json(run(go())) == {"ok": "anthropic"}
-    assert seen[0]["path"] == "/v1/messages"
-    assert seen[0]["headers"]["x-api-key"] == "sk-customer"
-    assert seen[0]["body"]["model"] == "claude-sonnet-5-5"
-    assert seen[0]["body"]["messages"] == [{"role": "user", "content": "question"}]
+
+def test_no_code_path_starts_claude(monkeypatch):
+    started = []
+    real = asyncio.create_subprocess_exec
+
+    async def spy(*a, **k):
+        started.append(a)
+        return await real(*a, **k)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    monkeypatch.setenv("EAGLE_LIVE_KIMI_BIN", "/bin/true")
+    with pytest.raises(mock_llm.LLMUnavailable):   # /bin/true prints nothing: unavailable, not a guess
+        run(mock_llm.ask("x"))
+    assert started and all("claude" not in str(x) for x in started[0][:2])
+    monkeypatch.setenv("EAGLE_LIVE_LLM_CMD", "claude -p")
+    with pytest.raises(mock_llm.LLMUnavailable, match="not Claude"):
+        run(mock_llm.ask("x"))
+    monkeypatch.delenv("EAGLE_LIVE_LLM_CMD")
+    monkeypatch.setenv("EAGLE_LIVE_LLM", "anthropic")   # the provider is gone
+    with pytest.raises(mock_llm.LLMUnavailable, match="unknown model provider"):
+        mock_llm.provider()
+    src = (Path(__file__).resolve().parents[1] / "mock_llm.py").read_text() + (Path(__file__).resolve().parents[1] / "kimi_run.py").read_text()
+    assert '"claude"' not in src and "api.anthropic.com" not in src
 
 
 def test_openai_compatible_byok(monkeypatch):
@@ -90,9 +102,6 @@ def test_openai_compatible_byok(monkeypatch):
 
 
 def test_missing_key_is_unavailable_not_a_guess(monkeypatch):
-    monkeypatch.setenv("EAGLE_LIVE_LLM", "anthropic")
-    with pytest.raises(mock_llm.LLMUnavailable, match="no API key"):
-        run(mock_llm.ask("x"))
     monkeypatch.setenv("EAGLE_LIVE_LLM", "openai")
     monkeypatch.setenv("EAGLE_LIVE_LLM_URL", "https://api.openai.com/v1")
     with pytest.raises(mock_llm.LLMUnavailable, match="no API key"):
@@ -100,8 +109,8 @@ def test_missing_key_is_unavailable_not_a_guess(monkeypatch):
 
 
 def test_settings_never_returns_the_key(monkeypatch):
-    monkeypatch.setenv("EAGLE_LIVE_LLM", "anthropic")
+    monkeypatch.setenv("EAGLE_LIVE_LLM", "openai")
     monkeypatch.setenv("EAGLE_LIVE_LLM_API_KEY", "sk-secret-value")
     d = mock_llm.settings()
-    assert d["provider"] == "anthropic" and d["key_set"] is True
+    assert d["provider"] == "openai" and d["key_set"] is True
     assert "sk-secret-value" not in json.dumps(d)
