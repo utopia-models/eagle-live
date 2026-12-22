@@ -91,6 +91,7 @@ async def live():
         async def get(path):
             async with s.get(url + path) as r:
                 return await r.json()
+        await post("/calls/start", {"title": "agent access test"})      # the bullet needs an open call (pytest opens one in-process)
         for name, st in await exercise(post, get):
             print(f"{name}: {st}")
     print("ok")
