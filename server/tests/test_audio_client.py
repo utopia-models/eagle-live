@@ -45,3 +45,27 @@ def test_link_reconnects_resumes_session_and_replays():
     assert link.connects == 2 and queries == ["", "s1"]          # reconnected on its own, resumed the session
     assert sorted(g[1:] for g in got)[-1] == bytes([5]) * 4      # nothing after the drop was lost
     assert len({g for g in got}) >= 6
+
+
+def test_follow_streams_only_while_call_open():
+    states = iter([False, False, True, True, None, False, False])
+    made, logs = [], []
+
+    class FakeLink:
+        def __init__(self, cfg): made.append(1); self.pending = []
+        async def run(self): await asyncio.sleep(60)
+        def send(self, ch, pcm): pass
+        def stop(self): pass
+
+    def src(q, loop, stop):
+        stop.wait(5)
+
+    async def go():
+        old = AC.cap.log; AC.cap.log = logs.append
+        try:
+            t = asyncio.ensure_future(AC.follow({}, {0: src}, poll=0.05, is_open=lambda c: next(states, False), mk_link=FakeLink))
+            await asyncio.sleep(0.6); t.cancel()
+        finally:
+            AC.cap.log = old
+    asyncio.run(go())
+    assert len(made) == 1 and logs == ["audio: call open, streaming", "audio: call closed, idle"]
