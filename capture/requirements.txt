@@ -2,3 +2,4 @@
 livekit>=1.0,<2
 numpy>=1.24
 soundcard>=0.4
+aiohttp>=3.9
