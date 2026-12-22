@@ -21,11 +21,11 @@ On 12-19 the laptop lost Eagle Live when its tunnel dropped mid-interview. The l
 - The Kimi login expires: the copilot reports it on the Calls tab before the call (T-30 check).
 
 ## Requirements
-- **FR-001**: Google Cloud project on the $300 trial (startup credits when approved), budget alerts at 50% and 90%, OpenTofu in fleet `infra/gcp/eagle-live`.
+- **FR-001**: Free compute first: Google Cloud project on the $300 trial (startup credits when approved), Daytona and E2B credits as fallback; region us-east4 unless measured round-trip times to Kimi and Deepgram pick another, budget alerts at 50% and 90%, OpenTofu in fleet `infra/gcp/eagle-live`.
 - **FR-002**: Eagle Live server on Cloud Run, min 1 instance, state (queue, calls, packs, prep) in Cloud Storage/Postgres, not local disk.
 - **FR-003**: Copilot beside it with its Kimi login from Secret Manager (synced from Infisical).
-- **FR-004**: Speech-to-text: faster-whisper large-v3-turbo streaming on one L4 GPU VM, started from the calendar at T-30 and stopped after the call or block; CPU fallback in the server.
-- **FR-005**: LiveKit call room reachable from the laptop (LiveKit Cloud or on the GPU VM).
+- **FR-004**: Speech-to-text: streaming (Deepgram Nova, on its free credit), copied from Cluely-style tools; faster-whisper on CPU in the server is the fallback. No GPU VM unless the fallback is measured too slow.
+- **FR-005**: Call audio copies Granola: the laptop streams mic (Me) and system audio (Them) over one websocket straight to the server; the LiveKit room leaves the call path.
 - **FR-006**: Laptop app, phone app, `eagle-live-say` and Universe use one stable address (Tailscale or HTTPS); clients reconnect on their own.
 - **FR-007**: After cutover, stop and disable the Eagle Live units on Ra; keep a 7-day backup of its state.
 

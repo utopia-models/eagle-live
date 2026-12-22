@@ -6,7 +6,7 @@
 ## User Scenarios & Testing
 
 ### User Story 1 - Answers show fast enough to say (Priority: P1)
-Tyler's target: under 2 seconds from the interviewer finishing a question to answer bullets on his screen, p95, like Cluely and Final Round AI.
+Tyler's target: under 2 seconds from the interviewer finishing a question to the first words of the answer on his screen, p95; the full answer script keeps streaming after (Tyler 12-22: he accepts a second or two more for the full script). Stamps copy LiveKit's per-turn metrics: transcription_delay, end_of_turn_delay, llm_ttft, e2e_latency.
 
 **Independent Test**: a replayed call and one real call show per-question stamps and p50/p95.
 
