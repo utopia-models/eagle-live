@@ -114,3 +114,35 @@ def line_text(summary: dict) -> str:
     if full:
         s += f"; full answer p50 {full['p50']:.1f} s, p95 {full['p95']:.1f} s"
     return s
+
+
+import json as _json
+import re as _re
+
+_ASKED = _re.compile(r'"asked"\s*:\s*"((?:[^"\\]|\\.)*)"')
+_SAY = _re.compile(r'"say"\s*:\s*"((?:[^"\\]|\\.)*)')
+_END = _re.compile(r"[.?!](?=\s|$)")
+
+
+def _unjson(s: str) -> str:
+    try:
+        return _json.loads('"' + s + '"')
+    except ValueError:
+        return s.replace("\\n", " ").replace('\\"', '"')
+
+
+def first_bullet(raw: str, min_words: int = 3) -> tuple[str, str] | None:
+    """(asked, first bullet) from the Kimi answer streamed so far ({"asked":..,"say":..,"next":..}), once the first sentence of "say" is
+    whole; None until then. The copilot POSTs this at once (a partial card) instead of waiting for the full card (spec 005, FR-002)."""
+    m = _SAY.search(raw)
+    if not m:
+        return None
+    say = _unjson(m.group(1).rstrip("\\"))
+    e = _END.search(say)
+    if not e:
+        return None
+    first = say[:e.end()].strip()
+    if len(first.split()) < min_words:
+        return None
+    a = _ASKED.search(raw)
+    return (_unjson(a.group(1)) if a else "", first)

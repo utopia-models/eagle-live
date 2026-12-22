@@ -81,3 +81,11 @@ def test_card_without_stamps_or_line_still_works(vz):
         st = (await (await c.get("/calls/state")).json())["cards"][0]["stamps"]
         assert "card_drawn" in st and "full_drawn" in st   # a card that was never streamed is both at once
     run(v, f)
+
+
+def test_first_bullet_streams_before_the_card_is_whole():
+    assert cs.first_bullet('{"asked":"Tell me about yourself","say":"I build') is None
+    assert cs.first_bullet('{"asked":"Tell me","say":"I build agents for Utopia') is None
+    assert cs.first_bullet('{"asked":"Tell me","say":"I build agents. At Utopia') == ("Tell me", "I build agents.")
+    assert cs.first_bullet('{"say":"Yes. I run it daily.') is None   # under 3 words is not a bullet yet
+    assert cs.first_bullet('{"asked":"q","say":"I shipped \\"Eagle\\" last week. Then') == ("q", 'I shipped "Eagle" last week.')
