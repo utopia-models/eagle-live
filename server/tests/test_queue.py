@@ -280,3 +280,31 @@ def test_lite_queue_drops_rows_gzips_and_health_advertises_it(vz):
     full, enc, lj, gj, hj = run(v, go)
     assert len(full["items"]) == 3 and "items" not in lj and enc == "gzip"
     assert "items" not in gj and gj["speaker"] and gj["count"] == 3 and "queue-lite" in hj["caps"]
+
+
+def test_any_agent_moves_past_a_pin_with_force_and_pins_expire(vz):
+    """Spec 002 (Tyler 12-22: Eagle and Thoth have full access): a write with force:true replaces a pin, a pin expires after
+    PIN_TTL_S, a force without the write secret changes nothing, and every queue write logs its agent (X-Eagle-Live-Agent)."""
+    import json as _j
+    v, _ = vz
+    A = {**W, "X-Eagle-Live-Agent": "kimi"}
+
+    async def f(c):
+        await put(c, items(1, 2, 3))
+        assert (await c.post("/queue/pin", json={"id": "job-2"}, headers=W)).status == 200
+        assert (await c.post("/queue", json={"items": items(4), "source": "t"}, headers=A)).status == 409
+        assert (await c.post("/queue/go", json={"id": "job-2", "force": True})).status in (200, 409)   # no secret: force ignored
+        assert (await c.post("/queue", json={"items": items(4), "source": "t", "force": True}, headers=A)).status == 200
+        q = await (await c.get("/queue")).json()
+        assert q["pin"] is None and "job-4" in [i["id"] for i in q["items"]]
+        assert (await c.post("/queue/pin", json={"id": "job-4"}, headers=W)).status == 200
+        r = await c.post("/queue/go", json={"step": 1, "force": True}, headers=A)                        # go with force too
+        assert r.status != 409 and (await (await c.get("/queue")).json())["pin"] is None
+        assert (await c.post("/queue/pin", json={"id": "job-4"}, headers=W)).status == 200
+        qq = v.queue_load()
+        qq["pin_at"] = time.time() - v.PIN_TTL_S - 1                                                     # an old pin expires
+        v.queue_save(qq)
+        assert (await c.post("/queue", json={"items": items(5), "source": "t"}, headers=A)).status == 200
+    run(v, f)
+    ev = [_j.loads(l) for l in v.LOG.read_text().splitlines() if l.strip()]
+    assert any(e.get("ev") == "queue_write" and e.get("agent") == "kimi" for e in ev)
