@@ -23,6 +23,7 @@ Two Kimi copilots exist: fleet `inbound/calls/producer/thoth_copilot.py` (runnin
 - **FR-003**: Delete `server/copilot.py` and the copilot path in `server/livecoach.py`.
 - **FR-004**: One unit `eagle-live-copilot`; the fleet units that ran the old copies are removed.
 - **FR-005**: The copilot runs as any user with a Kimi login (eagle or kimi), so it can move to cloud.
+- **FR-006**: Every model call in Eagle Live runs on Kimi, never Claude (Tyler 12-22; Thoth's audit). Found 12-22: `server/mock_llm.py` (prep pack generation, the practice interviewer, the debrief rubric) defaults to `claude -p` when `EAGLE_LIVE_LLM` is unset, and the live server sets nothing. Its default becomes the Kimi CLI (the same login and binary the copilot uses, `kimi --print` through one shared runner); the `anthropic` provider is removed.
 
 ## Success Criteria
 - **SC-001**: Replay output matches before and after.
