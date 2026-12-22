@@ -56,6 +56,7 @@ import player
 import practice
 import callinsight
 import callrec
+import callstamps
 import callmemory
 import copilot
 import callrooms
@@ -321,6 +322,9 @@ async def call_end(req):
     CALLS["active"] = False   # an ended call is not listening: no NOT LISTENING banner on the After-call view
     if c or any(b.get(k) for k in ("summary", "asks", "followup", "build")):
         CALLS["postcall"] = postcall_build(c, b)
+    if CALLS.get("postcall"):   # spec 005: the call's speed after the call
+        sp = callstamps.summarize(CALLS["cards"])
+        CALLS["postcall"]["speed"] = {"text": callstamps.line_text(sp), "hops": sp["hops"], "target_met": sp["target_met"]}
     _rec_meta(ended_at=time.time(), postcall=CALLS.get("postcall"))
     aid = _insight_run(c.id if c else media_id)
     if aid and CALLS.get("postcall"):   # the after-call card Tyler sees carries the analysis summary
@@ -2753,9 +2757,36 @@ def capture_view(now: float | None = None) -> dict:
 def calls_put_card(asked, say, nxt, source="", extra=None) -> dict | None:
     if calls_no_cards():
         return None
+    extra = extra or {}
+    upd = extra.get("update")
+    if isinstance(upd, int) and not isinstance(upd, bool):
+        # spec 005: the full card replaces the streamed first bullet (same id, so the screen updates in place)
+        cur = next((c for c in CALLS["cards"] if c["id"] == upd and c.get("partial")), None)
+        if cur is not None:
+            cur.update({"asked": _calls_text(asked, 600), "say": _calls_text(say, 900), "next": _calls_text(nxt, 600),
+                        "source": _calls_text(source, 300), "partial": False})
+            if extra.get("confidence") in ("high", "medium", "low"):
+                cur["confidence"] = extra["confidence"]
+            if isinstance(extra.get("ms"), dict):
+                cur["ms"] = {k: v for k, v in extra["ms"].items() if isinstance(v, (int, float))}
+            cur["stamps"] = {**cur.get("stamps", {}), **callstamps.clean(extra.get("stamps"))}
+            cur["stamps"].setdefault("full_sent", time.time())
+            _calls_save()
+            return cur
     card = {"id": _calls_id(), "t": time.time(), "asked": _calls_text(asked, 600), "say": _calls_text(say, 900),
             "next": _calls_text(nxt, 600), "source": _calls_text(source, 300), "used": False}
-    extra = extra or {}
+    if extra.get("partial") is True:
+        card["partial"] = True   # only the first bullet so far; POST again with {"update": id} to complete it
+    st = callstamps.clean(extra.get("stamps"))
+    ln = next((x for x in CALLS["transcript"] if isinstance(extra.get("line_id"), int) and x.get("id") == extra["line_id"]), None)
+    if ln:
+        for k, src in (("stt_final", "final_t"), ("speech_end", "speech_end")):
+            if ln.get(src):
+                st.setdefault(k, ln[src])
+    st["card_posted"] = card["t"]
+    if not card.get("partial"):
+        st.setdefault("full_sent", card["t"])
+    card["stamps"] = st
     if extra.get("kind") in ("question", "objection", "point", "followup", "meta"):
         card["kind"] = extra["kind"]
     if isinstance(extra.get("line_id"), int):
@@ -2780,6 +2811,16 @@ def calls_put_card(asked, say, nxt, source="", extra=None) -> dict | None:
 _CALLS_PARTIAL: dict[str, int] = {}   # ch -> the id of that side's live interim line on the Calls tab
 
 
+def _line_final_stamp(line: dict, prev: dict | None, speech_end: float | None = None) -> None:
+    """Spec 005 stamps on a transcript line: `final_t` when it first became final (the stt_final hop), `speech_end` when the STT worker said it."""
+    if prev and prev.get("speech_end") and not speech_end:
+        speech_end = prev["speech_end"]
+    if speech_end:
+        line["speech_end"] = speech_end
+    if line.get("final"):
+        line["final_t"] = (prev or {}).get("final_t") or time.time()
+
+
 def calls_put_line(ch: str, text: str, final: bool) -> dict:
     """A POST /lines line on the Calls tab: an interim replaces that side's live partial, a final line replaces it (or is
     appended) and ends it."""
@@ -2790,9 +2831,11 @@ def calls_put_line(ch: str, text: str, final: bool) -> dict:
     i = next((k for k, x in enumerate(lines) if pid is not None and x["id"] == pid and not x.get("final")), None)
     if i is not None:
         line["id"], line["t"] = pid, lines[i]["t"]
+        _line_final_stamp(line, lines[i])
         lines[i] = line
     else:
         line["id"] = _calls_id()
+        _line_final_stamp(line, None)
         lines.append(line)
         del lines[:-CALLS_KEEP_LINES]
     if not final:
@@ -2928,12 +2971,15 @@ async def calls_transcript(req):
     want = b.get("id")
     lines = CALLS["transcript"]
     i = next((k for k, x in enumerate(lines) if isinstance(want, int) and not isinstance(want, bool) and x["id"] == want), None)
+    se = callstamps.clean({"speech_end": b.get("speech_end")}).get("speech_end")   # the STT worker's end of speech (spec 005), optional
     if i is not None:
         line["id"] = want
         line["t"] = lines[i]["t"]
+        _line_final_stamp(line, lines[i], se)
         lines[i] = line
     else:
         line["id"] = _calls_id()
+        _line_final_stamp(line, None, se)
         lines.append(line)
         del lines[:-CALLS_KEEP_LINES]
     _rec_line(line)
@@ -3486,6 +3532,66 @@ async def calls_brief_set(req):
     return web.json_response({"ok": True, "chars": len(CALLS["brief"])})
 
 
+def _speed_path() -> Path:
+    return DATA / "call_speed.jsonl"
+
+
+async def calls_drawn(req):
+    """POST /calls/drawn {"id": card id} (spec 005): the app drew this card version on screen. The first ack stamps `card_drawn` (the first
+    words are readable); the ack of the completed card stamps `full_drawn`. Display API auth, like /calls/used. Server time, not the app's clock."""
+    b = await body(req)
+    t = time.time()
+    c = next((c for c in CALLS["cards"] if isinstance(b.get("id"), int) and c["id"] == b["id"]), None)
+    if c is None:
+        return web.json_response({"ok": False, "error": "no such card"}, status=404)
+    st = c.setdefault("stamps", {})
+    st.setdefault("card_drawn", t)
+    if not c.get("partial"):
+        st.setdefault("full_drawn", t)
+    # the app acks the card version it drew: a streamed first bullet is not the full answer
+    row = {"call": CALLS.get("rec_id", ""), "title": CALLS.get("title", ""), "card": c["id"], "line_id": c.get("line_id"), "stamps": st}
+    try:
+        with _speed_path().open("a") as f:
+            f.write(json.dumps(row) + "\n")
+    except OSError:
+        pass
+    _calls_save()
+    return web.json_response({"ok": True, "id": c["id"], "hops": callstamps.hops(st)})
+
+
+def speed_view(scope: str = "call", days: float = 30) -> dict:
+    """GET /calls/metrics: p50/p95 per hop. scope=call: the open (or last) call's cards; scope=all: every card acked in the last `days` days."""
+    if scope != "all":
+        out = callstamps.summarize(CALLS["cards"])
+        out.update({"scope": "call", "title": CALLS.get("title", ""), "call": CALLS.get("rec_id", "")})
+        return out
+    cut, by = time.time() - days * 86400, {}
+    try:
+        for raw in _speed_path().read_text().splitlines():
+            try:
+                r = json.loads(raw)
+            except ValueError:
+                continue
+            if r.get("stamps", {}).get("card_posted", 0) >= cut:
+                by[(r.get("call"), r.get("card"))] = {"id": r.get("card"), "line_id": r.get("line_id"), "stamps": r["stamps"]}
+    except OSError:
+        pass
+    out = callstamps.summarize(list(by.values()))
+    out.update({"scope": "all", "days": days})
+    return out
+
+
+async def calls_metrics(req):
+    try:
+        days = float(req.query.get("days", "30"))
+    except ValueError:
+        days = 30
+    v = speed_view("all" if req.query.get("scope") == "all" or req.query.get("all") else "call", days)
+    if req.query.get("rows") not in ("1", "true"):
+        v.pop("rows", None)
+    return web.json_response(v)
+
+
 async def calls_used(req):
     """POST /calls/used {"id": n} (the card's Used button): the card clears from the screen. {"all": true} clears every card."""
     b = await body(req)
@@ -3516,6 +3622,8 @@ async def calls_postcall_set(req):
         new["followup"] = {**cur.get("followup", {"status": "none", "draft": ""}),
                            **({"draft": new["followup"]["draft"]} if new["followup"]["draft"] else {})}
     new["call_id"], new["title"], new["lines"] = cur.get("call_id"), cur.get("title", ""), cur.get("lines", 0)
+    if cur.get("speed"):
+        new["speed"] = cur["speed"]
     new["completed"] = b["completed"] if isinstance(b.get("completed"), bool) else bool(cur.get("completed", cur.get("lines", 0)))
     new["ended_at"] = cur.get("ended_at", new["ended_at"])
     CALLS["postcall"] = new
@@ -4016,6 +4124,8 @@ def make_app() -> web.Application:
     r.add_post("/calls/brief", calls_brief_set)
     r.add_post("/calls/briefs", calls_briefs_set)
     r.add_post("/calls/used", calls_used)
+    r.add_post("/calls/drawn", calls_drawn)
+    r.add_get("/calls/metrics", calls_metrics)
     r.add_post("/calls/postcall", calls_postcall_set)
     for _pre in ("", "/api/eagle-live"):   # the app's Past calls (Calendar tab) reads /api/eagle-live/calls/recordings on the laptop, same origin (UTO-16472)
         r.add_get(_pre + "/calls/memory", calls_memory)
