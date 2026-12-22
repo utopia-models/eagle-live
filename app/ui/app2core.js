@@ -170,7 +170,8 @@ function callsPostHtml(pc) {
     + `<b class="k">Summary</b>${pc.summary ? "<p>" + e(pc.summary) + "</p>" : "<p>No summary yet.</p>"}`
     + `<b class="k">What they asked</b>${(pc.asks || []).length ? "<ul>" + pc.asks.map(a => "<li>" + e(a) + "</li>").join("") + "</ul>" : "<p>Nothing recorded.</p>"}`
     + `<b class="k">Follow-up</b><p><span class="fu">${e(st)}</span></p>${fu.draft ? `<pre class="draft">${e(fu.draft)}</pre>` : ""}`
-    + (pc.build ? `<b class="k">Build</b><p>${e(pc.build)}</p>` : "") + `</div>`;
+    + (pc.build ? `<b class="k">Build</b><p>${e(pc.build)}</p>` : "")
+    + (pc.speed && pc.speed.text ? `<b class="k">Speed</b><p>${e(pc.speed.text)}${pc.speed.target_met === false ? " (over the 2 s target)" : ""}</p>` : "") + `</div>`;
 }
 const CALLS_LAG_WARN_S = 10;   // transcript lag (s) that shows the BEHIND banner
 function callsRender(st, now, clearedAt) {
@@ -184,7 +185,7 @@ function callsRender(st, now, clearedAt) {
     title: (st && st.title) || "no call", mode, modeLabel: CALLS_MODES[mode],
     listening: last > 0 && now / 1000 - last < 15,
     lines: lines.map(l => `<p class="ln ${l.speaker === "ME" ? "me" : "them"}${l.final ? "" : " partial"}" data-id="${l.id}"><i>${l.speaker === "ME" ? "ME" : "THEM"}</i>${e(l.text)}</p>`).join(""),
-    cards: open.map((c, i) => `<section class="card ${i ? "old" : "cur"}" data-id="${c.id}"><time>${hm(c.t)}</time><button class="used" data-id="${c.id}" title="done with this one: clear it">Used</button>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}${c.source ? `<div class="src"><b>SOURCE</b>${e(c.source)}</div>` : ""}</section>`).join("")
+    cards: open.map((c, i) => `<section class="card ${i ? "old" : "cur"}${c.partial ? " partial" : ""}" data-id="${c.id}" data-rev="${c.partial ? "p" : "f"}"><time>${hm(c.t)}</time><button class="used" data-id="${c.id}" title="done with this one: clear it">Used</button>${c.asked ? `<div class="asked"><b>ASKED</b>${e(c.asked)}</div>` : ""}<div class="say"><b>SAY</b>${e(c.say)}</div>${c.next ? `<div class="next"><b>NEXT</b>${e(c.next)}</div>` : ""}${c.source ? `<div class="src"><b>SOURCE</b>${e(c.source)}</div>` : ""}</section>`).join("")
       + (usedN ? `<div class="usedn">${usedN} used</div>` : ""),
     dead: !!(st && st.active && mode !== "brief" && st.capture && !st.capture.alive),
     deadMsg: st && st.capture ? "NOT LISTENING" + (st.capture.hb_age != null ? " · no audio for " + Math.round(st.capture.hb_age) + " s" : st.capture.line_age != null ? " · no transcript for " + Math.round(st.capture.line_age) + " s" : " · no transcript yet") : "",
@@ -262,6 +263,22 @@ async function pollCalls() {
   $("callscards").innerHTML = r.cards || (r.mode === "listen" ? '<div class="none">Listen only: transcript and notes, no prompts.</div>' : '<div class="none">Cards appear here, newest on top.</div>');
   $("callsbrief").innerHTML = r.brief; $("callspost").innerHTML = r.post;
   if (stick) tr.scrollTop = tr.scrollHeight;
+  ackDrawn();
+}
+// Spec 005: tell the server which card version is on screen (POST /calls/drawn), after the paint: it stamps card_drawn / full_drawn,
+// the last hop of the question-to-words timing (GET /calls/metrics). One ack per card id and version (data-rev p = streamed first bullet, f = full).
+const drawnAcked = new Set();
+function ackDrawn() {
+  const els = [...$("callscards").querySelectorAll("section.card")].filter(el => !drawnAcked.has(el.dataset.id + ":" + el.dataset.rev));
+  if (!els.length || document.hidden) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {   // after the browser painted the new innerHTML
+    for (const el of els) {
+      const k = el.dataset.id + ":" + el.dataset.rev;
+      if (drawnAcked.has(k)) continue;
+      drawnAcked.add(k);
+      callsPost("drawn", { id: Number(el.dataset.id), rev: el.dataset.rev }).catch(() => drawnAcked.delete(k));
+    }
+  }));
 }
 const callsPost = (path, b) => api("calls/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
 $("callscards").onclick = async ev => {   // Used: clear that card
