@@ -2970,17 +2970,17 @@ async def calls_transcript(req):
     text = _calls_text(b.get("text"))
     if not text:
         return bad("text is required", 400)
-    return web.json_response(transcript_put_line(str(b.get("speaker", "")), text, bool(b.get("final")), b.get("id")))
+    return web.json_response(transcript_put_line(str(b.get("speaker", "")), text, bool(b.get("final")), b.get("id"), b.get("speech_end")))
 
 
-def transcript_put_line(speaker: str, text: str, final: bool, want) -> dict:
+def transcript_put_line(speaker: str, text: str, final: bool, want, speech_end=None) -> dict:
     """Place one transcript line (a new one, or the one `want` names being redrawn). Shared by POST /calls/transcript and the /audio websocket."""
     CAPTURE["line_t"] = time.time()
     line = {"id": 0, "t": time.time(), "speaker": "ME" if speaker.upper() == "ME" else "THEM",
             "text": text, "final": final}
     lines = CALLS["transcript"]
     i = next((k for k, x in enumerate(lines) if isinstance(want, int) and not isinstance(want, bool) and x["id"] == want), None)
-    se = callstamps.clean({"speech_end": b.get("speech_end")}).get("speech_end")   # the STT worker's end of speech (spec 005), optional
+    se = callstamps.clean({"speech_end": speech_end}).get("speech_end")   # the STT worker's end of speech (spec 005), optional
     if i is not None:
         line["id"] = want
         line["t"] = lines[i]["t"]
