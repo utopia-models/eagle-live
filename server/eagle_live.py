@@ -67,6 +67,8 @@ import livecoach
 import practice_live
 import item_context
 import video_status
+import state_store
+import audio_stt
 from prepgen import profile as prof, generate as pgen, gate as pgate, stamp as pstamp
 
 HERE = Path(__file__).resolve().parent
@@ -1166,6 +1168,7 @@ async def settings(req):
 
 # ---------- PREP: interview packs (UTO-11765). One JSON file per venue in $EAGLE_LIVE_DATA/prep/<venue>.json ----------
 PREP_DIR = Path(os.environ.get("EAGLE_LIVE_PREP_DIR", DATA / "prep"))
+STORE = state_store.make_store(DATA, dirs={"packs": PREP_DIR})   # spec 006 T004: queue, calls and packs go through one interface (local disk or GCS)
 
 
 def shipped_prep() -> Path:
@@ -1257,8 +1260,7 @@ async def _gen_job(jid: str, p, job):
         if (bad := pgate.lint_pack(pack)):   # the full-sentence check, whole pack, before anything is saved
             raise mock_llm.LLMUnavailable("full-sentence check failed; nothing saved: " + bad[0])
         pack = pstamp.stamp(pack)
-        PREP_DIR.mkdir(parents=True, exist_ok=True)
-        atomic_write(PREP_DIR / f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))   # replaces the old pack whole
+        STORE.put("packs", f"{pack['venue']}.json", json.dumps(pack, indent=1, ensure_ascii=False))   # replaces the old pack whole
         PREP_JOBS[jid].update(state="done", venue=pack["venue"], questions=len(pack["questions"]), dropped=pack["generated"]["dropped"])
     except Exception as e:  # noqa: BLE001 - the job reports the real reason, never a placeholder pack
         PREP_JOBS[jid].update(state="failed", error=f"{type(e).__name__}: {e}")
@@ -1673,7 +1675,7 @@ def queue_path() -> Path:
 
 def queue_load() -> dict:
     try:
-        q = json.loads(queue_path().read_text())
+        q = json.loads(STORE.get("queue", "main") or "")
         if isinstance(q.get("items"), list):
             return {"items": q["items"], "current": q.get("current"), "seq": int(q.get("seq", 0)), "rev": int(q.get("rev", q.get("seq", 0))),
                     "pin": q["pin"] if isinstance(q.get("pin"), str) else None,
@@ -1690,14 +1692,14 @@ def queue_save(q: dict, content: bool = True) -> None:
     if content:
         q["rev"] = q.get("rev", 0) + 1
         try:
-            prev = {i["id"]: i for i in json.loads(queue_path().read_text()).get("items", [])}
+            prev = {i["id"]: i for i in json.loads(STORE.get("queue", "main") or "").get("items", [])}
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             prev = {}
         for it in q["items"]:
             was = prev.get(it["id"])
             same = was and {k: v for k, v in was.items() if k not in ("rv", "added_at")} == {k: v for k, v in it.items() if k not in ("rv", "added_at")}   # a reorder moves no script's content
             it["rv"] = was.get("rv", q["rev"]) if same else q["rev"]
-    atomic_write(queue_path(), json.dumps(q))
+    STORE.put("queue", "main", json.dumps(q))
 
 
 def spoken_complete(text: str) -> bool:
@@ -2585,7 +2587,7 @@ APP_ORIGINS = {"https://tauri.localhost", "http://tauri.localhost", "tauri://loc
 
 
 HANDLER_TIMEOUT = float(os.environ.get("EAGLE_LIVE_HANDLER_TIMEOUT", "75"))
-STREAM_PATHS = {"/events", "/cursor", "/feed"}   # long by design: SSE, long-poll (own timeout, max 120 s), WebSocket
+STREAM_PATHS = {"/events", "/cursor", "/feed", "/audio"}   # long by design: SSE, long-poll (own timeout, max 120 s), WebSocket
 SSE_WRITE_TIMEOUT = 10.0
 
 
@@ -2684,7 +2686,7 @@ def _calls_blank() -> dict:
 
 def _calls_load() -> dict:
     try:
-        d = json.loads(calls_path().read_text())
+        d = json.loads(STORE.get("calls", "main") or "")
         if isinstance(d, dict) and isinstance(d.get("transcript"), list) and isinstance(d.get("cards"), list):
             return {**_calls_blank(), **d}
     except (OSError, ValueError):
@@ -2701,7 +2703,7 @@ CALLS_WAITERS: list = []   # futures of GET /calls/wait handlers, woken by every
 def _calls_save() -> None:
     CALLS["updated_at"] = time.time()
     try:
-        atomic_write(calls_path(), json.dumps(CALLS))
+        STORE.put("calls", "main", json.dumps(CALLS))
     except OSError:
         pass
     for f in CALLS_WAITERS:
@@ -2968,10 +2970,14 @@ async def calls_transcript(req):
     text = _calls_text(b.get("text"))
     if not text:
         return bad("text is required", 400)
+    return web.json_response(transcript_put_line(str(b.get("speaker", "")), text, bool(b.get("final")), b.get("id")))
+
+
+def transcript_put_line(speaker: str, text: str, final: bool, want) -> dict:
+    """Place one transcript line (a new one, or the one `want` names being redrawn). Shared by POST /calls/transcript and the /audio websocket."""
     CAPTURE["line_t"] = time.time()
-    line = {"id": 0, "t": time.time(), "speaker": "ME" if str(b.get("speaker", "")).upper() == "ME" else "THEM",
-            "text": text, "final": bool(b.get("final"))}
-    want = b.get("id")
+    line = {"id": 0, "t": time.time(), "speaker": "ME" if speaker.upper() == "ME" else "THEM",
+            "text": text, "final": final}
     lines = CALLS["transcript"]
     i = next((k for k, x in enumerate(lines) if isinstance(want, int) and not isinstance(want, bool) and x["id"] == want), None)
     se = callstamps.clean({"speech_end": b.get("speech_end")}).get("speech_end")   # the STT worker's end of speech (spec 005), optional
@@ -2988,7 +2994,41 @@ async def calls_transcript(req):
     _rec_line(line)
     _calls_save()
     _copilot_kick()
-    return web.json_response(line)
+    return line
+
+
+async def audio_ws(req):
+    """GET /audio?session=<id> (WebSocket; write secret in X-Eagle-Live-Write or ?key=): the laptop's direct audio (audio_stt.py, spec 006).
+    Binary frames: 1 byte channel (0 Me/mic, 1 Them/system audio) + PCM16 LE mono 16 kHz. Lines land like POST /calls/transcript."""
+    if not write_allowed(req) and not (req.query.get("key") and auth.can({"X-Eagle-Live-Write": req.query["key"]}, "write", WRITE_SECRET_FILE)):
+        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
+    if not call_open():
+        return refuse_no_call(req, "audio")
+    ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 20)
+    await ws.prepare(req)
+
+    async def put_line(side, text, final, lid):
+        line = transcript_put_line(side, _calls_text(text), final, lid)
+        return line["id"]
+
+    def beat(source, lag):
+        CAPTURE["hb_t"] = time.time()
+        CAPTURE["sources"][source] = CAPTURE["hb_t"]
+
+    async def notify(text):
+        log_event({"t": time.time(), "ev": "audio_stt", "text": text})
+
+    def gate():
+        return None if call_open() else "no call is open"
+
+    log_event({"t": time.time(), "ev": "audio_open", "peer": req.remote, "session": req.query.get("session", "")})
+    try:
+        await audio_stt.serve(ws, put_line=put_line, beat=beat, notify=notify, gate=gate, resume=req.query.get("session"))
+    except Exception as e:  # noqa: BLE001 - say why on the socket, then close; the client reconnects
+        log_event({"t": time.time(), "ev": "audio_error", "error": f"{type(e).__name__}: {e}"})
+        if not ws.closed:
+            await ws.close(code=1011, message=str(e)[:100].encode())
+    return ws
 
 
 
@@ -4148,6 +4188,7 @@ def make_app() -> web.Application:
     r.add_post("/prompter/goto", prompter_goto)
     r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)
+    r.add_get("/audio", audio_ws)
     r.add_get("/buildlog", buildlog)
     r.add_get("/settings", settings)
     r.add_get("/prep", prep_list)
