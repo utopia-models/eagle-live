@@ -2,7 +2,7 @@
 
 Tyler 12-22: optimize Eagle Live, consolidate and clean it up, and move it off Ra (overloaded, load 45-50) to remote compute in one cutover, then fix forward. Eagle owns Eagle Live; the Architect owns Universe and Eagle Eye and moves them in parallel.
 
-Tracking: fleet feature [#18001](https://github.com/utopia-models/fleet/issues/18001) on the First Egypt Sprint board (Epic 4, #16105). Rules for every spec: [constitution](../.specify/memory/constitution.md).
+Tracking: fleet feature [#18001](https://github.com/utopia-models/fleet/issues/18001) on the First Egypt Sprint board (Epic 4, #16105). Rules for every spec: [constitution](../.specify/memory/constitution.md). Everything Tyler said: [interview-1222.md](interview-1222.md).
 
 ## Specs (Spec Kit, `specs/`)
 
@@ -25,8 +25,10 @@ Universe, Eagle Eye and the take pipeline move under the Architect (#18010).
 
 1. Remote compute: $300 Google Cloud trial now, plus our E2B and Daytona credits; Google for Startups credits when approved.
 2. One copilot: Thoth's (`thoth_copilot.py`, warm `kimi acp`).
-3. Speech-to-text on a GPU we run (the Kimi subscription has no speech-to-text API).
-4. Under 2 s from the end of a question to answer bullets on screen, p95.
+3. Speech-to-text: streaming, copied from Cluely-style tools (Deepgram, about 300 ms); whisper is the fallback. Audio goes straight from the laptop (Me + Them), as Granola does; no meeting room in the call path.
+4. Under 2 s to the first words of the answer, p95; the full answer script follows (Tyler accepts a second or two more for a full script).
+11. Copilot model: Kimi (subscription), measured first; never Claude.
+12. Context: each call has its own folder of files (prep, company, posting, reported questions and answers); the copilot answers from it.
 5. One prep file per interview, copied from what engineers report; true of Tyler.
 6. Universe and Eagle Eye stay separate apps (Architect).
 7. One copy of each service; duplicates deleted.
