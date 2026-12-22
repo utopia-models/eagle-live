@@ -1,0 +1,30 @@
+# Tasks: Cloud cutover
+
+**Spec**: [spec.md](spec.md) · **Plan**: [plan.md](plan.md)
+
+
+## Phase 1: Setup
+- [ ] T001 Google Cloud project on the trial, budget alerts, OpenTofu
+- [ ] T002 Measure laptop round-trip time to candidate L4 regions; pick one
+
+## Phase 2: Foundational
+- [ ] T003 `deploy/Dockerfile` for server + copilot; CI builds on merge
+- [ ] T004 `server/state_store.py`: queue, calls, packs, prep off local disk
+- [ ] T005 Secrets synced from Infisical; Kimi login in Secret Manager
+
+## Phase 3: User Story 1
+- [ ] T006 [US1] Cloud Run service, min 1
+- [ ] T007 [US1] L4 VM with streaming whisper, calendar start at T-30, stop after
+- [ ] T008 [US1] CPU fallback in the server
+- [ ] T009 [US1] LiveKit room reachable from the laptop
+
+## Phase 4: User Story 2 (cutover)
+- [ ] T010 [US2] Copy state from Ra; repoint laptop, phone, `eagle-live-say`, Universe
+- [ ] T011 [US2] Laptop arrow-key and start/stop test against cloud
+
+## Phase 5: User Story 3
+- [ ] T012 [US3] Clients reconnect on their own after a tunnel drop
+
+## Phase 6: Proof and switch-off
+- [ ] T013 Ra load test above 40; call p95 under 2 s
+- [ ] T014 Stop and disable Eagle Live units on Ra; 7-day backup
