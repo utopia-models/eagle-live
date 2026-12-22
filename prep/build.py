@@ -92,6 +92,23 @@ def due(ev: dict, now: dt.datetime, have: dict | None) -> str:
     return ""
 
 
+FOR_PAGES = Path(os.environ.get("EAGLE_LIVE_FOR_PAGES", "/var/tmp/fleet-for-site/content/for"))
+
+
+def for_page_role(company: str) -> str:
+    """The `role:` of the tyleryouk.com FOR page whose `company:` matches (content/for/<slug>.md front matter); "" when there is none."""
+    if not company or not FOR_PAGES.is_dir():
+        return ""
+    want = re.sub(r"[^a-z0-9]", "", company.lower())
+    for f in sorted(FOR_PAGES.glob("*.md")):
+        head = f.read_text(errors="ignore").split("\n---", 1)[0]
+        c = re.search(r"(?m)^company:\s*(.+)$", head)
+        r = re.search(r"(?m)^role:\s*(.+)$", head)
+        if c and r and re.sub(r"[^a-z0-9]", "", c.group(1).strip().strip("'\"").lower()) == want:
+            return r.group(1).strip().strip("'\"")
+    return ""
+
+
 def when_text(ev: dict, brief: dict) -> str:
     end = brief.get("end") or ""
     return f"{ev['start']}" + (f" to {end}" if end else "")
@@ -114,6 +131,7 @@ async def build_one(ev: dict, now: dt.datetime, why: str = "build", ask=rs.kimi_
     m = re.search(r"(?i)\brole:\s*([^\n]{3,80})", notes_src)
     if m:
         role = m.group(1).strip()
+    role = role or for_page_role(company)      # no "Role:" in the invite: the role on our FOR page for this company (the page we applied with)
     r = await rs.research(company, role, notes_src, "", when_text(ev, brief), ask=ask, corpus=corpus)
     people = ", ".join(ev.get("people") or []) or (brief.get("person") or {}).get("name", "")
     notes_md = "\n".join([f"# {ev['title']}", f"- Event id: {ev['id']}", f"- When: {when_text(ev, brief)}", f"- Where: {brief.get('where', '')}",
