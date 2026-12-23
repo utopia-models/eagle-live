@@ -259,12 +259,17 @@ class KimiACP:
                     raise RuntimeError(f"kimi acp {method}: {str(m['error'])[:200]}")
                 return m.get("result") or {}, "".join(chunks)
 
+    def is_warm(self, brief: str) -> bool:
+        return (self.proc is not None and self.proc.poll() is None and bool(self.session_id)
+                and self.brief_key == "%08x" % __import__("zlib").crc32(brief.encode()))
+
     async def ensure(self, brief: str):
         async with self.lock:
             key = "%08x" % __import__("zlib").crc32(brief.encode())
             if self.proc is not None and self.proc.poll() is None and self.session_id and self.brief_key == key:
                 return
             await self._stop()
+            t_warm = time.time()
             env = {**os.environ, "KIMI_CODE_HOME": KIMI_HOME, "PATH": os.path.expanduser("~/.npm-global/bin") + ":" + os.environ.get("PATH", "")}
             Path(KIMI_WORK).mkdir(parents=True, exist_ok=True)
             self.proc = subprocess.Popen(
@@ -272,13 +277,12 @@ class KimiACP:
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
             await asyncio.to_thread(self._call, "initialize", {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}}}, 30)
             res, _ = await asyncio.to_thread(self._call, "session/new", {"cwd": KIMI_WORK, "mcpServers": []}, 30)
-            self.session_id = res["sessionId"]
-            self.brief_key = key
             if brief:
                 prime = ("CALL BRIEF (reference for every answer in this call; use only these facts and the candidate facts, "
                          "never invent numbers or employers):\n" + brief + "\n\nReply with ONLY compact JSON {\"asked\":\"primed\",\"say\":\"ready\",\"next\":\"ready\"}.")
-                await asyncio.to_thread(self._call, "session/prompt", {"sessionId": self.session_id, "prompt": [{"type": "text", "text": prime}]}, 45)
-            log(ev="kimi_acp_up", pid=self.proc.pid, session=self.session_id, brief_chars=len(brief))
+                await asyncio.to_thread(self._call, "session/prompt", {"sessionId": res["sessionId"], "prompt": [{"type": "text", "text": prime}]}, 45)
+            self.session_id, self.brief_key = res["sessionId"], key   # warm only once primed
+            log(ev="kimi_acp_up", pid=self.proc.pid, session=self.session_id, brief_chars=len(brief), warm_s=round(time.time() - t_warm, 2))
 
     async def ask(self, prompt: str, timeout: float = 30, on_chunk=None) -> str:
         async with self.lock:
@@ -381,9 +385,9 @@ async def copilot_loop():
                 warm_task = None
                 await asyncio.sleep(2)
                 continue
-            if not warm_task or warm_task.done():   # warm Kimi at /calls/start, not on the first THEM line (UTO-24264: 28 s -> ~3 s)
-                warm_task = asyncio.create_task(kimi.ensure(compact_brief(st)))
-            if not warm_task.done():
+            if not kimi.is_warm(compact_brief(st)):   # warm Kimi at /calls/start, not on the first THEM line (UTO-24264: 28 s -> ~3 s)
+                if not warm_task or warm_task.done():
+                    warm_task = asyncio.create_task(kimi.ensure(compact_brief(st)))
                 continue
             if st.get("mode") == "listen":
                 continue
