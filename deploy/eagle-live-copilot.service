@@ -18,6 +18,8 @@ Environment=THOTH_COPILOT_HOME=%h/.kimi-code-copilot
 Environment=THOTH_COPILOT_WORK=%h/work/copilot-work
 Environment=CALLS_INTERVIEW_BRIEF=%h/.local/state/calls/interview_brief.md
 EnvironmentFile=-%h/.config/eagle-live-copilot.env
+# COPILOT_PROVIDER (optional, env file): your private command that writes the input files (docs/copilot-input.md) before start.
+ExecStartPre=-/bin/sh -c '[ -z "$COPILOT_PROVIDER" ] || $COPILOT_PROVIDER'
 ExecStartPre=/usr/bin/bash ${EAGLE_LIVE_REPO}/copilot/copilot_home/setup_home.sh ${THOTH_COPILOT_HOME}
 ExecStart=/opt/fleet/venv/bin/python ${EAGLE_LIVE_REPO}/copilot/thoth_copilot.py
 Nice=-10
