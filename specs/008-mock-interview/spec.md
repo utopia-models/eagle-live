@@ -1,6 +1,6 @@
 # Feature Specification: Mock interviews (a separate app; Eagle Live unchanged)
 
-**Feature Branch**: `008-mock-interview` · **Created**: 2026-12-23 · **Status**: Draft v2 (restarted 12-23) · **Research**: [research.md](research.md)
+**Feature Branch**: `008-mock-interview` · **Created**: 2026-12-23 · **Status**: Decided v3 (12-23), ready to build · **Research**: [research.md](research.md)
 
 ## Shape
 - **The mock interviewer is its own application**: its own repo, its own server on remote compute (Daytona credits), and a web room the user opens in Chrome like any interview link.
@@ -15,6 +15,7 @@
 - Copy the target company's real round: format, panel or single interviewer, interruptions and length.
 - After each session: a scorecard and a next-session focus.
 - Voice costs no cash: it runs on remote compute and startup credits.
+- The voice room is LiveKit Cloud's free Build plan (decided 12-23 12:30 Cairo). The interviewer runs on Daytona and dials out to it; the user joins in Chrome.
 
 ## Requirements
 - **FR-001**: Separate app on remote compute. Copy a proven base (see research.md).
