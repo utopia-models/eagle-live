@@ -1,0 +1,29 @@
+# eagle-live-copilot: the ONE Eagle Live call copilot (spec 003). A systemd --user unit of agent `kimi` (a user unit cannot set SupplementaryGroups;
+# kimi is already in fleet-eagle-live-write on Ra). Runs from the eagle-live checkout; copied from the fleet's thoth-copilot.user.service.
+# Install as kimi:  install -m 0644 deploy/eagle-live-copilot.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now eagle-live-copilot
+# Anywhere else (cloud sandbox): override EAGLE_LIVE_REPO, THOTH_COPILOT_HOME (the KIMI_CODE_HOME), EAGLE_LIVE_URL in ~/.config/eagle-live-copilot.env; any user with a Kimi login.
+[Unit]
+Description=eagle-live-copilot: Eagle Live call copilot on Kimi ACP (flat subscription, zero Claude) + local OCR screen eyes
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=20
+OnFailure=fleet-notify@%N.service
+
+[Service]
+
+Environment=PATH=%h/.npm-global/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+Environment=EAGLE_LIVE_REPO=%h/.local/share/eagle-live/repo
+Environment=THOTH_COPILOT_HOME=%h/.kimi-code-copilot
+Environment=THOTH_COPILOT_WORK=%h/work/copilot-work
+Environment=CALLS_INTERVIEW_BRIEF=%h/.local/state/calls/interview_brief.md
+EnvironmentFile=-%h/.config/eagle-live-copilot.env
+ExecStartPre=/usr/bin/bash ${EAGLE_LIVE_REPO}/copilot/copilot_home/setup_home.sh ${THOTH_COPILOT_HOME}
+ExecStart=/opt/fleet/venv/bin/python ${EAGLE_LIVE_REPO}/copilot/thoth_copilot.py
+Nice=-10
+CPUWeight=1000
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
