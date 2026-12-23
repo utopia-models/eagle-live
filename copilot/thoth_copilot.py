@@ -125,9 +125,9 @@ def compact_brief(st: dict) -> str:
         return pb
     live = (st.get("brief") or "").strip()
     if live:
-        return live[:9000]
+        return live[:6000]
     it = cp.interview_text()
-    return it[:9000] if it else cp.profile_text()[:4000]
+    return it[:6000] if it else cp.profile_text()[:4000]
 
 
 
@@ -359,6 +359,7 @@ async def copilot_loop():
     answered, recent = set(), []
     answered_ids = set()
     last_card_t, seen = 0.0, 0.0
+    warm_task = None
     started_at = time.time()
     rk = await asyncio.to_thread(load_resource_kit)
     log(ev="rk_loaded", n=len(rk[0]))
@@ -374,6 +375,15 @@ async def copilot_loop():
             if not st.get("active"):
                 answered.clear()
                 answered_ids.clear()
+                continue
+            if warm_task and warm_task.done() and warm_task.exception():
+                log(ev="kimi_start_error", err=str(warm_task.exception())[:200])
+                warm_task = None
+                await asyncio.sleep(2)
+                continue
+            if not warm_task or warm_task.done():   # warm Kimi at /calls/start, not on the first THEM line (UTO-24264: 28 s -> ~3 s)
+                warm_task = asyncio.create_task(kimi.ensure(compact_brief(st)))
+            if not warm_task.done():
                 continue
             if st.get("mode") == "listen":
                 continue
