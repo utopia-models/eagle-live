@@ -224,3 +224,23 @@ Pass 1's GitHub search found no mock-interviewer app worth forking; this pass's 
 1. Kokoro time to first audio on 2 vCPU (resize the sandbox if needed).
 2. Kimi with two warm sessions (interviewer on Daytona, copilot on Ra) on one subscription: rate limits and latency.
 3. End to end: the interviewer's voice in Chrome reaches Eagle Live as Them, and a card appears.
+
+## Pass 3: spike results (12-23, measured)
+
+- **Kokoro on Daytona (2 vCPU quota, nproc shows 48):** with ONNX defaults it starts 48 threads and is throttled: RTF 2.3-3.5,
+  20 s to first audio. With `intra_op_num_threads=2`: RTF 0.37-0.5 (fp32 and int8 alike), 1.6 s for a 71-char sentence.
+  Split speech at clauses (~30 chars) for ~0.7-1 s to first audio. Free voice works; the thread count is the whole fix.
+- **Kimi warm answer (Ra, ACP):** ~2.3-2.6 s to first token, thinking always on (no off over ACP); priming a 3-9k brief costs ~3 s once.
+  Copilot card live after the warm-at-start fix: 3.6 s (eagle-live #247, #248).
+- **Kimi login in the sandbox:** the image's `/usr/local/bin/kimi` is an unrelated Groq CLI. `npm i -g @moonshot-ai/kimi-code@2.10.1`
+  works; `kimi login` gives a kimi.com device code. Approving it needs a browser logged in to the Kimi account; the fleet desk
+  browser is not. Copying Ra's token is out (one refresh token in two places breaks on rotation).
+- **LiveKit:** Ra already runs self-hosted LiveKit per voice stack (voice-livekit@eagle, @architect, tailnet 100.127.249.81:7880/7900),
+  with Kokoro and STT in voice.slice, and the laptop already joins it. Fleet keys exist (fleet-infra LIVEKIT_*, VOICE_EAGLE_LIVEKIT_*).
+- **HTTPS for the browser:** Ra serves tailnet-only HTTPS through `tailscale serve` (ra.tail4016d7.ts.net:844x); the same can carry
+  the practice page and LiveKit signaling (wss), so the mic works in a secure context on the laptop.
+- **Concurrency:** two warm Kimi ACP sessions on Ra already run side by side (copilot + probes), each ~2.5 s.
+
+**Consequence:** the fastest path is the practice app on Ra: its own repo and its own LiveKit room on Ra's self-hosted server,
+interviewer worker on Ra (Kimi logged in, Kokoro with 2 threads, Deepgram STT), page over tailnet HTTPS, and
+`interview.utopiamodels.ai` redirecting to it. Daytona + LiveKit Cloud stays the later move (needs the Kimi account login in a browser).
