@@ -45,7 +45,7 @@ def test_compact_brief_prefers_pack_then_live_and_caps_size(tmp_path):
         tc.PREP_PACK = pack
         assert "Q: Q1" in tc.compact_brief({"brief": "legacy"})
         tc.PREP_PACK = tmp_path / "missing.json"
-        assert len(tc.compact_brief({"brief": "x" * 20000})) == 9000
+        assert len(tc.compact_brief({"brief": "x" * 20000})) == 6000
         assert tc.compact_brief({"brief": "short brief"}) == "short brief"
     finally:
         tc.PREP_PACK = orig
