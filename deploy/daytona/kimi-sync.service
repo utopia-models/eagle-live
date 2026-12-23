@@ -1,5 +1,0 @@
-[Unit]
-Description=Push Ra's Kimi Code login into the eagle-live Daytona sandbox (deploy/daytona/kimi_sync.sh)
-[Service]
-Type=oneshot
-ExecStart=%h/.local/share/eagle-live/repo/deploy/daytona/kimi_sync.sh
