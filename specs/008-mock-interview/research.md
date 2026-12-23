@@ -175,3 +175,52 @@ Copilot card is about 2 s [repo]. The interviewer must not look slower than a pe
 
 ## Unverified or open
 Reddit and Blind terms; the current Glassdoor terms text; Hume EVI rates; Big Interview, Interview Sidekick, micro1, interviewing.io AI details; Google Interview Warmup retirement (secondary only); LiveKit adaptive interruption without LiveKit Cloud; LiveKit Model License terms; whether Kimi throttles two parallel clients.
+
+## Pass 2 (2026-12-23): run or fork, on remote compute, at no cost
+
+Pass 1 assumed Ra. The spec now puts the interviewer on Daytona, so this pass checks what Daytona can carry and what to fork.
+
+### Daytona, measured in the `eagle-live` sandbox [measured 2026-12-23]
+| Check | Result |
+|---|---|
+| Size | 2 vCPU (cgroup `cpu.max 200000 100000`), 4 GB RAM, Python 3.11 |
+| Outbound UDP | STUN to `stun.cloudflare.com:3478` answers; `stun.l.google.com:19302` times out. Outbound UDP works on standard ports |
+| Outbound HTTPS | github.com 200, cloud.livekit.io 307, api.deepgram.com reachable |
+| Inbound | HTTP preview URLs on ports 3000 to 9999 only, token in a header or a signed URL. No inbound UDP [doc] https://www.daytona.io/docs/en/preview , https://www.daytona.io/docs/en/network-limits |
+| Kimi | a `kimi` binary is present, no login in the sandbox (no `~/.kimi*`). Gap: the sandbox needs its own Kimi login |
+
+Consequence: a WebRTC media server (LiveKit server, Pipecat SmallWebRTC) cannot take browser media inside Daytona, because the browser would need inbound UDP or a TURN server reachable on it. An agent that dials **out** works.
+
+### Media plane: LiveKit Cloud free Build plan [doc] https://livekit.com/pricing.md
+| Item | Build (free, no card) |
+|---|---|
+| WebRTC participant minutes | 5,000 per month. Self-hosted agents count as participants |
+| Agent session minutes | 1,000 per month, only for agents hosted on LiveKit Cloud (not used here) |
+| Over the cap | hard stop, no overage bill |
+| Turn detection and adaptive interruption | self-hosted agents get a development allowance, then fall back to local models |
+
+A 45-minute mock uses about 90 participant minutes (the user plus the agent), so the free plan covers about 55 mocks a month at $0. The agent runs on Daytona and dials out to LiveKit Cloud; the user joins from Chrome. No media server and no TURN to run.
+
+### Fork target
+| Repo | Stars | License | Last push | Use |
+|---|---|---|---|---|
+| livekit-examples/agent-starter-python | 282 | MIT | 2026-12-23 | Agent skeleton (fork) |
+| livekit-examples/agent-starter-react | 981 | MIT | 2026-12-23 | The room page the user opens (fork), served from a Daytona preview URL |
+| livekit-examples/interview-agent-demo | 2 | none | 2026-11-05, archived | The only official interview agent: one `Agent`, one prompt, a post-call LLM evaluation to markdown. Copy its shape (voice loop file plus `report_gen.py`); no license, so copy the pattern, not the code |
+| livekit/agents turn-detector plugin | (in 16.0k repo) | code Apache-2.0, model under the LiveKit Model License | | End-of-turn on CPU |
+
+Pass 1's GitHub search found no mock-interviewer app worth forking; this pass's searches (`mock interview voice agent`, `ai interviewer livekit`, `ai interviewer pipecat`) found only 0-star repos. Conclusion stands: fork the two LiveKit starters, copy the interview-agent-demo shape, and lift Eagle Live's own `mock_llm.py` follow-up logic and `mock_report.py` rubric.
+
+### Stack on Daytona, $0 cash
+| Piece | Choice | Why |
+|---|---|---|
+| Room | LiveKit Cloud Build | free, outbound-only from Daytona |
+| STT | Deepgram (startup credit, key already in Infisical) | the same engine Eagle Live uses |
+| TTS | Kokoro on the sandbox CPU; Deepgram Aura-2 on credit if Kokoro's time to first audio on 2 vCPU is too slow | measure in the spike |
+| Turn | Silero VAD plus the LiveKit turn-detector, local | free |
+| LLM | Kimi CLI with its own login in the sandbox, warm `kimi acp` | flat subscription; `kimi -p` cold takes about 9 s, too slow for follow-ups |
+
+### What the spike must still measure
+1. Kokoro time to first audio on 2 vCPU (resize the sandbox if needed).
+2. Kimi with two warm sessions (interviewer on Daytona, copilot on Ra) on one subscription: rate limits and latency.
+3. End to end: the interviewer's voice in Chrome reaches Eagle Live as Them, and a card appears.

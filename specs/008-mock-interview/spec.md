@@ -24,7 +24,11 @@
 - **FR-005**: Every model call runs on a flat subscription CLI (Kimi).
 - **FR-006**: Scorecard per question: card latency and fit, plus the user's answer length, filler words and STAR structure. Then the next-session focus.
 
+## Research pass 2 result (see research.md)
+- Media: LiveKit Cloud free Build plan (5,000 participant minutes a month, about 55 mocks). The agent on Daytona dials out; Daytona takes no inbound UDP, so no media server runs there.
+- Fork: livekit-examples/agent-starter-python and agent-starter-react (both MIT); copy the shape of livekit-examples/interview-agent-demo. No mock-interviewer app is worth forking.
+
 ## Open (spike)
-- WebRTC media from Daytona to the laptop.
-- Time to first audio of the free voice options on remote CPU.
-- Kimi running the interviewer and the copilot at the same time.
+- Kokoro time to first audio on the sandbox's 2 vCPU.
+- Kimi login in the sandbox, and two warm Kimi sessions (interviewer and copilot) at once.
+- End to end: interviewer voice in Chrome reaches Eagle Live as Them and a card appears.
