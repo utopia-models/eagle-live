@@ -1,0 +1,7 @@
+[Unit]
+Description=Kimi login sync to the Daytona sandbox every 5 min
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
