@@ -232,7 +232,7 @@ Nothing calls a vendor's account by default; you pick the provider and give your
 
 | variable | meaning | default |
 |---|---|---|
-| `EAGLE_LIVE_LLM` | `cli` (a local command: `EAGLE_LIVE_LLM_CMD`, else the `claude -p` CLI), `anthropic`, `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama), `off` | `cli` |
+| `EAGLE_LIVE_LLM` | `cli` (the Kimi Code CLI, or a local command in `EAGLE_LIVE_LLM_CMD`), `openai` (any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Ollama), `off` | `cli` |
 | `EAGLE_LIVE_LLM_API_KEY` | your key (else `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`); a `localhost` URL (Ollama) needs none | — |
 | `EAGLE_LIVE_LLM_MODEL` / `EAGLE_LIVE_LLM_URL` | model and endpoint | `claude-sonnet-5-5` / `gpt-4o-mini`; the vendor's API |
 | `EAGLE_LIVE_STT` | `local` (bundled faster-whisper, `scripts/setup-stt.sh`), `openai` (any OpenAI-compatible transcription endpoint, BYOK: `EAGLE_LIVE_STT_API_KEY`, `EAGLE_LIVE_STT_URL`), `off` | `local` |

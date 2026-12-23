@@ -29,7 +29,7 @@ Edit `.env`:
 | what | variables | default |
 |---|---|---|
 | speech-to-text | `EAGLE_LIVE_STT` (`openai`, `local`, `off`), `EAGLE_LIVE_STT_API_KEY`, `EAGLE_LIVE_STT_URL` | `openai`, any OpenAI-compatible endpoint (OpenAI, Groq) |
-| model (mock interviewer, debrief, Prep packs) | `EAGLE_LIVE_LLM` (`anthropic`, `openai`, `cli`, `off`), `EAGLE_LIVE_LLM_API_KEY`, `EAGLE_LIVE_LLM_MODEL`, `EAGLE_LIVE_LLM_URL` | `anthropic`, `claude-sonnet-5-5` |
+| model (mock interviewer, debrief, Prep packs) | `EAGLE_LIVE_LLM` (`openai`, `cli`, `off`), `EAGLE_LIVE_LLM_API_KEY`, `EAGLE_LIVE_LLM_MODEL`, `EAGLE_LIVE_LLM_URL` | `openai`, `gpt-4o-mini` |
 
 No key means the server still runs: the overlay, teleprompter, transcript and API all work, and only practice answers
 and the mock interviewer report that no key is set (`GET /llm` shows what is in force; it never shows the key).

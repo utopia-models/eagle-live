@@ -174,12 +174,6 @@ TOOLS = [
      "description": "Load the pre-call brief: a scrollable markdown panel (who, company, thread, what they want, the user's "
                     "relevant stories). Set it before the call; it stays through the call. Empty text clears it.",
      "inputSchema": {"type": "object", "required": ["markdown"], "properties": _str("markdown", "the brief, markdown")}},
-    {"name": "set_copilot",
-     "description": "Update the Kimi call copilot (the AI that listens to the open call and answers the other side's questions as cards). "
-                    "context: facts it may use (pricing, people, the offer); prompt: how it answers (empty = default); enabled: false stops it. "
-                    "Any field you leave out is unchanged.",
-     "inputSchema": {"type": "object", "properties": {"context": {"type": "string"}, "prompt": {"type": "string"},
-                                                       "enabled": {"type": "boolean"}}}},
     {"name": "post_session_note",
      "description": "Put one line on the Session tab's feed (newest first), outside any call: what the user should know, say next, "
                     "or what just got done. kind: know (default), say, next, done. Works with no call open.",
@@ -303,9 +297,6 @@ def call_tool(name: str, a: dict) -> str:
     if name == "set_brief":
         r = http("POST", "/calls/brief", {"markdown": a.get("markdown", "")})
         return f"brief set ({r.get('chars')} chars)"
-    if name == "set_copilot":
-        r = http("POST", "/calls/copilot", {k: a[k] for k in ("context", "prompt", "enabled") if k in a})
-        return f"copilot {'on' if r.get('enabled') else 'off'}; model {r.get('model', {}).get('backend')}; context {len(r.get('context') or '')} chars"
     if name == "post_session_note":
         r = http("POST", "/session/note", {"text": a.get("text", ""), "kind": a.get("kind", "know")})
         return f"session note {r['note']['id']} shown ({r['notes']} on the feed)"

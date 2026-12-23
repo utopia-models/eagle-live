@@ -58,7 +58,6 @@ import callinsight
 import callrec
 import callstamps
 import callmemory
-import copilot
 import callrooms
 import calendar_view
 import session_data
@@ -2847,7 +2846,6 @@ def calls_put_line(ch: str, text: str, final: bool) -> dict:
         _CALLS_PARTIAL[ch] = line["id"]
     _rec_line(line)
     _calls_save()
-    _copilot_kick()
     return line
 
 
@@ -2922,7 +2920,7 @@ async def calls_state(req):
     return web.json_response({"ok": True, "room": await room_view(), "title": CALLS["title"], "active": bool(CALLS["active"]), "updated_at": CALLS["updated_at"],
                               "mode": calls_mode(), "armed": CALLS.get("armed"), "capture": capture_view(), "brief": call_brief(), "event_id": CALLS.get("event_id", ""), "postcall": CALLS.get("postcall"),
                               "transcript": CALLS["transcript"], "cards": [] if calls_no_cards() else CALLS["cards"],
-                              "analysis": calls_analysis_view(), "memory": calls_memory_view(), "copilot": copilot_view()})
+                              "analysis": calls_analysis_view(), "memory": calls_memory_view()})
 
 
 # Policy: an event titled "AI interview" (Alignerr, micro1, Mercor, Braintrust, Terac ban AI) is always `off` in its slot:
@@ -2993,7 +2991,6 @@ def transcript_put_line(speaker: str, text: str, final: bool, want, speech_end=N
         del lines[:-CALLS_KEEP_LINES]
     _rec_line(line)
     _calls_save()
-    _copilot_kick()
     return line
 
 
@@ -3030,95 +3027,6 @@ async def audio_ws(req):
             await ws.close(code=1011, message=str(e)[:100].encode())
     return ws
 
-
-
-# ---------- CALLS: the Kimi copilot (copilot.py): answers the questions THEM asks, as cards ----------
-# On by default for every open call in copilot mode; the person's one click is Start listening (POST /calls/listen). Any agent changes
-# what it knows or how it answers with POST /calls/copilot {prompt, context}; {enabled:false} stops it. Kept in DATA/copilot.json.
-COPILOT_CFG = {"enabled": True, "prompt": "", "context": ""}
-COPILOT_RUN = {"error": "", "last_ms": None, "inflight": set(), "answers": 0}
-try:
-    COPILOT_CFG.update({k: v for k, v in json.loads((DATA / "copilot.json").read_text()).items() if k in COPILOT_CFG})
-except (OSError, ValueError, AttributeError):
-    pass
-
-
-def copilot_view() -> dict:
-    return {"on": copilot_active(), "enabled": bool(COPILOT_CFG["enabled"]) and copilot.enabled_by_env(), "configured": copilot.configured(),
-            "model": copilot.settings(), "error": COPILOT_RUN["error"], "last_ms": COPILOT_RUN["last_ms"], "answers": COPILOT_RUN["answers"],
-            "prompt": COPILOT_CFG["prompt"] or copilot.DEFAULT_PROMPT, "context": COPILOT_CFG["context"]}
-
-
-def copilot_active() -> bool:
-    return bool(COPILOT_CFG["enabled"]) and copilot.enabled_by_env() and call_open() and calls_mode() == "copilot"
-
-
-def _copilot_context() -> str:
-    parts = [COPILOT_CFG["context"].strip(), ("CALL BRIEF / PREP PACK:\n" + call_brief().strip()) if call_brief().strip() else "",
-             ("CALENDAR EVENT: " + (CALLS.get("title") or "")) if CALLS.get("title") else ""]
-    return "\n\n".join(x for x in parts if x)
-
-
-def _copilot_kick() -> None:
-    """After a transcript line lands: if THEM just finished a question nobody answered, ask Kimi in the background."""
-    if not copilot_active():
-        return
-    done = set(CALLS.get("copilot_answered") or [])
-    q = copilot.pending_question(CALLS["transcript"], done)
-    if not q or q["id"] in COPILOT_RUN["inflight"]:
-        return
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    COPILOT_RUN["inflight"].add(q["id"])
-    loop.create_task(_copilot_answer(dict(q)))
-
-
-async def _copilot_answer(q: dict) -> None:
-    t0 = time.time()
-    try:
-        r = await copilot.answer(q, list(CALLS["transcript"]), CALLS.get("title", ""), _copilot_context(), COPILOT_CFG["prompt"])
-        if not copilot_active():
-            return
-        ms = int((time.time() - t0) * 1000)
-        done = CALLS.setdefault("copilot_answered", [])
-        done.append(q["id"])
-        del done[:-200]
-        calls_put_card(q["text"], r["say"], r["next"], "kimi", extra={"kind": "question", "line_id": q["id"], "confidence": r["confidence"], "ms": {"copilot": ms}})
-        COPILOT_RUN.update(error="", last_ms=ms, answers=COPILOT_RUN["answers"] + 1)
-    except copilot.CopilotUnavailable as e:
-        COPILOT_RUN["error"] = str(e)[:200]
-        done = CALLS.setdefault("copilot_answered", [])
-        done.append(q["id"])   # one try per question: a dead model must not be hammered on every later line
-    except Exception as e:   # never take the call down
-        COPILOT_RUN["error"] = f"{type(e).__name__}: {e}"[:200]
-    finally:
-        COPILOT_RUN["inflight"].discard(q["id"])
-
-
-async def calls_copilot_get(req):
-    """GET /calls/copilot: whether the copilot is on, the model it runs on (no key), its prompt and context, the last error."""
-    return web.json_response({"ok": True, **copilot_view()})
-
-
-async def calls_copilot_set(req):
-    """POST /calls/copilot {"enabled"?, "prompt"?, "context"?} (write secret or display token): any agent updates what the listening AI knows
-    ("context") or how it answers ("prompt"; "" = the default). "enabled": false stops it for this and later calls."""
-    if not (write_allowed(req) or authorized(req)):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    b = await body(req)
-    if isinstance(b.get("enabled"), bool):
-        COPILOT_CFG["enabled"] = b["enabled"]
-    for k, cap in (("prompt", 4000), ("context", 20000)):
-        if k in b:
-            COPILOT_CFG[k] = _calls_text(b.get(k), cap)
-    try:
-        atomic_write(DATA / "copilot.json", json.dumps(COPILOT_CFG))
-    except OSError:
-        pass
-    _copilot_kick()
-    return web.json_response({"ok": True, **copilot_view()})
 
 
 async def calls_card(req):
@@ -4149,10 +4057,6 @@ def make_app() -> web.Application:
     r.add_get("/api/eagle-live/calls/analysis", calls_analysis)
     r.add_post("/calls/transcript", calls_transcript)
     r.add_post("/calls/card", calls_card)
-    r.add_get("/calls/copilot", calls_copilot_get)
-    r.add_post("/calls/copilot", calls_copilot_set)
-    r.add_get("/api/eagle-live/calls/copilot", calls_copilot_get)
-    r.add_post("/api/eagle-live/calls/copilot", calls_copilot_set)
     r.add_post("/calls/start", calls_start)
     for _pre in ("", "/api/eagle-live"):
         r.add_post(_pre + "/calendar/join", calendar_join)   # the Calendar tab's one-click Join (UTO-13840)

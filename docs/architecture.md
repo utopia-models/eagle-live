@@ -39,7 +39,7 @@ A raise without a notice leaves the default in place. This is a product setting,
 - **Call audio never reaches the server.** It goes from the capture agent to the call's own room and the STT worker; the
   server gets text. Practice answers are the exception: the practice page uploads the answer's audio for transcription.
 - **Model keys are the customer's.** The mock interviewer, debrief and Prep packs call the model `EAGLE_LIVE_LLM` names
-  (`cli`, `anthropic`, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `EAGLE_LIVE_TOKEN` to
+  (`cli` = Kimi, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `EAGLE_LIVE_TOKEN` to
   stop anyone else on the network from posting to your screen.
 
 ## Latency
