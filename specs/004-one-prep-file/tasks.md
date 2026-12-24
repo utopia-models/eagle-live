@@ -4,7 +4,7 @@
 
 
 ## Phase 1: Tests first
-- [x] T001 Test: a calendar event titled "Interview with Roboflow" is listed (fails today)
+- [x] T001 Test: a calendar event titled "Interview with Acmevision" is listed (fails today)
 
 ## Phase 2: User Story 1
 - [x] T002 [US1] Fix the event filter in `briefs.py`

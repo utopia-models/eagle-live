@@ -6,7 +6,7 @@
 ## User Scenarios & Testing
 
 ### User Story 1 - Prep exists for every call without asking (Priority: P1)
-On 12-22 `callbriefs.py --list` skipped "Interview with Roboflow", so no pack was built until Eagle built it by hand. Every calendar call gets its prep file, brief and pack at T-60.
+On 12-22 `callbriefs.py --list` skipped "Interview with Acmevision", so no pack was built until Eagle built it by hand. Every calendar call gets its prep file, brief and pack at T-60.
 
 **Independent Test**: for the next three calendar interviews the prep file exists at T-60 with no agent action.
 

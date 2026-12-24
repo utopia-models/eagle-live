@@ -15,8 +15,8 @@ Mock interviews and better interview prep come first, ahead of videos: the user 
 
 ## Session types (picked on the app's start page, with the company and round)
 1. **Behavioral: recruiter screen.** Already strong; kept for warm-up.
-2. **Behavioral technical.** Talk-through of real systems, very technical, no code. Example: Roboflow's next round with Sashin (head of infrastructure).
-3. **Technical hands-on (terminal).** The user SSHes into a prepared server and runs commands while the interviewer watches and asks. Example: Roboflow's hands-on security exercise, a pre-built setup with planted security flaws to find, panel of Sashin plus one engineer. The app provisions that server (a Daytona sandbox with planted flaws) per session.
+2. **Behavioral technical.** Talk-through of real systems, very technical, no code. Example: a next round with the head of infrastructure.
+3. **Technical hands-on (terminal).** The user SSHes into a prepared server and runs commands while the interviewer watches and asks. Example: Acmevision's hands-on security exercise, a pre-built setup with planted security flaws to find, panel of the interviewer plus one engineer. The app provisions that server (a Daytona sandbox with planted flaws) per session.
 4. **Technical coding (LeetCode style).** A timed problem in a shared editor; the interviewer asks for the approach, complexity and tests, and follows up.
 
 ## Eagle Live work this needs (separate items, not part of this app)
@@ -32,7 +32,7 @@ Mock interviews and better interview prep come first, ahead of videos: the user 
 
 ## Requirements
 - **FR-001**: Separate app and repo on remote compute (Daytona credits), served at a utopiamodels.ai subdomain. Forked from livekit-examples/agent-starter-python and agent-starter-react (research.md, pass 2).
-- **FR-002**: Questions and exercises copy what candidates report for that company and round, each with a source URL, plus what the company's own people said on the user's calls (for example the Roboflow screen transcript). Reuse the Eagle Live prep folder when one exists, read through its API.
+- **FR-002**: Questions and exercises copy what candidates report for that company and round, each with a source URL, plus what the company's own people said on the user's calls (for example the Acmevision screen transcript). Reuse the Eagle Live prep folder when one exists, read through its API.
 - **FR-003**: The interviewer plays a named human interviewer and only hears the user's browser mic.
 - **FR-004**: Every session is created as an event on the user's calendar with the company's name, so Eagle Live arms it like any call.
 - **FR-005**: Every model call runs on Kimi through its CLI.

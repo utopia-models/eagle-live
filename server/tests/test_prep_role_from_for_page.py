@@ -7,12 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 def test_role_comes_from_the_for_page(tmp_path, monkeypatch):
-    (tmp_path / "roboflow.md").write_text("---\nkind: lead\ncompany: Roboflow\nrole: Security Engineer\n---\nbody\n")
+    (tmp_path / "acmevision.md").write_text("---\nkind: lead\ncompany: Acmevision\nrole: Security Engineer\n---\nbody\n")
     (tmp_path / "steer.md").write_text("---\ncompany: 'Steer'\nrole: Principal Engineer\n---\n")
     monkeypatch.setenv("EAGLE_LIVE_FOR_PAGES", str(tmp_path))
     import prep.build as b
     b = importlib.reload(b)
-    assert b.for_page_role("Roboflow") == "Security Engineer"
-    assert b.for_page_role("roboflow inc") == ""
+    assert b.for_page_role("Acmevision") == "Security Engineer"
+    assert b.for_page_role("acmevision inc") == ""
     assert b.for_page_role("Steer") == "Principal Engineer"
     assert b.for_page_role("") == ""

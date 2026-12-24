@@ -40,7 +40,7 @@ def test_mock_run_end_to_end_writes_score_card(vz):
     from importlib import import_module
     pr = import_module("practice_live")
     async def fake_stt(f):
-        return {"text": "At Kratos the scrape was taking 55 seconds. I needed to fix it. I rebuilt the exporter to poll in the background "
+        return {"text": "At Acme the scrape was taking 55 seconds. I needed to fix it. I rebuilt the exporter to poll in the background "
                         "and serve a cache, um, so now a scrape takes 40 milliseconds, down from 55 seconds, uh.", "duration": 42.0}
     mp.setattr(pr, "stt", fake_stt)
     async def f(c):
@@ -362,7 +362,7 @@ def test_report_scored_once_with_quotes_checked_against_what_he_said(vz):
     async def f(c):
         s = await (await _mock_start(c, n=1)).json()
         mid = await (await c.get(f"/practice/{s['id']}/report")).json()
-        await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "At Kratos the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "duration_s": 45})
+        await c.post(f"/practice/{s['id']}/answer?q={s['asked']['qid']}", json={"text": "At Acme the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "duration_s": 45})
         rep = await _poll_report(c, s["id"])
         lst = await (await c.get("/calls/practice")).json()
         return mid, rep, lst

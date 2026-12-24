@@ -274,7 +274,7 @@ async def capture_block(what: str = "capture") -> str | None:
 
 FILLER_RE = re.compile(r"\b(um+|uh+|uhm|er|erm|ah|hmm+|you know|i mean|kind of|sort of|basically|literally)\b", re.I)
 STAR_RE = {
-    "situation": r"\b(when|at kratos|at my job|we had|there was|the problem|was taking|was showing|used to|our team|the team|in my last|currently)\b",
+    "situation": r"\b(when|at acme|at my job|we had|there was|the problem|was taking|was showing|used to|our team|the team|in my last|currently)\b",
     "task": r"\b(i needed|i had to|my job|my task|the goal|i was asked|i was responsible|needed to|had to|the challenge|my role)\b",
     "action": r"\b(i (built|rebuilt|wrote|traced|changed|designed|added|moved|made|set up|ran|read|checked|fixed|replaced|switched|created|"
               r"tested|reviewed|caught|decided|started|used))\b",
