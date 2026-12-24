@@ -12,7 +12,7 @@ HTML = (APP / "ui" / "app.html").read_text()
 def test_alt_v_is_a_global_shortcut():
     assert re.search(r"Shortcut::new\(Some\(Modifiers::ALT\), Code::KeyV\)", MAIN), "Alt+V is not registered"
     m = re.search(r"\.with_shortcuts\(\[(.*?)\]\)", MAIN, re.S)
-    assert m and "eagle-live" in m.group(1), "Alt+V is defined but not in with_shortcuts"
+    assert m and re.search(r"eagle[-_]live", m.group(1)), "Alt+V is defined but not in with_shortcuts"
 
 
 def test_one_alt_v_pops_eagle_live_up_or_hides_it():
@@ -25,12 +25,13 @@ def test_one_alt_v_pops_eagle_live_up_or_hides_it():
     assert ".show()" in show and "reassert_top" in show, "Alt+V must bring Eagle Live back on top (no focus grab: the window is click-through, Cluely avoid-stealing-focus)"
 
 
-def test_keeper_leaves_a_hidden_window_alone_and_unminimizes_a_shown_one():
+def test_keeper_asks_the_park_and_leaves_a_minimized_window():
     loop = MAIN[MAIN.index("std::thread::spawn(move || loop {"):]
-    loop = loop[: loop.index("keep_rendering(&keep);")]   # the keeper no longer re-places the window (#18)
-    assert "park::keep(" in loop, "the 2 s keeper restores a minimized window without asking park.rs"
-    assert ".unminimize()" in loop, "the keeper un-minimizes: Eagle Live never stays minimized, however it was minimized (Cluely window, 12-10)"
+    loop = loop[: loop.index("park::Keep::Restore => {}")]
+    assert "park::keep(" in loop, "the 2 s keeper restores a hidden window without asking park.rs"
     assert loop.index("set_content_protected") < loop.index("park::keep("), "content protection must hold while parked"
+    rest = MAIN[MAIN.index("park::Keep::Restore => {}"):]
+    assert rest.index("is_minimized()") < rest.index("\n}\n"), "a minimized window is the reader's choice: the keeper leaves it"
 
 
 def test_no_visibility_rule():

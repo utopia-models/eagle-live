@@ -60,8 +60,8 @@ def test_client_names_and_venues_from_config(clean):
     clean.setenv("EAGLE_LIVE_CLIENT_NAMES", "Dana, Omar")
     clean.setenv("EAGLE_LIVE_INTERVIEW_VENUES", "HireCo")
     assert cp.decide("Call with Dana")["mode"] == "full"
-    assert cp.decide("HireCo screen", "Dana")["mode"] == "off"
-    assert cp.decide("Mercor async")["mode"] == "off"                   # built-in AI-barred venues stay
+    assert cp.decide("HireCo screen", "Dana")["mode"] == "full"         # #208: venues no longer default a call off
+    assert cp.decide("Mercor async")["mode"] == "full"
 
 
 def test_build_lane_pack(clean, tmp_path):

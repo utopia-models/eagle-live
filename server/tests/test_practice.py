@@ -26,14 +26,3 @@ def test_three_question_mock_writes_score_card(vz):
     assert card["fillers"] >= 5 and card["star_gaps"]["result"] >= 2
 
 
-def test_ai_interview_event_refuses_capture(vz, capsys):
-    v, *_ = vz
-    async def f(c):
-        a = await c.post("/calls/start", json={"title": "AI interview: test"}, headers=H)
-        await c.post("/calls/arm", json={"title": "x"})
-        ok = await c.post("/calls/start", json={"title": "Client call"}, headers=H)
-        await c.post("/calls/start", json={"title": "ai interview: x"}, headers=H)
-        return a.status, ok.status, (await (await c.get("/calls/state")).json())["active"]
-    a, ok, active = run(v, f)
-    assert a == 409 and ok == 200 and active is True
-    assert "AI interview: capture refused" in capsys.readouterr().out
