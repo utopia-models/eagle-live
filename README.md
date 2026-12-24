@@ -364,7 +364,7 @@ SCRIPT shows the spoken lines and nothing else: no coach note, no BUILD footer, 
 | R | start a take of the shown part |
 | mouse wheel / trackpad | scroll by hand; pauses the auto-scroll |
 | PageDown / PageUp, ↓ / ↑ | next / previous line, also while scrolling |
-| Alt+↓ / Alt+↑ | the same from any app (global shortcut); they scroll CONTEXT / DO NOT SAY too |
+| Alt+↓ / Alt+↑ | the same from any app (global shortcut, held only while Eagle Live is visible); they scroll CONTEXT / DO NOT SAY too |
 | Tab | next panel: VSLs → Calls → SETTINGS → VSLs |
 | Tab, ↑, ↓ (plain) | global while Eagle Live is visible (no click needed, even with Chrome in front); released while Eagle Live is minimized (issue 17206). Alt+V always shows/hides |
 | `+` `=` `]` / `-` `_` `[` | faster / slower (×1.15) |
