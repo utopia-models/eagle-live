@@ -2791,7 +2791,7 @@ def calls_put_card(asked, say, nxt, source="", extra=None) -> dict | None:
     if not card.get("partial"):
         st.setdefault("full_sent", card["t"])
     card["stamps"] = st
-    if extra.get("kind") in ("question", "objection", "point", "followup", "meta"):
+    if extra.get("kind") in ("question", "objection", "point", "followup", "meta", "terminal", "coding"):
         card["kind"] = extra["kind"]
     if isinstance(extra.get("line_id"), int):
         card["line_id"] = extra["line_id"]

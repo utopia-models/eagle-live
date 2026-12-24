@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import producer as cp  # noqa: E402
 import core  # noqa: E402
+import rounds  # noqa: E402
 import private_profile as profile  # noqa: E402
 
 # Spec 005 (call speed): per-question stamps + the streamed first bullet. callstamps.py lives in the eagle-live repo (server/); without it
@@ -304,6 +305,7 @@ class ScreenWatcher:
 
     def __init__(self):
         self.text = ""
+        self.raw = ""   # unfiltered OCR (shell lines, code) for the hands-on rounds (rounds.py)
         self.ts = 0.0
         self.seq = 0
         self._ref: np.ndarray | None = None
@@ -317,15 +319,16 @@ class ScreenWatcher:
         return np.asarray(im, dtype=np.int16)
 
     @staticmethod
-    def _ocr(jpeg: bytes) -> list[str]:
+    def _ocr(jpeg: bytes) -> tuple[list[str], str]:
         with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
             f.write(jpeg)
             name = f.name
         try:
             r = subprocess.run(["tesseract", name, "stdout", "--psm", "3"], capture_output=True, text=True, timeout=6)
-            return clean_ocr_lines(r.stdout)
+            raw = "\n".join(l.rstrip() for l in r.stdout.splitlines() if l.strip())
+            return clean_ocr_lines(r.stdout), raw
         except Exception:
-            return []
+            return [], ""
         finally:
             try:
                 os.unlink(name)
@@ -342,8 +345,9 @@ class ScreenWatcher:
                 now = time.time()
                 if pct >= CHANGE_PCT and now - self._last_ocr >= OCR_MIN_INTERVAL:
                     self._last_ocr = now
-                    lines = await asyncio.to_thread(self._ocr, jpeg)
+                    lines, raw = await asyncio.to_thread(self._ocr, jpeg)
                     self.text = "\n".join(lines)[-1800:]
+                    self.raw = raw[-2400:]
                     self.ts = now
                     self.seq += 1
                     self._errors = 0
@@ -356,9 +360,31 @@ class ScreenWatcher:
             await asyncio.sleep(min(12.0, POLL_S * (2 ** min(self._errors, 3))) if self._errors else POLL_S)
 
 
+async def round_card(kimi: KimiACP, due: tuple[str, str]) -> float | None:
+    """One hands-on round card (terminal: next command; coding: approach or code check) from a settled screen change."""
+    kind, prompt = due
+    t0 = time.time()
+    try:
+        raw = await kimi.ask(employer_rules() + "\n\n" + prompt, timeout=30)
+    except Exception as e:
+        log(ev="kimi_error", err=str(e)[:200], where="round_card")
+        await kimi._stop()
+        return None
+    card = cp.parse_card(raw)
+    if not card:
+        log(ev="card_unparsed", raw=raw[:240], where="round_card")
+        return None
+    card["say"] = cap_say(card["say"])
+    card.update(kind=kind, source="kimi-acp+screen:" + kind, ms={"answer": int((time.time() - t0) * 1000), "engine": "kimi-acp"})
+    await cp.apost("/calls/card", card)
+    log(ev="card", engine="kimi-acp", kind=kind, s=round(time.time() - t0, 2), asked=card.get("asked", "")[:100])
+    return time.time()
+
+
 async def copilot_loop():
     kimi = KimiACP()
     watcher = ScreenWatcher()
+    coach = rounds.RoundCoach()
     tasks = [asyncio.create_task(watcher.run())] if SCREEN_ON else []
     answered, recent = set(), []
     answered_ids = set()
@@ -379,6 +405,7 @@ async def copilot_loop():
             if not st.get("active"):
                 answered.clear()
                 answered_ids.clear()
+                coach.reset()
                 continue
             if warm_task and warm_task.done() and warm_task.exception():
                 log(ev="kimi_start_error", err=str(warm_task.exception())[:200])
@@ -394,7 +421,6 @@ async def copilot_loop():
             tr = st.get("transcript") or []
             if not tr:
                 answered.clear()
-                continue
             todo = [ln for ln in cp.pending_questions(tr, answered)
                     if ln.get("id") not in answered_ids and ln.get("final")]
             stale = [ln for ln in todo if float(ln.get("t") or 0) < started_at - 45]
@@ -405,6 +431,10 @@ async def copilot_loop():
                 log(ev="startup_skip_stale", n=len(stale))
                 todo = [ln for ln in todo if ln not in stale]
             if not todo:
+                if SCREEN_ON and watcher.raw and time.time() - watcher.ts < 120:
+                    due = coach.next_prompt(watcher.raw)
+                    if due:
+                        last_card_t = await round_card(kimi, due) or last_card_t
                 continue
             brief = compact_brief(st)
             try:
@@ -464,7 +494,10 @@ async def copilot_loop():
                     prompt += ("\n\nMETA CONTEXT: the user just addressed the interview itself (feedback, a pause, or audio). "
                                "If the latest THEM line asks a real domain question, answer it directly; otherwise give a 1-sentence "
                                "professional acknowledgment and bridge back.")
-                if watcher.text and time.time() - watcher.ts < 20:
+                if coach.round and watcher.raw:
+                    prompt += (f"\n\nHANDS-ON {coach.round.upper()} ROUND: the user's screen is PRIMARY context; the question is about "
+                               f"what is on it. Put the exact command or code line to use in 'next'.\nSCREEN (local OCR):\n{watcher.raw[-1500:]}")
+                elif watcher.text and time.time() - watcher.ts < 20:
                     prompt += f"\n\nON THE USER'S SCREEN RIGHT NOW (local OCR, SECONDARY context only — the THEM spoken-audio lines are what the interviewer actually just asked; use screen text only when the question refers to code/text on screen):\n{watcher.text}"
                 loop = asyncio.get_running_loop()
                 early = {"fut": None}
