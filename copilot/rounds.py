@@ -97,7 +97,7 @@ class RoundCoach:
         if rnd and rnd != self.round:
             self.reset()
             self.round = rnd
-        if not self.round or not (screen or "").strip():
+        if not rnd or not (screen or "").strip():   # the screen left the round (back to the call view): no card on it, the round stays for when it returns
             return None
         if self.round == "terminal":
             key = _fp("\n".join(screen.splitlines()[-12:]))
