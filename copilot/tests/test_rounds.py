@@ -62,3 +62,14 @@ def test_round_switch_resets():
     assert c.round == "terminal"
     c.next_prompt(CODE, 5.0)
     assert c.round == "coding" and c._problem_fp is None
+
+
+def test_no_card_when_screen_leaves_the_round():
+    c = rounds.RoundCoach()
+    code = "def two_sum(nums, target):\n    return []\nExample 1\nConstraints\nRun tests"
+    assert c.next_prompt(code, 0) is None
+    assert c.next_prompt(code, 3)[0] == "coding"
+    call = "Sashin is presenting\nMute  Stop video  Share screen  Chat  Leave"
+    for t in (10, 40, 80, 130):
+        assert c.next_prompt(call, t) is None
+    assert c.round == "coding"

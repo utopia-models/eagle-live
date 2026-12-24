@@ -18,7 +18,7 @@ RATE = 16000
 FRAME = RATE // 100            # 10 ms, what the APM takes
 FRAME_BYTES = FRAME * 2
 
-try:  # optional dependency: requirements-aec.txt
+try:  # livekit is in server/requirements.txt; without it Me passes through
     from livekit import rtc
 except Exception:  # noqa: BLE001
     rtc = None
