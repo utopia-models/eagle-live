@@ -11,22 +11,24 @@ Eagle Live is the screen. Everything that hears or thinks lives outside it and t
 ## The call path
 
 ```
- capture/eagle_live_capture.py (laptop: `them` = what the computer plays, `me` = the mic)
-   ──publishes──▶ LiveKit room call-<uuid> (one per call, opened by POST /calls, deleted at call end)
-   ──subscribes──▶ stt/call_stt.py (one streaming recognizer per track)
-   ──POST /calls/transcript──▶ Eagle Live server ──▶ Calls tab
+ capture/audio_client.py (laptop: channel 0 `me` = the mic, channel 1 `them` = what the computer plays; PCM16 16 kHz)
+   ──WS /audio──▶ server/audio_stt.py
+        echo_cancel.py: `them` is removed from `me` (WebRTC AEC3) so the call works on speakers, not only headphones
+        one Deepgram live socket per side (interim + final); faster-whisper on CPU when Deepgram fails
+   ──▶ transcript lines ──▶ Calls tab
+ copilot/thoth_copilot.py (eagle-live-copilot.service, one per host; Kimi ACP on the flat subscription)
+   reads /calls/wait, answers each THEM question with a card (POST /calls/card); watches the screen with local OCR (zero tokens)
+   copilot/rounds.py: in a hands-on round, a card when the screen settles. Terminal: the next command and the line to say.
+   Coding: the approach, the complexity and the edge cases, then code checks.
 ```
 
-With `EAGLE_LIVE_MEDIA=local` (the default) there is no media server and no room: a connector posts lines itself. Eagle Live
-never joins an agent's voice room; the old talk room (talk.js, Alt+E / Alt+M, `/talk/*`) and the raw-PCM
-`calls_cap.py` capture are deleted.
+`stt/call_stt.py` and LiveKit call rooms (`EAGLE_LIVE_MEDIA=livekit`, `POST /calls`) remain as an option; the default path
+has no media server and no room. Eagle Live never joins an agent's voice room.
 
 ## Per-call assistance setting
 
-Every started call defaults to `full` (cards). Where the invite bars AI (`callpolicy.bars_ai`: title, brief or calendar
-description), the default is `off`. `callpolicy.decide()` takes the person's choice: lowering (full, listen only, off)
-is always allowed; raising above the default only with a one-line notice the person was shown, which the server logs.
-A raise without a notice leaves the default in place. This is a product setting, not a fleet rule.
+Every started call defaults to `full` (cards), interviews included (#208). `callpolicy.decide()` takes the person's
+choice: lowering (full, listen only, off) is always allowed. This is a product setting, not a fleet rule.
 
 ## Rules the server keeps
 
@@ -36,8 +38,8 @@ A raise without a notice leaves the default in place. This is a product setting,
 - **Posting opens a call.** A line or bullets with no call open starts one, so a connector never has to coordinate
   with an agent about who calls `/call/start`.
 - **Seq restarts per call.** A window that connects mid-call gets the call's last 8 lines; windows dedupe by `seq`.
-- **Call audio never reaches the server.** It goes from the capture agent to the call's own room and the STT worker; the
-  server gets text. Practice answers are the exception: the practice page uploads the answer's audio for transcription.
+- **Call audio is transcribed, never stored by default.** The laptop streams it over `/audio`; the server cancels the echo,
+  sends each side to speech-to-text and keeps the text.
 - **Model keys are the customer's.** The mock interviewer, debrief and Prep packs call the model `EAGLE_LIVE_LLM` names
   (`cli` = Kimi, `openai` or `off`); the live call coach (`server/livecoach.py`) calls none. Set `EAGLE_LIVE_TOKEN` to
   stop anyone else on the network from posting to your screen.
