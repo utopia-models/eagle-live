@@ -246,16 +246,16 @@ def test_profile_and_generate_routes(vz, monkeypatch):
 
 # ---- current role and tense (Tyler 12-10: a past employer is never the present) ----
 TYLER = {**PROF, "roles": [{"org": "SalesBlaster", "title": "Founding Software Engineer", "start": "2024-05", "end": "2024-08"},
-                           {"org": "Kratos", "title": "Software Engineer", "start": "2025-06", "end": "present"},
+                           {"org": "Acme", "title": "Software Engineer", "start": "2025-06", "end": "present"},
                            {"org": "Older Co", "title": "Intern", "start": "2016", "end": "2017"}]}
 
 
 def test_roles_are_ordered_by_dates_current_first():
     p = P.from_dict(TYLER)
-    assert [r.org for r in p.roles] == ["Kratos", "SalesBlaster", "Older Co"]
+    assert [r.org for r in p.roles] == ["Acme", "SalesBlaster", "Older Co"]
     lines = p.prompt_lines()
     assert lines[3].startswith("CURRENT ROLE") and "PAST ROLE, ended 2024-08" in lines[4]
-    assert p.hard_checks()["intro"] == ["Kratos"]
+    assert p.hard_checks()["intro"] == ["Acme"]
 
 
 def test_intro_naming_a_past_employer_as_current_fails():
@@ -263,8 +263,8 @@ def test_intro_naming_a_past_employer_as_current_fails():
     wrong = ("I'm most recently the founding software engineer at SalesBlaster, an AI sales startup, and I build backend and cloud systems for a living. "
              "I am drawn to this role because I enjoy owning systems end to end and shipping them with clients who rely on them every day of the week.")
     fs = G.gate(wrong, "intro", c)
-    assert any(f.rule == "grounding" and "present" in f.why for f in fs) and any(f.rule == "hard" and "Kratos" in f.why for f in fs)
-    right = ("I'm a software engineer at Kratos, where I own the observability tooling that keeps ground systems healthy. Before that I was the founding software engineer at SalesBlaster, "
+    assert any(f.rule == "grounding" and "present" in f.why for f in fs) and any(f.rule == "hard" and "Acme" in f.why for f in fs)
+    right = ("I'm a software engineer at Acme, where I own the observability tooling that keeps ground systems healthy. Before that I was the founding software engineer at SalesBlaster, "
              "where I built backend and cloud systems for an AI sales startup. I'm looking for a role where I keep building reliable cloud systems with clients, which is why this one stands out.")
     assert not [f for f in G.gate(right, "intro", c) if f.rule in ("grounding", "hard", "register")]
 
@@ -417,7 +417,7 @@ def test_generated_pack_carries_the_script_band_and_the_prompt_asks_for_exact_wo
 
 def test_full_sentence_rule_fails_fragments_and_outline_answers():
     q = "Tell me about a time you debugged something that looked fine but was not."
-    good = "I once had a database check at Kratos that read green through real outages. I compared what it said with what was happening and found it measured the wrong thing. So I rebuilt it on a direct connection-status gauge."
+    good = "I once had a database check at Acme that read green through real outages. I compared what it said with what was happening and found it measured the wrong thing. So I rebuilt it on a direct connection-status gauge."
     assert G.full_sentence_problem(q, good) == ""
     for bad in ("Hardest: signals that looked healthy but were not. Traced them to the check.",
                 "Keycloak for auth.",

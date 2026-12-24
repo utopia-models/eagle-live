@@ -115,7 +115,7 @@ Reply with ONLY this, after any work:
 
 def answer_prompt(company: str, role: str, items: list[dict], corpus: str) -> str:
     rows = "\n".join(f"{i}. [{x['kind']}] {x['q']}\n   reported: {x.get('reported_answer', '')}" for i, x in enumerate(items))
-    return f"""Write Tyler Youk's spoken interview answers, as the engineer {company} would hire for {role or "this role"}. Copy what engineers who got the job reported: keep their structure and wording where it is true of Tyler.
+    return f"""Write the candidate's spoken interview answers, as the engineer {company} would hire for {role or "this role"}. Copy what engineers who got the job reported: keep their structure and wording where it is true of Tyler.
 
 TRUTH (the ONLY experience Tyler may claim; copy numbers exactly; never add a figure, employer, tool or result not here):
 {corpus[:14000]}

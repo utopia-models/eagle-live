@@ -4,7 +4,7 @@
 
 
 ## Phase 1: Baseline
-- [ ] T001 Save a replay of the 12-22 Roboflow mock call; record its cards
+- [ ] T001 Save a replay of the 12-22 Acmevision mock call; record its cards
 
 ## Phase 2: User Story 1
 - [ ] T002 [US1] Copy `thoth_copilot.py`, `copilot_core.py` and needed `calls_producer` parts to `copilot/` with tests

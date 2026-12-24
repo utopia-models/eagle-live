@@ -77,7 +77,7 @@ try:
             check(len(answers) == 3 and all("audio/pcm" in (a or "") for a in answers), f"{name}: three recorded answers posted as PCM")
             pg.unroute("**/practice/*/answer*")
             REPORT = {"ok": True, "ready": True, "id": "x", "venue": "mercor", "questions": [], "turns": [
-                {"qid": "q1", "kind": "question", "asked": "Walk me through your background.", "answer": "At Kratos the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "seconds": 44},
+                {"qid": "q1", "kind": "question", "asked": "Walk me through your background.", "answer": "At Acme the scrape took 55 seconds. I moved it to background polling and now it takes 40 ms.", "seconds": 44},
                 {"qid": "q1", "kind": "followup", "asked": "What was the measurable result?", "answer": "Um, it was a lot faster.", "seconds": 6}],
                 "report": {"scored": True, "verdict": "Lean Hire", "why": "Concrete story, thin on the result under follow-up.",
                   "criteria": {k: {"label": l, "score": sc, "quote": q, "note": n} for k, l, sc, q, n in [
@@ -85,7 +85,7 @@ try:
                     ("specificity", "Specificity", 2, "it was a lot faster", "Gave the number once, dropped it on the probe."),
                     ("ownership", "Ownership", 4, "I moved it to background polling", "Clearly his own work."),
                     ("relevance", "Relevance", 3, "", "On the question."),
-                    ("story_fit", "Story fit", 3, "At Kratos the scrape took 55 seconds", "Right story.")]},
+                    ("story_fit", "Story fit", 3, "At Acme the scrape took 55 seconds", "Right story.")]},
                   "gaps": [{"theme": "Background and proudest project", "note": "Repeat the number under a follow-up."}],
                   "moments": [{"qid": "q1", "quote": "it was a lot faster", "fix": "It dropped from almost a minute to well under a tenth of a second."}],
                   "delivery": {"answers": 2, "avg_seconds": 25, "wpm": 150, "fillers": {"count": 1, "by_word": {"um": 1}}, "in_band": 1, "too_short": 1, "too_long": 0}}}
