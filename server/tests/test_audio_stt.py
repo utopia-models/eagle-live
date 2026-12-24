@@ -43,7 +43,11 @@ def res(text, final=False, speech_final=False):
     return {"type": "Results", "is_final": final, "speech_final": speech_final, "channel": {"alternatives": [{"transcript": text}]}}
 
 
-async def test_line_builder_interim_final_and_utterance_end():
+def test_line_builder_interim_final_and_utterance_end():
+    asyncio.run(_line_builder())
+
+
+async def _line_builder():
     out = []
     async def emit(side, text, final, lid):
         out.append((side, text, final, lid)); return 7

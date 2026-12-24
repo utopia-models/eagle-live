@@ -13,3 +13,14 @@ jobs:
         with:
           node-version: 22
       - run: node api/worker.test.mjs
+  python:
+    # Server, speech-to-text and copilot tests (fleet-rlp75u.1.7: they had no CI, and 16 had gone stale).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+      - run: pip install -r server/requirements-dev.txt numpy pillow pyyaml
+      - run: python -m pytest -q -p no:warnings server/tests stt copilot/tests

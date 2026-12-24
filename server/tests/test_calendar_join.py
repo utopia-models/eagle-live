@@ -89,11 +89,12 @@ def test_join_keeps_a_hand_made_brief(vz):
     assert v.CALLS["briefs"]["a1"] == "MY PREP"
 
 
-def test_join_ai_interview_opens_the_link_but_not_capture(vz):
+def test_join_ai_interview_listens_like_any_call(vz):
+    """#208 (Tyler 12-19): an 'AI interview' event opens its link and starts capture like every other call."""
     v = _src(vz)
     st, j = _call(v, "post", "/calendar/join", json={"id": "a8"})
-    assert st == 200 and j["started"] is False and j["policy"] == "off" and j["join_url"] == "https://meet.google.com/zzz-zzzz-zzz"
-    assert v.CALLS["active"] is False
+    assert st == 200 and j["started"] is True and j["join_url"] == "https://meet.google.com/zzz-zzzz-zzz"
+    assert v.CALLS["active"] is True
 
 
 def test_join_unknown_event_is_404_and_another_open_call_is_not_clobbered(vz):

@@ -23,7 +23,7 @@ def test_every_pack_has_ten_questions_with_story_source_and_url():
         for q in d["questions"]:
             assert q["story"] in ids and q["source"] and q["answer_points"], (f.name, q["id"])
             assert str(q.get("url", "https://")).startswith("https://"), (f.name, q["id"], "a source url is a web link or absent")
-    assert {p.stem for p in (Path(__file__).resolve().parents[1] / "prep").glob("*.json")} >= {"alignerr", "terac", "micro1", "mercor", "braintrust"}
+    assert {p.stem for p in (Path(__file__).resolve().parents[1] / "prep").glob("*.json")} >= {"alignerr", "micro1", "mercor", "braintrust"}
 
 
 def test_prep_routes(vz):
@@ -32,7 +32,7 @@ def test_prep_routes(vz):
         a = await c.get("/prep/alignerr"); b = await c.get("/prep/nope"); l = await (await c.get("/prep")).json()
         return a.status, await a.json(), b.status, l
     st, j, st2, l = run(v, f)
-    assert st == 200 and len(j["questions"]) >= 10 and st2 == 404 and len(l["packs"]) >= 5
+    assert st == 200 and len(j["questions"]) >= 10 and st2 == 404 and len(l["packs"]) >= 4
 
 
 def test_mock_run_end_to_end_writes_score_card(vz):
@@ -99,7 +99,7 @@ def test_shipped_packs_listed_by_prep(vz):
         l = await (await c.get("/prep")).json(); a = await (await c.get("/prep/alignerr")).json()
         return l, a
     l, a = run(v, f)
-    assert {"alignerr", "terac", "micro1", "mercor", "braintrust"} <= {p["venue"] for p in l["packs"]}
+    assert {"alignerr", "micro1", "mercor", "braintrust"} <= {p["venue"] for p in l["packs"]}
     assert len(a["questions"]) >= 10 and all(q["a"] and q["source"] for q in a["questions"])
 
 

@@ -214,9 +214,9 @@ def test_auth_and_policy(vz):
         horus = await c.post("/calls/horus/token", json={"role": "capture"}, headers=H)
         return no.status, off.status, badrole.status, tok_noauth.status, viewer_noauth.status, horus.status, fake
     no, off, badrole, tna, vna, horus, fake = run_lk(v, mp, f)
-    assert (no, off, badrole, tna, vna) == (403, 409, 400, 403, 403)
+    assert (no, off, badrole, tna, vna) == (403, 200, 400, 403, 403)   # #208: an 'AI interview' title is a call like any other
     assert horus in (404, 405)                       # not even a route: only c_<uuid> ids have tokens
-    assert len([m for m, _ in fake.calls if m == "CreateRoom"]) == 1
+    assert len([m for m, _ in fake.calls if m == "CreateRoom"]) == 2
 
 
 def test_media_off_and_misconfigured(vz):

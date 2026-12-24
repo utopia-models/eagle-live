@@ -70,7 +70,7 @@ def test_legacy_vars_still_win(monkeypatch):
     assert providers.calendar_spec() == ("json", "/e.json")
 
 
-def test_invalid_calendar_refuses_capture_never_guesses(vz):
+def test_invalid_calendar_is_reported_never_guessed(vz):
     v, tmp, mp, pl = vz
     mp.setenv("EAGLE_LIVE_CALENDAR", "carrier-pigeon")
     async def f(c):
@@ -78,7 +78,7 @@ def test_invalid_calendar_refuses_capture_never_guesses(vz):
         p = await (await c.get("/practice/providers")).json()
         return r.status, await r.json(), p
     st, j, p = run(v, f)
-    assert st == 409 and "calendar unreadable" in j["error"] and p["calendar"] == "invalid"
+    assert st == 200 and p["calendar"] == "invalid"   # #208: practice is never refused for the calendar
 
 
 def test_parse_ics_tz_allday_cancelled_folded_duration():
@@ -94,17 +94,12 @@ def test_parse_ics_tz_allday_cancelled_folded_duration():
     assert b["all_day"] and c["status"] == "cancelled"
 
 
-def test_ics_calendar_drives_policy_and_next(vz):
-    """The Check: practice runs against an ICS calendar the user configured (no fleet script): an 'AI interview' on now refuses,
-    and /prep/next reads the same feed."""
+def test_ics_calendar_drives_next(vz):
+    """The Check: practice runs against an ICS calendar the user configured (no fleet script) and /prep/next reads the same feed."""
     v, tmp, mp, pl = vz
     now = dt.datetime.now(dt.timezone.utc)
     cal = tmp / "cal.ics"
     mp.setenv("EAGLE_LIVE_CALENDAR", f"ics:{cal}")
-    cal.write_text(_ics([("AI interview: Acme", _z(now - dt.timedelta(minutes=5)), _z(now + dt.timedelta(minutes=25)))]))
-    async def f(c):
-        return (await c.post("/practice/start", json={"venue": "alignerr", "n": 1})).status
-    assert run(v, f) == 409
     cal.write_text(_ics([("Interview: Alignerr", _z(now + dt.timedelta(hours=3)), _z(now + dt.timedelta(hours=4))),
                          ("Old one", _z(now - dt.timedelta(days=30)), _z(now - dt.timedelta(days=30, hours=-1)))]))
     pl._CAL.update(t=0, events=None, ok_t=0.0)
@@ -136,9 +131,9 @@ def test_connector_pack_module(vz):
     mp.setenv("EAGLE_LIVE_CALENDAR", f"module:{pack}")
     async def f(c):
         r = await c.post("/practice/start", json={"venue": "alignerr", "n": 1})
-        return r.status, await r.json()
-    st, j = run(v, f)
-    assert st == 409 and "AI interview: pack" in j["error"]
+        return r.status, await (await c.get("/prep/next")).json()
+    st, n = run(v, f)
+    assert st == 200 and n["calendar"] == "ok"   # the pack's events() is read (#208: an 'AI interview' no longer refuses)
 
 
 def _fake_bundled_venv(data: Path) -> None:
