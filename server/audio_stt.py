@@ -31,6 +31,8 @@ from typing import Awaitable, Callable
 
 import aiohttp
 
+import echo_cancel
+
 log = logging.getLogger("eagle-live-audio")
 RATE = 16000
 SIDES = {0: "ME", 1: "THEM"}
@@ -337,6 +339,7 @@ async def serve(ws: aiohttp.web.WebSocketResponse, *, put_line, beat, notify, ga
             sess.sides[ch] = s
             await s.open()
         await ws.send_json({"type": "ready", "session": sess.id, "stt": {SIDES[c]: s.engine_name for c, s in sess.sides.items()}})
+        aec = echo_cancel.EchoCanceller()   # Them out of Me before STT, so speakers work (fleet-rlp75u.1.12)
         last_beat = 0.0
         async for m in ws:
             if m.type == aiohttp.WSMsgType.BINARY and len(m.data) > 1:
@@ -347,7 +350,13 @@ async def serve(ws: aiohttp.web.WebSocketResponse, *, put_line, beat, notify, ga
                 if why:
                     await ws.close(code=4409, message=why.encode()[:120])
                     break
-                await sess.sides[ch].send(bytes(m.data[1:]))
+                pcm = bytes(m.data[1:])
+                if ch == 1:
+                    aec.feed_them(pcm)
+                else:
+                    pcm = aec.clean_me(pcm)
+                if pcm:
+                    await sess.sides[ch].send(pcm)
                 now = time.time()
                 if now - last_beat > 2:
                     last_beat = now
