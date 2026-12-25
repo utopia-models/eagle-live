@@ -10,9 +10,11 @@ HTML = (APP / "ui" / "app.html").read_text()
 
 
 def test_alt_v_is_a_global_shortcut():
-    assert re.search(r"Shortcut::new\(Some\(Modifiers::ALT\), Code::KeyV\)", MAIN), "Alt+V is not registered"
-    m = re.search(r"\.with_shortcuts\(\[(.*?)\]\)", MAIN, re.S)
-    assert m and re.search(r"eagle[-_]live", m.group(1)), "Alt+V is defined but not in with_shortcuts"
+    """Alt+V is registered always (always_keys), never only while visible (plain_keys); fleet#18644 moved Alt+Up/Down out."""
+    always = re.search(r"fn always_keys\(\).*?\n\}\n", MAIN, re.S)
+    assert always and re.search(r"Shortcut::new\(Some\(Modifiers::ALT\), Code::KeyV\)", always.group(0)), "Alt+V is not in always_keys"
+    m = re.search(r"\.with_shortcuts\((.*?)\)\s*\n\s*\.expect", MAIN, re.S)
+    assert m and "always_keys()" in m.group(1), "with_shortcuts does not register always_keys (Alt+V)"
 
 
 def test_one_alt_v_pops_eagle_live_up_or_hides_it():

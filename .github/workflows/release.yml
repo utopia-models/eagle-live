@@ -43,6 +43,13 @@ jobs:
             ~/.cargo/registry
             app/target
           key: win-cargo-${{ hashFiles('app/Cargo.lock') }}
+      - name: Unit tests
+        working-directory: app
+        env:
+          EAGLE_LIVE_GIT_SHA: ${{ env.SHA }}
+        run: |
+          cargo test --release --locked
+          if ($LASTEXITCODE) { throw 'cargo test failed' }
       - name: Build eagle-live.exe
         working-directory: app
         env:

@@ -1,6 +1,6 @@
 [package]
 name = "eagle-live"
-version = "0.3.2"
+version = "0.3.3"
 description = "Eagle Live: an always-on-top live-call copilot and teleprompter any agent can drive over HTTP or MCP"
 license = "Apache-2.0"
 repository = "https://github.com/utopia-models/eagle-live"

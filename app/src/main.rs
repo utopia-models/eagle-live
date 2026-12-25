@@ -472,35 +472,36 @@ fn main() {
 /// Alt+V (V for Eagle Live) pops the window up where it was, and the next Alt+V minimizes it again (park.rs;
 /// the deployment's issue 13798, the user's card 2026-11-15 2:09 PM: "Alt+V pops Eagle Live bottom-left, small"). Was Alt+V Alt+V.
 fn keyboard_shortcuts() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-    // Prompter lines from any app (a remote-desktop client in front swallows plain arrows): Alt+Down next line, Alt+Up previous.
-    let down = Shortcut::new(Some(Modifiers::ALT), Code::ArrowDown);
-    let up = Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp);
-    // Plain Tab / arrows are global WHILE EAGLE_LIVE IS VISIBLE and released while minimized (issue 17206, replacing #17021;
-    // plain_keys / sync_plain_keys). Alt+T is back (the reader 2026-11-24): it clicks Top. Alt+Up / Alt+Down stay global; Alt+V pops Eagle Live up / hides it, always.
-    let eagle_live_sc = Shortcut::new(Some(Modifiers::ALT), Code::KeyV);   // Alt+V: pop Eagle Live up / hide it
-    let interact = Shortcut::new(Some(Modifiers::ALT), Code::KeyC);   // Alt+C: Interact (click-through off / on)
-    let top = Shortcut::new(Some(Modifiers::ALT), Code::KeyT);      // Alt+T: exactly the Top button (the reader 2026-11-24, brought back)
-        tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts([down, up, eagle_live_sc, top, interact])
-        .expect("Alt+Up / Alt+Down / Alt+V / Alt+T")
+    use tauri_plugin_global_shortcut::ShortcutState;
+    // Registered here = held for as long as the app runs (always_keys). Plain Tab / arrows and Alt+Up / Alt+Down are
+    // global only WHILE EAGLE LIVE IS VISIBLE (plain_keys / sync_plain_keys; issue 17206, #18644).
+    tauri_plugin_global_shortcut::Builder::new()
+        .with_shortcuts(always_keys().into_iter().map(|(k, _)| k))
+        .expect("Alt+V / Alt+C / Alt+T")
         .with_handler(move |app, sc, ev| {
             if ev.state() != ShortcutState::Pressed {
                 return;
             }
-            let plain = plain_keys().into_iter().find(|(k, _)| k == sc).map(|(_, n)| n);
-            let name = if let Some(n) = plain { n }
-                else if sc == &eagle_live_sc { "alt+v" } else if sc == &interact { "alt+c" } else if sc == &top { "alt+t" }
-                else if sc == &down { "down" } else if sc == &up { "up" }
-                else { "" };
-            hotkey(app, name);
+            let name = always_keys().into_iter().chain(plain_keys()).find(|(k, _)| k == sc).map(|(_, n)| n);
+            hotkey(app, name.unwrap_or(""));
         })
         .build()
 }
 
+/// The keys held always, even while Eagle Live is hidden: Alt+V pops it up / hides it, Alt+C is Interact (click-through
+/// off / on), Alt+T is exactly the Top button (the reader 2026-11-24).
+fn always_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+    vec![
+        (Shortcut::new(Some(Modifiers::ALT), Code::KeyV), "alt+v"),
+        (Shortcut::new(Some(Modifiers::ALT), Code::KeyC), "alt+c"),
+        (Shortcut::new(Some(Modifiers::ALT), Code::KeyT), "alt+t"),
+    ]
+}
+
 /// The plain keys (issue 17206, the reader 11-22: "If eagle-live is NOT minimized, all arrows and tabs and alt+keys works"):
 /// global while Eagle Live is visible, even with Chrome focused mid-demo; released to the OS while it is minimized.
-/// Alt+V (and Alt+Up/Down) stay registered always.
+/// Alt+V stays registered always; Alt+Up/Down are released while hidden, #18644.
 fn plain_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
     vec![
@@ -509,6 +510,9 @@ fn plain_keys() -> Vec<(tauri_plugin_global_shortcut::Shortcut, &'static str)> {
         (Shortcut::new(None, Code::ArrowLeft), "left"),
         (Shortcut::new(None, Code::ArrowRight), "right"),
         (Shortcut::new(None, Code::Tab), "tab"),
+        // Prompter lines from any app (a remote-desktop client in front swallows plain arrows): Alt+Down next, Alt+Up previous
+        (Shortcut::new(Some(Modifiers::ALT), Code::ArrowDown), "down"),
+        (Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp), "up"),
         // Ctrl+Alt+Arrow moves the window 80 px, only while it is visible
         (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowLeft), "mv-left"),
         (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowRight), "mv-right"),
@@ -1061,4 +1065,27 @@ fn restart_if_update_ready(app: &tauri::AppHandle) {
 async fn sleep(d: std::time::Duration) {
     // tauri's async runtime is tokio; a blocking sleep on a spawn_blocking thread keeps this crate off a direct tokio dep
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::{always_keys, plain_keys};
+
+    #[test]
+    fn alt_arrows_are_plain_keys() {
+        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+        let p = plain_keys();
+        assert!(p.iter().any(|(k, n)| *k == Shortcut::new(Some(Modifiers::ALT), Code::ArrowDown) && *n == "down"));
+        assert!(p.iter().any(|(k, n)| *k == Shortcut::new(Some(Modifiers::ALT), Code::ArrowUp) && *n == "up"));
+    }
+
+    #[test]
+    fn alt_arrows_not_always_on() {
+        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+        let a = always_keys();
+        for c in [Code::ArrowDown, Code::ArrowUp] {
+            assert!(!a.iter().any(|(k, _)| *k == Shortcut::new(Some(Modifiers::ALT), c)));
+        }
+        assert_eq!(a.iter().map(|(_, n)| *n).collect::<Vec<_>>(), vec!["alt+v", "alt+c", "alt+t"]);
+    }
 }
