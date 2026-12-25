@@ -44,6 +44,11 @@ def kimi_argv(prompt: str) -> list[str]:
     return [KIMI_BIN, "-p", prompt, "--output-format", "text"]
 
 
+def kimi_available() -> bool:
+    """True when kimi_argv would give a command: EAGLE_LIVE_PREP_KIMI_CMD is set, or this process is the kimi user (fleet#18890)."""
+    return bool(os.environ.get("EAGLE_LIVE_PREP_KIMI_CMD")) or os.environ.get("USER") == "kimi"
+
+
 async def kimi_ask(prompt: str, timeout: float = 600, nice: int = 10) -> str:
     argv = ["nice", "-n", str(nice), *kimi_argv(prompt)] if nice else kimi_argv(prompt)
     try:
