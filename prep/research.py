@@ -25,6 +25,8 @@ KIMI_BIN = os.environ.get("EAGLE_LIVE_PREP_KIMI_BIN", "/home/kimi/.npm-global/bi
 BANNED = re.compile(r"(?i)\b(egypt|egyptian|cairo|travel(l?ing|l?ed)?)\b")
 KINDS = ("technical", "behavioral", "recruiter")
 FIGURE = re.compile(r"\d[\d,.]*\s*%?")
+KIMI_OFF = ("Kimi research is off: eagle may no longer run Kimi as the kimi user, whose sudo grant is root (fleet#18872); "
+            "it waits for a dedicated prep user with no sudo and its own Kimi login (fleet#18873), then EAGLE_LIVE_PREP_KIMI_CMD")
 
 
 class ResearchError(Exception):
@@ -32,12 +34,14 @@ class ResearchError(Exception):
 
 
 def kimi_argv(prompt: str) -> list[str]:
-    """`kimi -p PROMPT` as the kimi user (its login lives in its home). EAGLE_LIVE_PREP_KIMI_CMD (shlex, prompt appended) overrides."""
+    """`kimi -p PROMPT`, only when this process already is the kimi user (its login lives in its home); never through sudo (fleet#18872).
+    EAGLE_LIVE_PREP_KIMI_CMD (shlex, prompt appended) overrides. Any other case raises ResearchError(KIMI_OFF)."""
     c = os.environ.get("EAGLE_LIVE_PREP_KIMI_CMD")
     if c:
         return [*shlex.split(c), prompt]
-    base = [KIMI_BIN, "-p", prompt, "--output-format", "text"]
-    return base if os.environ.get("USER") == "kimi" else ["sudo", "-n", "-u", "kimi", "env", "HOME=/home/kimi", *base]
+    if os.environ.get("USER") != "kimi":
+        raise ResearchError(KIMI_OFF)
+    return [KIMI_BIN, "-p", prompt, "--output-format", "text"]
 
 
 async def kimi_ask(prompt: str, timeout: float = 600, nice: int = 10) -> str:
