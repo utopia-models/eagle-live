@@ -9,12 +9,12 @@ info:
 
     **Auth.** When the server runs with `EAGLE_LIVE_TOKEN` set, every POST needs `Authorization: Bearer <token>`.
     GETs are open; bind the server to loopback or put it behind your own proxy if the transcript is private.
-    Script, queue and call writes need a user's write token (`python3 server/auth.py add <user>`; a standalone
+    Call writes need a user's write token (`python3 server/auth.py add <user>`; a standalone
     server makes `$EAGLE_LIVE_DATA/owner.token` on first start) as `Authorization: Bearer <token>` or `X-Eagle-Live-Write`.
 
     **The feed** (`GET /feed`, WebSocket upgrade) sends JSON frames, each with `t` (server time, epoch seconds):
     `status {text}` · `line {seq, ch, text, final_s?, source?}` · `interim {ch, text}` ·
-    `suggestion {sid, for}` → `delta {sid, text, first_glyph_s?}` → `done {sid}` · `cancel {}` · `script {takes}`.
+    `suggestion {sid, for}` → `delta {sid, text, first_glyph_s?}` → `done {sid}` · `cancel {}`.
     A window that connects mid-call receives the call's last 8 lines.
 servers:
   - url: http://127.0.0.1:8786
@@ -22,64 +22,6 @@ security:
   - {}
   - bearer: []
 paths:
-  /queue:
-    get:
-      summary: >-
-        The script queue without the texts. "showing" is the item whose text is the speaker script now. Order: REDO last, otherwise newest meta.posted first;
-        a recorded (passed) item sorts after both and is skipped by step. `?views=1` adds each item's drawn script; its ETag is the content `rev`
-        (the cursor is not in it), and `&since=<rev>` sends only the items changed after that rev plus `order` (all ids, in order); `&limit=N` on a full pull sends the first N first (`partial`).
-      responses: { "200": { description: "{ok, seq, rev, current, pos, count, ready, showing, screen, items, order?, full?, partial?}" }, "304": { description: unchanged } }
-    post:
-      summary: Load scripts ahead of time (needs a write token). Never changes the screen.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [items]
-              properties:
-                source: { type: string }
-                replace: { type: boolean, description: "this source's list, in this order; the item on screen is kept" }
-                items:
-                  type: array
-                  items:
-                    type: object
-                    required: [id, text]
-                    properties: { id: { type: string }, title: { type: string }, text: { type: string }, meta: { type: object } }
-      responses:
-        "200": { description: the queue head }
-        "400": { description: an item has no id, no spoken section, or a duplicate id }
-        "403": { description: no write secret }
-  /queue/go:
-    post:
-      summary: Show a script now. {"step" 1|-1} (no wrap; skips recorded ones) or {"id"}. {"cid"} makes a retry idempotent; {"quiet": true} answers {ok, current, seq, rev} only (the laptop already drew it).
-      responses:
-        "200": { description: "the queue head plus ms and speaker (the /speaker-script view)" }
-        "404": { description: no script that way }
-        "409": { description: "single-script pin mode: the queue is pinned to another script (the head's pinned)" }
-  /queue/pin:
-    post:
-      summary: 'Single-script pin mode for a recording session: {"id"} shows that script and keeps it on screen ({"id": null} unpins).'
-      responses:
-        "200": { description: "the queue head (pinned = the pinned id or null), plus speaker when pinning" }
-        "404": { description: no such script in the queue }
-  /queue/mark:
-    post:
-      summary: 'The recorder''s result: {"id", "state": "ready"|"recorded"|"redo"}.'
-      responses: { "200": { description: the queue head } }
-  /api/eagle-live/sync:
-    post:
-      summary: 'The phone app''s offline outbox as one batch: {"device", "ops": [{"cid", "kind": "mark"|"take_log", ...}]}. Idempotent on cid; kind=mark is /queue/mark, kind=take_log is {script_id, sha, t_start, t_stop (epoch ms UTC), redo}.'
-      responses: { "200": { description: '{ok, results: [{cid, ok, dup?, error?}], rev, seq}' } }
-  /api/eagle-live/queue:
-    get:
-      summary: Same as GET /queue (same query: views, since, limit, ETag). The phone app's one prefix.
-      responses: { "200": { description: the queue } }
-  /api/eagle-live/take-log:
-    get:
-      summary: 'The phone take log rows (script id, sha, start/stop ms) with t_stop >= ?since; the take hub matches camera files to them by time.'
-      responses: { "200": { description: '{ok, rows}' } }
   /health:
     get:
       summary: Server state (the desktop app polls this every second)
@@ -96,7 +38,6 @@ paths:
                   lines: { type: integer, description: final lines in the open call }
                   recording: { type: [string, "null"], description: the take being recorded }
                   feed_clients: { type: integer }
-                  script: { type: string, description: file name of the prompter's current script }
                   cam_wanted: { type: boolean, description: "EAGLE_LIVE_CAM_WANTED_CMD exits 0: the app publishes the camera to media by itself while true" }
   /call/start:
     post:
@@ -209,100 +150,6 @@ paths:
         "200": { description: Shown }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-  /script:
-    post:
-      summary: Set the teleprompter's script
-      description: |
-        Markdown: an optional `# Title`, then one `## ` block per take, one line per breath. If any block title starts
-        with a digit (`## 1 · Hook`), only the numbered blocks are read aloud; the others show under NOTES.
-        `path` points the prompter at a `.md` file on the server instead (under EAGLE_LIVE_DATA, the EAGLE_LIVE_SCRIPTS folder,
-        the talk-scripts or the briefs; re-read on every request, so edits show). `{"clear": true}` takes the script
-        down (the prompter shows "no script yet"). The choice is kept in `$EAGLE_LIVE_DATA/current-script` and survives a
-        restart; `EAGLE_LIVE_SCRIPTS` is only the default before any choice.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              oneOf:
-                - { type: object, required: [markdown], properties: { markdown: { type: string } } }
-                - { type: object, required: [path], properties: { path: { type: string } } }
-                - { type: object, required: [clear], properties: { clear: { type: boolean, enum: [true] } } }
-      responses:
-        "200": { description: Shown, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, takes: { type: integer } } } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "`path` is not a .md file under EAGLE_LIVE_DATA, the EAGLE_LIVE_SCRIPTS folder, the talk-scripts or the briefs" }
-        "404": { description: No such file }
-  /prompter/scripts:
-    get:
-      summary: The current script's takes
-      parameters:
-        - { name: file, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $EAGLE_LIVE_TALK_SCRIPTS/<file>.md" }
-        - { name: brief, in: query, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }, description: "read $EAGLE_LIVE_BRIEFS/<brief>.md" }
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { type: object, properties: { title: { type: string }, lines: { type: array, items: { type: string } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-  /prompter/context:
-    get:
-      summary: The script's title, its sibling `<name>-context.md`, and its non-numbered blocks
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  script: { type: string }
-                  title: { type: string }
-                  context_file: { type: [string, "null"] }
-                  context: { type: string }
-                  notes: { type: array, items: { type: object, properties: { title: { type: string }, text: { type: string } } } }
-  /prompter/note:
-    get:
-      summary: The one-line note shown on the prompter, and the take recording now
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  text: { type: string }
-                  take: { type: string }
-                  t: { type: number }
-                  recording: { type: [string, "null"] }
-    post:
-      summary: Set the note (for example a review of the last take)
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, properties: { text: { type: string }, take: { type: string } } } } }
-      responses:
-        "200": { description: Shown }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-  /prompter/record:
-    post:
-      summary: Start or stop a take (copies $EAGLE_LIVE_CAM with ffmpeg, no re-encode)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              oneOf:
-                - { type: object, required: [take], properties: { take: { type: string } } }
-                - { type: object, required: [stop], properties: { stop: { const: true } } }
-      responses:
-        "200": { description: Started or stopped }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { description: Recording is off (no EAGLE_LIVE_CAM) }
   /buildlog:
     get:
       summary: Tail of a plain-text log the app shows in its footer

@@ -60,7 +60,7 @@ const Panes = memo(function Panes() {
   return (
     <>
       <section className="mode" id="m-rec" hidden style={{ display: "none" }}>
-        <div id="keylegend"><Kbd>↑ ↓</Kbd> scroll <Kbd>← →</Kbd> part <Kbd>Tab</Kbd> VSLs / Calls / Settings <Kbd>Alt+V</Kbd> show / hide</div>
+        <div id="keylegend"><Kbd>↑ ↓</Kbd> scroll <Kbd>← →</Kbd> part <Kbd>Tab</Kbd> Calendar / Calls / Settings <Kbd>Alt+V</Kbd> show / hide</div>
         <nav id="rtabs"><span data-t="script" className="on">SCRIPT</span><span data-t="context" hidden>CONTEXT</span><span data-t="notes" hidden>DO NOT SAY</span></nav>
         <div id="prompt"><div id="text"></div><div id="readline"></div></div>
         <div id="doc"></div>

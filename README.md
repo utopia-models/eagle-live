@@ -2,7 +2,7 @@
 
 # Eagle Live
 
-**A live call copilot and teleprompter that any agent can drive over HTTP or MCP.**
+**A live call copilot that any agent can drive over HTTP or MCP.**
 
 Formerly **Eagle Live** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file
 `server/eagle_live.py`, the `EAGLE_LIVE_*` variables, the `X-Eagle-Live-*` headers and the Android id `com.utopia.eagle-live` keep the
@@ -10,11 +10,11 @@ old name; everything a user sees says Eagle Live.
 
 Eagle Live is one always-on-top window, hidden from screen capture, for people who talk to clients, interviewers or a
 camera. During a call it shows the live transcript (your side and theirs) and, on top, two or three short bullets you
-can say next. Between calls the same window is a teleprompter: a script that scrolls under a reading line, with
-presenter-clicker keys and an API an agent uses to follow you and move the script.
+can say next. The prompter and the script queue moved to Universe (fleet#18802); here every old
+script, prompter, queue, take and cursor route answers 410.
 
 At its core Eagle Live is a display: it shows what is posted to its HTTP API. Your agent, a script or `curl` can do the
-listening and the thinking, and post lines, bullets and scripts; every open window redraws at once. It also ships its
+listening and the thinking, and post lines and bullets; every open window redraws at once. It also ships its
 own media plane (one private LiveKit room per call, [below](#call-rooms-one-livekit-room-per-call)), a capture agent,
 and speech-to-text and model providers you configure with **your own keys** or local models
 ([Models and speech-to-text](#models-and-speech-to-text-bring-your-own-key)). No outside agent is needed.
@@ -24,7 +24,7 @@ and speech-to-text and model providers you configure with **your own keys** or l
 ```
  your call ─▶ (any transcriber) ─▶ POST /lines ───────┐
  your agent ─────────────────────▶ POST /bullets ─────┼─▶ Eagle Live server ─▶ WS /feed ─▶ desktop app / browser
- your agent ─────────────────────▶ POST /script ──────┘          ▲
+ your agent ─────────────────────▶ POST /calls/… ─────┘          ▲
  an MCP client (Claude Code, …) ─▶ connectors/mcp ───────────────┘
 ```
 
@@ -100,23 +100,11 @@ call-listen-notes). Start the MCP server with `EAGLE_LIVE_PERSONA=eagle` and the
 `PERSONA.md` is appended, a skill of the same name replaces the pack's), so a deployment keeps its accounts, devices and house
 rules out of this repo. See [`persona/README.md`](persona/README.md).
 
-## Let an agent drive the teleprompter
-
-The window reports where the reader is, and an agent that hears them keeps the script in step:
-
-| endpoint | does |
-|---|---|
-| `GET /prompter/position` | the current part, line and its text, with its age in seconds |
-| `POST /handoff` | `{"section","line"}`: the reader's Down key reached an `[AI voice]` section; runs `EAGLE_LIVE_HANDOFF_CMD` once per take. `{"done": true}`: the voice agent finished; stops the take |
-| `GET /handoff` | whether the hand-off fired this take, when, at which line, and the command's exit code |
-| `POST /prompter/goto {"part", "line"}` | jumps the prompter there (1-based) |
-| `POST /prompter/note {"text"}` | the one-line note under the script |
-
 ## Who may write
 
 Reads are open; every write needs a token. Eagle Live keeps its own per-user tokens in `$EAGLE_LIVE_DATA/tokens.json` (only
 their sha256). On its first start with nothing configured the server makes an owner token for you in
-`$EAGLE_LIVE_DATA/owner.token` (0600); `scripts/eagle-live-say` and `scripts/eagle-live-load` pick it up. More users:
+`$EAGLE_LIVE_DATA/owner.token` (0600); `scripts/eagle-live-say` picks it up. More users:
 
 ```bash
 python3 server/auth.py add sam --role write     # prints the token once; roles: write, approve, owner
@@ -128,42 +116,7 @@ Send a token as `Authorization: Bearer <token>` (or `X-Eagle-Live-Write: <token>
 sets `EAGLE_LIVE_AUTH=module:/path/to/pack.py` with `authenticate(headers) -> {"user", "roles"}`
 (`examples/auth-pack/`). The older shared secret file (`EAGLE_LIVE_WRITE_SECRET_FILE`) still works.
 
-## Load many scripts ahead and click through them
-
-A producer loads every ready script before the reader sits down; the **Next ▶** button (or Right / Left on the
-Speaker Script tab) then shows the next one at once. The texts are held by the server, so showing one asks no
-producer: measured with 200 scripts loaded, 40 presses in the real page, input to script drawn p50 81 ms, max 469 ms
-(`scripts/queue-e2e.py`).
-
-```bash
-curl -s 127.0.0.1:8786/queue -H "Authorization: Bearer $(cat ~/.eagle-live/owner.token)" -H 'Content-Type: application/json' \
-  -d '{"source":"jobs","replace":true,"items":[{"id":"job-1","title":"Acme","text":"## [Me] Intro\nHi Sam,"}]}'
-curl -s 127.0.0.1:8786/queue/go -H 'Content-Type: application/json' -d '{"step":1}'
-curl -s 127.0.0.1:8786/queue            # "showing": the script on screen now (what a recorder ties a take to)
-```
-
-Showing an item writes the Speaker Script file, so `/speaker-script`, `/state` and the cursor follow. A load never
-changes the screen. A recorder marks results with `POST /queue/mark {"id","state"}`: `recorded` is skipped by Next,
-`redo` comes up next. The owner of the take
-record adds `"take": {take_id, job, state, verdict, why}` to the same call; the header shows it as sent.
-
 See [`docs/architecture.md`](docs/architecture.md).
-
-### Load script files: real scripts, never read-only drafts
-
-`scripts/eagle-live-load` puts markdown script files into the same queue as ordinary items: ready, counted in "N of M",
-reached by Next, shown line by line on the VSLs tab and recorded with R. Eagle Live has no draft or preview state: a script
-that is loaded is a script to record now.
-
-```bash
-scripts/eagle-live-load hunt-vsl-upwork-v1.md roost-teardown-v1.md --source stacks --go
-# {"loaded": [{"id": "hunt-vsl-upwork-v1", "state": "ready", "spoken_lines": 2, "copied_from": "kit/..."}, ...], "ready": 2, "showing": "hunt-vsl-upwork-v1"}
-```
-
-A `---` front matter block (`title:`, `type:`, `copied_from:`, any `key: value`) goes into the item's `meta`, never on
-screen; a file with no `## ` section becomes one take. A load adds or updates only its own ids and never drops another
-source's scripts. A file with no spoken line is refused with the server's reason (exit 1).
-
 
 ## Configuration
 
@@ -174,9 +127,7 @@ Everything is an environment variable; `--config <file>` (or `$EAGLE_LIVE_CONFIG
 |---|---|---|
 | `EAGLE_LIVE_HOST` / `EAGLE_LIVE_PORT` | listen address | `127.0.0.1` / `8786` |
 | `EAGLE_LIVE_TOKEN` | when set, every POST needs `Authorization: Bearer <token>` | — (open) |
-| `EAGLE_LIVE_DATA` | data directory: posted script, takes, event log | `~/.eagle-live` |
-| `EAGLE_LIVE_SCRIPTS` | the prompter's script before any `POST /script` (markdown, one `## ` block per take); the last posted script, or a `{"clear": true}`, survives a restart | `$EAGLE_LIVE_DATA/scripts.md` |
-| `EAGLE_LIVE_CAM` | an RTSP camera stream the prompter's **R** key records takes from (needs ffmpeg) | — (off) |
+| `EAGLE_LIVE_DATA` | data directory: calls, event log | `~/.eagle-live` |
 | `EAGLE_LIVE_CAM_WANTED_CMD` | a shell command whose exit 0 means a call wants your camera now; `/health` reports it as `cam_wanted` and the app joins (camera + mic out, call audio in) by itself while it is true, and leaves when it goes false | — (never) |
 | `EAGLE_LIVE_ALLOWED_ORIGINS` | extra CORS origins (comma-separated) besides the desktop app's | — |
 
@@ -186,9 +137,6 @@ The desktop app finds the server, in order: `?server=` · the ⚙ field (saved l
 ```json
 { "server": "https://eagle-live.example.com", "media": "https://media.example.com", "camPath": "cam", "callPath": "call-out" }
 ```
-
-`hideLabels` (optional) lists author names whose labels the prompter drops from a script: `"(name, date)"` in a
-part title and `"name:"` before a line.
 
 `media` is an optional WebRTC server (for example MediaMTX) for **Join call**: it takes your camera over WHIP at
 `<media>/<camPath>/whip` and plays the call's audio over WHEP from `<media>/<callPath>/whep`. With
@@ -337,7 +285,7 @@ drive over SSH.
 ssh host> [--script FILE]`. It starts a throwaway server here
 (dry VSL switch: Alt+R never reaches OBS), runs the built exe on the Windows box with `--smoke` (WebView2 DevTools
 port, its own profile, no global shortcuts, so the user's running Eagle Live is untouched), and drives the real page with
-real key and wheel input: Tab through VSLs, Calls and SETTINGS; every tab scrolled to its bottom with
+real key and wheel input: Tab through Calendar, Calls and SETTINGS; every tab scrolled to its bottom with
 the selected row on screen; every SETTINGS row changed and changed back; Alt+V, Alt+R. One screenshot per step;
 exit 0 only when every step passes.
 
@@ -359,7 +307,7 @@ SCRIPT shows the spoken lines and nothing else: no coach note, no BUILD footer, 
 | mouse wheel / trackpad | scroll by hand; pauses the auto-scroll |
 | PageDown / PageUp, ↓ / ↑ | next / previous line, also while scrolling |
 | Alt+↓ / Alt+↑ | the same from any app (global shortcut, held only while Eagle Live is visible); they scroll CONTEXT / DO NOT SAY too |
-| Tab | next panel: VSLs → Calls → SETTINGS → VSLs |
+| Tab | next panel: Calendar → Calls → SETTINGS → Calendar |
 | Tab, ↑, ↓ (plain) | global while Eagle Live is visible (no click needed, even with Chrome in front); released while Eagle Live is minimized (issue 17206). Alt+V always shows/hides |
 | `+` `=` `]` / `-` `_` `[` | faster / slower (×1.15) |
 | Ctrl + / Ctrl − | bigger / smaller type (SCRIPT and CONTEXT together) |
