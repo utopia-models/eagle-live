@@ -14,6 +14,7 @@ Every fleet agent (Eagle, Thoth, any other) makes the same writes with the same 
 | `POST /calls/brief` · `/calls/briefs` · `/calls/arm` · `/calls/mode` · `/calls/policy` | brief and arm the copilot |
 | `POST /calls/postcall` · `/call/end` | the after-call panel |
 | `POST /prep/generate` | build a call's prep |
+| `POST /prep/event/{id}` | store a per-call prep pack built elsewhere (`prep/build.py --push`, fleet#18890) |
 | `POST /session/note` · `/session/status` · `/session/plan` · `/session/block` | session panel |
 
 Example:

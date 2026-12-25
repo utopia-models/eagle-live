@@ -37,8 +37,9 @@ def safe_id(event_id: str) -> str:
     return s
 
 
-def folder(event_id: str) -> Path:
-    return root() / safe_id(event_id)
+def folder(event_id: str, base: Path | None = None) -> Path:
+    """<base>/<event-id>; base defaults to root(). The server passes its own PREP_DIR so a pushed pack lands where GET /prep lists it."""
+    return Path(base or root()) / safe_id(event_id)
 
 
 def _stamp():
@@ -59,9 +60,10 @@ def _atomic(path: Path, text: str) -> None:
         raise
 
 
-def write(event_id: str, prep: dict, company: str = "", posting: str = "", reported_qa: str = "", notes: str = "") -> Path:
+def write(event_id: str, prep: dict, company: str = "", posting: str = "", reported_qa: str = "", notes: str = "",
+          base: Path | None = None) -> Path:
     """Write the whole folder (the stamped prep.json last, so a reader never sees a pack without its files)."""
-    d = folder(event_id)
+    d = folder(event_id, base)
     for name, text in (("company.md", company), ("posting.md", posting), ("reported-qa.md", reported_qa), ("notes.md", notes)):
         _atomic(d / name, text if text.endswith("\n") or not text else text + "\n")
     pack = _stamp().stamp({**prep, "event_id": event_id})

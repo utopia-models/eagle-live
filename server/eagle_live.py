@@ -59,6 +59,7 @@ import practice_live
 import state_store
 import audio_stt
 from prepgen import profile as prof, generate as pgen, gate as pgate, stamp as pstamp
+from prep import store as prep_store   # the per-call prep folder (practice_live puts the repo root on sys.path)
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -552,6 +553,53 @@ async def prep_generate(req):
 async def prep_generate_status(req):
     j = PREP_JOBS.get(req.match_info["job"])
     return web.json_response({"ok": True, **j}) if j else bad("no such job", 404)
+
+
+def _prep_event_problem(d) -> str:
+    """'' when d is {prep: {venue, title, questions: [{q, a}, ...]}, company?, posting?, reported_qa?, notes?}; else why not."""
+    if not isinstance(d, dict):
+        return "body must be a JSON object"
+    p = d.get("prep")
+    if not isinstance(p, dict):
+        return "prep must be an object"
+    if not isinstance(p.get("venue"), str) or not practice_live.venue_of(p["venue"]):
+        return "prep.venue is not a venue slug"
+    if not isinstance(p.get("title"), str) or not p["title"].strip():
+        return "prep.title is required"
+    qs = p.get("questions")
+    if not isinstance(qs, list) or not qs:
+        return "prep.questions must be a non-empty list"
+    for i, q in enumerate(qs):
+        if not isinstance(q, dict) or not all(isinstance(q.get(k), str) and q[k].strip() for k in ("q", "a")):
+            return f"prep.questions[{i}] needs a non-empty q and a"
+    for k in ("company", "posting", "reported_qa", "notes"):
+        if not isinstance(d.get(k, ""), str):
+            return f"{k} must be a string"
+    return ""
+
+
+async def prep_event_post(req):
+    """POST /prep/event/{id} (write secret) {prep, company, posting, reported_qa, notes} -> {ok, event_id, venue, questions}.
+    fleet#18890: Kimi (the kimi user) runs prep/build.py --push and sends the pack here; the server (user eagle) stamps it and writes
+    PREP_DIR/<id>/ through prep/store, the folder GET /prep and GET /prep/<venue> list."""
+    if not write_allowed(req):
+        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
+    try:
+        event_id = prep_store.safe_id(req.match_info["id"])
+    except ValueError as e:
+        return bad(str(e), 400)
+    try:
+        d = await req.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return bad("body is not JSON", 400)
+    if (why := _prep_event_problem(d)):
+        return bad(why, 400)
+    prep = {**d["prep"], "venue": practice_live.venue_of(d["prep"]["venue"])}
+    prep_store.write(event_id, prep, company=d.get("company", ""), posting=d.get("posting", ""), reported_qa=d.get("reported_qa", ""),
+                     notes=d.get("notes", ""), base=PREP_DIR)
+    n = len(prep["questions"])
+    log_event({"t": time.time(), "ev": "prep_event", "event_id": event_id, "venue": prep["venue"], "questions": n})
+    return web.json_response({"ok": True, "event_id": event_id, "venue": prep["venue"], "questions": n})
 
 
 async def _run_json(cmd: str, timeout: float = 10) -> object:
@@ -2372,6 +2420,7 @@ def make_app() -> web.Application:
     r.add_get("/prep/{venue}", prep_pack)
     r.add_post("/prep/generate", prep_generate)
     r.add_get("/prep/generate/{job}", prep_generate_status)
+    r.add_post("/prep/event/{id}", prep_event_post)   # fleet#18890: a per-call pack Kimi built (prep/build.py --push)
     r.add_get("/profile", profile_get)
     r.add_put("/profile", profile_put)
     # the same reads under /api/eagle-live/, the prefix the phone reaches through the Eagle host (UTO-11765)
@@ -2395,6 +2444,7 @@ def make_app() -> web.Application:
     r.add_get("/api/eagle-live/prep/{venue}", prep_pack)
     r.add_post("/api/eagle-live/prep/generate", prep_generate)
     r.add_get("/api/eagle-live/prep/generate/{job}", prep_generate_status)
+    r.add_post("/api/eagle-live/prep/event/{id}", prep_event_post)
     r.add_get("/api/eagle-live/profile", profile_get)
     r.add_put("/api/eagle-live/profile", profile_put)
     r.add_post("/api/eagle-live/state/front", state_front)
