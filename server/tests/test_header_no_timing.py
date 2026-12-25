@@ -12,24 +12,6 @@ HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_te
 MD = "## [Tyler] Intro (17 s)\n[browser] face\nHi, I'm Tyler.\n\n## 2 · Your demo (35s)\nHere it is running.\n"
 
 
-def test_section_titles_drop_the_read_time():
-    assert [s["title"] for s in eagle_live.spoken_sections(MD)] == ["[Tyler] Intro", "2 · Your demo"]
-    assert eagle_live.section_title("## HANDOFF: the voice agent takes over") == "HANDOFF: the voice agent takes over"
-    assert eagle_live.section_title("## [AI voice] Working app (1 min)") == "[AI voice] Working app (1 min)"   # only a seconds note is a read-time
-
-
-def test_a_section_heading_is_never_the_title(tmp_path, monkeypatch):
-    f = tmp_path / "speaker-script.md"
-    f.write_text(MD)
-    monkeypatch.setattr(eagle_live, "SPEAKER_SCRIPT", str(f))
-    v = eagle_live.speaker_view()
-    assert v["title"] == "" and "Intro" not in v["job"] and "17 s" not in str(v["label"])
-    f.write_text("# Speaker script: Invoice bot (one-shot, #3)\n" + MD)
-    assert eagle_live.speaker_view()["title"] == "Speaker script: Invoice bot (one-shot, #3)"
-    it = eagle_live.item_view({"id": "q1", "text": MD, "title": "Invoice bot"}, 0, 1)
-    assert it["title"] == "" and [s["title"] for s in it["sections"]] == ["[Tyler] Intro", "2 · Your demo"]
-
-
 def test_page_strips_the_read_time_and_fits_the_bar():
     fn = HTML[HTML.index("function drawHdr"):HTML.index("let tsRows")]
     assert "SECS_RE" in fn and 'replace(/^#+\\s*/, "")' in fn and "requestAnimationFrame(fitHdr)" in fn

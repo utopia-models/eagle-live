@@ -114,25 +114,6 @@ def _no_paragraphs(secs):
             assert not re.search(r'[.!?]["\u201d]?\s+[A-Z]', l), ("two sentences in one row", l)
 
 
-def test_intro_only_script_is_tagged_sections_in_order_and_one_line_per_row():
-    secs = _sections(INTRO_ONLY)
-    assert [s["title"] for s in secs] == ["[Host] Intro", "HANDOFF: the voice agent takes over", "[AI voice] Architecture diagram", "[AI voice] Working app"]
-    assert [len(s["lines"]) for s in secs] == [3, 1, 2, 1]
-    _no_paragraphs(secs)
-
-
-def test_entire_script_is_all_host_sections_no_handoff_no_ai():
-    secs = _sections(ENTIRE)
-    assert [s["title"] for s in secs] == ["[Host] Your post", "[Host] The demo"]
-    _no_paragraphs(secs)
-
-
-def test_a_paragraph_row_would_fail_the_check():
-    import pytest
-    with pytest.raises(AssertionError):
-        _no_paragraphs(_sections("## [Host] Intro\nHi, I'm Alex Doe. I'm looking at your post. I have a diagram ready for you and an MVP too.\n"))
-
-
 def test_current_line_indented_and_highlighted_next_dimmed_finished_faded():
     """the reader 2026-11-22: copied from the prompter he approved (#text p dim, p.cur lit): the line he is on is indented + highlighted
     with the arrow, the next line is dimmed, finished lines are faded; sections carry [Host] / [AI voice] tags only."""

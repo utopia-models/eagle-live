@@ -33,22 +33,6 @@ async def _get(c, path):
     return await (await c.get(path)).json()
 
 
-def test_qc_unconfigured_says_so(vz):
-    v, _, _ = vz
-    r = run(v, lambda c: _get(c, "/qc"))
-    assert r["configured"] is False and r["checklist"] == [] and r["verdict"] is None
-
-
-def test_qc_serves_checklist_and_last_verdict(vz):
-    v, d, mp = vz
-    (d / "qc.json").write_text(json.dumps({"checklist": [{"id": "mic", "text": "DJI mic", "pass": True}, {"id": "obs", "text": "OBS full screen", "pass": None}]}))
-    (d / "verdict.json").write_text(json.dumps({"verdict": "FAIL", "at": "2026-11-18T20:00:00Z", "findings": ["silence at 0:42"]}))
-    mp.setenv("EAGLE_LIVE_QC_FILE", str(d / "qc.json")); mp.setenv("EAGLE_LIVE_QA_VERDICT", str(d / "verdict.json"))
-    r = run(v, lambda c: _get(c, "/qc"))
-    assert r["configured"] and [i["id"] for i in r["checklist"]] == ["mic", "obs"]
-    assert r["verdict"]["verdict"] == "FAIL" and r["verdict"]["findings"] == ["silence at 0:42"]
-
-
 def test_qc_tab_is_wired_into_the_page():
     assert 'id="tab-qc"' in HTML and 'id="m-qc"' in HTML and 'readPanel("qc", "qc"' in HTML
 

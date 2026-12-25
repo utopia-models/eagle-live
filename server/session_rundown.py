@@ -10,7 +10,6 @@ Sources, each one a function that can fail alone (a failed one is named in `erro
   fleet     $EAGLE_LIVE_DATA/session-sources.json, written by the fleet's queue feeder: {"t": epoch, "items": [{"id", "kind", "title", "why"?,
             "usd"?, "minutes"?, "at"?: epoch, "ready"?: {"script_id"?, "link"?, "desk"?, "note"?}}]}. Kinds: terac, handshake, vsl,
             lead_video, account_video, network_video, loan, signing, call, task.
-  prompter  the script queue's ready scripts (server/eagle_live.py queue.json) -> one video block each, ready.script_id set.
   calendar  today's events from /calendar/upcoming -> call blocks at their start time, with the Join link.
   plan      Eagle's session-plan.json items -> task blocks.
 Ranking: a timed block that is running or starts within DUE_MIN minutes comes first (it will not wait); then the blocks open any time, by
@@ -134,17 +133,6 @@ def src_fleet(data: Path) -> list:
     if d is None:
         raise FileNotFoundError("session-sources.json: the fleet feeder has not written it")
     return d.get("items", []) if isinstance(d, dict) and isinstance(d.get("items"), list) else []
-
-
-def src_prompter(queue: dict) -> list:
-    out = []
-    for it in queue.get("items", []):
-        if it.get("state", "ready") != "ready":
-            continue
-        meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
-        out.append({"id": it.get("id"), "kind": "vsl", "title": f"Record: {it.get('title') or it.get('id')}", "usd": meta.get("usd") or 0,
-                    "minutes": meta.get("minutes") or 0, "ready": {"script_id": str(it.get("id")), "desk": "prompter"}})
-    return out
 
 
 def src_calendar(events: list, now: dt.datetime) -> list:

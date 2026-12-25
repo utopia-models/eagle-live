@@ -2,7 +2,7 @@
 """eagle_live.py: the Eagle Live server. A display, driven over HTTP.
 
 Eagle Live does no listening, no speech-to-text and no language-model work. It shows what is posted to it: the live
-call transcript (ME / THEM lines), short bullets to say next, a status line, and a teleprompter script. Whatever
+call transcript (ME / THEM lines), short bullets to say next and a status line. Whatever
 does the listening and the thinking (an agent, a script, a person with curl) posts to this API, and
 every window on /feed redraws. The full contract is docs/openapi.yaml; connectors/ has an MCP client.
 
@@ -13,19 +13,13 @@ every window on /feed redraws. The full contract is docs/openapi.yaml; connector
         GET  /transcript  ?since=<seq>       the current call's final lines
         POST /bullets     {"bullets": ["..", ".."], "for"?: "<what they answer>", "t_audio_end"?}   a card on the Calls tab
         POST /status      {"text"}
-        GET  /queue · POST /queue {"items"} · /queue/go {"step"|"id"} · /queue/order {"ids"} · /queue/mark {"id","state"}   scripts loaded ahead
-        POST /script      {"markdown"} | {"path"}   the prompter's script (one `## ` block per take)
-        GET  /prompter/scripts · /prompter/context · /prompter/note    POST /prompter/note {"text"}
-        POST /prompter/record {"take"} | {"stop": true}   copy a camera stream into a take file (ffmpeg, optional)
         GET  /buildlog    tail of a plain-text log      GET /openapi.yaml
         GET  /settings                                       the read-only SETTINGS rows ({"call_live"})
         GET  /desks · POST /desks/open {"id"}   desks to open (EAGLE_LIVE_DESKS_CMD, EAGLE_LIVE_DESK_OPEN_CMD)
         GET  /agents      the team's liveness (EAGLE_LIVE_AGENTS_DIR)
-        GET  /speaker-script  his spoken beats, read-only, no highlight (EAGLE_LIVE_SPEAKER_SCRIPT); both tabs mark edited lines
-        POST /speaker-script  {"text"} | raw text: replace the live file (X-Eagle-Live-Write secret); GET /state: it all in one JSON
-        GET  /state also carries the reading cursor: seq, updated_at, current_line_index (0-based), current_line_text, total_lines, script_id, script_name, part, parts
-        GET  /events (SSE, one `cursor` event per move) · GET /cursor?since=<seq>&timeout=<s> (long-poll) · $EAGLE_LIVE_DATA/cursor.jsonl (one row per move)
-  WS    /feed     ← {"type": "status"|"line"|"interim"|"suggestion"|"delta"|"done"|"cancel"|"script", ..., "t"}
+        GET  /state       the app's build, its front tab and whether writes are on
+        The prompter, the record queue and their routes moved to Universe (fleet#18802): those paths answer 410 {"moved_to": "universe"}.
+  WS    /feed     ← {"type": "status"|"line"|"interim"|"suggestion"|"delta"|"done"|"cancel", ..., "t"}
 
 Configuration is environment variables, optionally loaded from a KEY=VALUE file (see eagle-live.env.example):
 `--config <file>`, else $EAGLE_LIVE_CONFIG, else ./eagle-live.env if it exists. A variable already set wins over the file.
@@ -51,8 +45,6 @@ from pathlib import Path
 from aiohttp import web
 
 import auth
-import obsws
-import player
 import practice
 import callinsight
 import callrec
@@ -64,8 +56,6 @@ import session_data
 import session_rundown
 import livecoach
 import practice_live
-import item_context
-import video_status
 import state_store
 import audio_stt
 from prepgen import profile as prof, generate as pgen, gate as pgate, stamp as pstamp
@@ -107,18 +97,6 @@ DATA = Path(os.environ.get("EAGLE_LIVE_DATA", Path.home() / ".eagle-live"))
 practice_live.setup(DATA)
 LOG = Path(os.environ.get("EAGLE_LIVE_LOG", DATA / "events.jsonl"))
 TOKEN = os.environ.get("EAGLE_LIVE_TOKEN", "")
-SCRIPTS = Path(os.environ.get("EAGLE_LIVE_SCRIPTS", DATA / "scripts.md"))
-POSTED_SCRIPT = DATA / "posted-script.md"     # where POST /script {"markdown"} lands
-POSTED_CONTEXT = DATA / "posted-context.md"   # its CONTEXT tab: carried over from the script it replaces
-# The script the prompter shows survives a restart (the deployment's issue 13257): POST /script records its choice here and
-# make_app() restores it, so a restart never puts EAGLE_LIVE_SCRIPTS (a deploy-time default, often a past client's
-# script) back on top over what the agent last showed. {"clear": true} records NO_SCRIPT: the honest empty state.
-CURRENT_SCRIPT = DATA / "current-script"
-NO_SCRIPT = DATA / "no-script.md"             # never written: pointing here shows "no script yet"
-TALK_SCRIPTS = Path(os.environ.get("EAGLE_LIVE_TALK_SCRIPTS", DATA / "talk-scripts"))   # /prompter/scripts?file=<name>
-BRIEFS = Path(os.environ.get("EAGLE_LIVE_BRIEFS", DATA / "briefs"))                     # /prompter/scripts?brief=<slug>
-TAKES = Path(os.environ.get("EAGLE_LIVE_TAKES", DATA / "takes"))
-CAM = os.environ.get("EAGLE_LIVE_CAM", "")       # an RTSP camera stream a take copies; empty = recording off
 # A shell command whose exit 0 means "a call wants the laptop camera now" (for example: the meeting browser is open).
 # /health reports it as cam_wanted and the desktop app publishes the camera by itself while it is true, so nobody has
 # to click Join call (and the meeting never shows "camera might be blocked" over a black frame). Empty = always false.
@@ -131,19 +109,6 @@ MAX_LINES = int(os.environ.get("EAGLE_LIVE_MAX_LINES", "5000"))   # a call keeps
 DESKS_CMD = os.environ.get("EAGLE_LIVE_DESKS_CMD", "")      # prints a JSON list [{"id", "name", "agent"?, "detail"?}]
 DESK_OPEN_CMD = os.environ.get("EAGLE_LIVE_DESK_OPEN_CMD", "")   # opens one desk; "{id}" is replaced by the desk's id
 AGENTS_DIR = os.environ.get("EAGLE_LIVE_AGENTS_DIR", "")    # one <agent>.json per agent (its liveness), read on each GET
-# A VSL take, started and stopped by the reader (Alt+R in the app, the SETTINGS "Recording" row, or the agent's own
-# "record" command: all three POST /vsl). The command runs in the background and the POST answers at once, so the
-# key acts in milliseconds while the take's own start/stop (OBS, the desk, the review) takes what it takes.
-SPEAKER_SCRIPT = os.environ.get("EAGLE_LIVE_SPEAKER_SCRIPT", "")  # his script (speaker-script.md): the Speaker Script tab shows its spoken lines
-VSL_START_CMD = os.environ.get("EAGLE_LIVE_VSL_START_CMD", "")   # e.g. "vsl start {name}"; {name} is shell-quoted
-VSL_STOP_CMD = os.environ.get("EAGLE_LIVE_VSL_STOP_CMD", "")     # e.g. "vsl stop"
-VSL_STATE = os.environ.get("EAGLE_LIVE_VSL_STATE", "")           # a file that exists while a take records (vsl's current.json)
-VSL_NAME = os.environ.get("EAGLE_LIVE_VSL_NAME", "")             # the take's name; empty = the prompter script's name
-# The hand-off (the user 2026-11-22): his Down key into the first line of an [AI voice] section starts the voice agent and
-# swaps his face card for the gold orb. The app POSTs /handoff once per take; this server runs HANDOFF_CMD in the
-# background (the deployment's own starter: voice agent + orb). When the voice agent has said the last line it POSTs
-# /handoff {"done": true} and the take stops by itself (contract control.auto_stop), through the same switch as POST /vsl.
-HANDOFF_CMD = os.environ.get("EAGLE_LIVE_HANDOFF_CMD", "")       # e.g. "stage.sh do handoff --section {section}"; {section}, {line} shell-quoted
 CHANNELS = ("me", "them")
 
 
@@ -192,8 +157,8 @@ class Call:
 class State:
     """The server's mutable state, one object on the app (aiohttp freezes the app's own keys once it starts)."""
 
-    def __init__(self, feed: Feed, call: Call | None, script: Path):
-        self.feed, self.call, self.script = feed, call, script
+    def __init__(self, feed: Feed, call: Call | None):
+        self.feed, self.call = feed, call
 
 
 STATE: web.AppKey[State] = web.AppKey("eagle-live", State)
@@ -446,715 +411,6 @@ async def status(req):
     return web.json_response({"ok": True})
 
 
-# ---------- the prompter ----------
-
-def current_script(app) -> Path:
-    return S(app).script
-
-
-def restored_script() -> Path:
-    """The script POST /script last chose (CURRENT_SCRIPT), else the EAGLE_LIVE_SCRIPTS default."""
-    try:
-        p = Path(CURRENT_SCRIPT.read_text().strip())
-    except OSError:
-        return SCRIPTS
-    return p if p.is_absolute() else SCRIPTS
-
-
-def choose_script(app, p: Path) -> None:
-    S(app).script = p
-    try:
-        CURRENT_SCRIPT.parent.mkdir(parents=True, exist_ok=True)
-        CURRENT_SCRIPT.write_text(str(p) + "\n")
-    except OSError as e:   # the choice still shows now; only its survival across a restart is lost
-        log_event({"t": time.time(), "ev": "script_persist_failed", "error": str(e)})
-
-
-async def script(req):
-    """POST /script {"markdown": "# Title\\n## 1 · Hook\\nline\\n..."} shows that script on the prompter;
-    {"path": "<file on the server>"} points the prompter at a file (re-read on every request, so edits show);
-    {"clear": true} takes the script down (the prompter shows "no script yet"). The choice survives a restart."""
-    b = await body(req)
-    if b.get("clear") is True:
-        choose_script(req.app, NO_SCRIPT)
-    elif isinstance(b.get("markdown"), str) and b["markdown"].strip():
-        POSTED_SCRIPT.parent.mkdir(parents=True, exist_ok=True)
-        # A text update must not take the CONTEXT tab away: posted-script.md has no `-context.md` of its own, so the
-        # client saw an empty context and threw the reader off the tab. The script it replaces hands
-        # its context over; {"context": "..."} replaces it, {"context": ""} drops it.
-        if isinstance(b.get("context"), str):
-            POSTED_CONTEXT.write_text(b["context"])
-        else:
-            POSTED_CONTEXT.write_text(context_text(current_script(req.app)))
-        POSTED_SCRIPT.write_text(b["markdown"])
-        choose_script(req.app, POSTED_SCRIPT)
-    elif isinstance(b.get("path"), str) and b["path"]:
-        p = Path(b["path"]).expanduser().resolve()
-        roots = [d.resolve() for d in (DATA, SCRIPTS.parent, TALK_SCRIPTS, BRIEFS)]
-        if p.suffix != ".md" or not any(p.is_relative_to(r) for r in roots):   # GETs are open: never any file
-            return bad("path must be a .md file under EAGLE_LIVE_DATA, EAGLE_LIVE_SCRIPTS' folder, the talk-scripts or briefs", 403)
-        if not p.is_file():
-            return bad(f"no such file: {p.name}", 404)
-        choose_script(req.app, p)
-    else:
-        return bad('send "markdown", "path" or "clear": true')
-    src = S(req.app).script
-    n = len(parse_takes(src.read_text())) if src.is_file() else 0
-    await S(req.app).feed.send({"type": "script", "takes": n})
-    log_event({"t": time.time(), "ev": "script", "takes": n})
-    return web.json_response({"ok": True, "takes": n})
-
-
-# Only spoken lines are a take's lines (the user 2026-11-16 3:13 AM, recording a VSL from an outline: "I'm barely able to read
-# the script... there's this section called coach on part... build", eagle-live#15). Dropped: headings (#), coaching notes (a >
-# quote or a Coach: / Coach on part N: / Note: / Direction: / Cue: / Tone: / Delivery: / Beat: / Pause: label), rules (---),
-# whole-line stage directions in [] or (), and the [show] / [scout] on-screen cues; a list marker is stripped. app/ui/app.html
-# applies the same rule (NOT_SPOKEN, byte-identical; tests/test_spoken_lines.py holds them together), so an agent's line numbers
-# (/prompter/goto, /prompter/position) are the screen's. "(scout) line" stays: scout speaks it.
-NOT_SPOKEN = re.compile(r"^(#|>|(-{3,}|\*{3,}|_{3,})$|\[[^\]]*\]$|\([^)]*\)$|\[(show|scout)\]|(coach(ing)?(\s+on\s+part\s+\S+)?|notes?|directions?|cues?|tone|delivery|beat|pause)\s*[:\-–—])", re.I)
-LIST_MARK = re.compile(r"^([-*•]|\d+[.)])\s+")
-
-
-# The script schema (the reader 2026-12-04, asked many times: "I only want to see lines that I'm actually gonna say"): a script's
-# TEXT is spoken lines; everything else is METADATA and belongs in the queue item's "meta" object (description, links, notes,
-# captions, frame). Inside the text, metadata is still allowed but never shown or counted: an HTML comment (<!-- ... -->, one line
-# or many), a line led by a metadata key below ("Note:", "Description line 1:", "Link:", "Caption:", "On screen:" ...), and a
-# line that is only a URL. ONE rule for every view: the prompter's takes (spoken), the Speaker Script tab and its line counter
-# (spoken_sections), and the queue's ready check all go through spoken_line(), so no view can show a line another view drops.
-# (Before this, the prompter dropped "Note:" and the Speaker Script did not: the content feed wrote its video descriptions as
-# "Note: Description line 1: github.com/..." and they showed up on the Speaker Script.)
-META_KEYS = (r"notes?|description(\s+line\s*\d+)?|desc|links?|urls?|captions?|subtitles?|titles?|thumbnails?|tags|hashtags|"
-             r"on[\s-]?screen|visuals?|b-?roll|music|sfx|frame|shot|camera|scene|show|directions?|cues?|tone|delivery|"
-             r"beat|pause|coach(ing)?(\s+on\s+part\s+\S+)?|source|copied[\s_-]from|format|channel|cta\s+link|pinned\s+comment|"
-             r"meta|metadata|duration|runtime|aspect|repo|github|readme|todo|fixme")
-META_LINE = re.compile(rf"^(\*\*)?({META_KEYS})(\*\*)?\s*[:\-–—]", re.I)
-URL_ONLY = re.compile(r"^[<(]?(https?://\S+|www\.\S+|[\w-]+(\.[\w-]+)+/\S*)[>)]?$", re.I)
-COMMENT = re.compile(r"<!--.*?-->", re.S)
-
-
-def spoken_line(l: str) -> str:
-    """One line of a script -> the words he says, or "" when the line is not spoken (see the schema note above)."""
-    l = LIST_MARK.sub("", l.strip().replace("**", "")).strip()
-    if not l or NOT_SPOKEN.match(l) or META_LINE.match(l) or URL_ONLY.match(l):
-        return ""
-    return spoken_only(l.replace("`", ""))
-
-
-def strip_comments(text: str) -> str:
-    """Drop <!-- metadata --> blocks; the line count outside them is kept (a removed block leaves its newlines)."""
-    return COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text)
-
-
-def spoken(lines) -> list[str]:
-    out = []
-    for l in strip_comments("\n".join(lines)).split("\n"):
-        l = spoken_line(l)
-        if l:
-            out.append(l)
-    return out
-
-
-def parse_takes(text: str) -> list[dict]:
-    takes = []
-    for block in ("\n" + text).split("\n## ")[1:]:
-        title, *rest = block.split("\n")
-        takes.append({"title": title.strip(), "lines": spoken(rest)})
-    # A script with numbered parts ("1 · Hello") keeps only those: its other blocks ("Do not say") are notes.
-    if any(re.match(r"\d", k["title"]) for k in takes):
-        takes = [k for k in takes if re.match(r"\d", k["title"])]
-    if not takes and text.strip():
-        # A plain script with no `## ` headings (a pasted transcript): one take, one line per sentence, so the prompter never sits empty.
-        body = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-        lines = [t.strip() for t in re.split(r"(?<=[.!?])\s+", " ".join(x.strip() for x in body)) if t.strip()]
-        takes = [{"title": "Script", "lines": lines}]
-    return takes
-
-
-async def prompter(_):
-    """The prompter lives in Universe now (fleet#17485): this window path sends the browser to Universe's /prompter page."""
-    base = os.environ.get("EAGLE_LIVE_UNIVERSE_API", "http://127.0.0.1:8796").rstrip("/")
-    raise web.HTTPFound(base + "/prompter")
-
-
-async def prompter_scripts(req):
-    """The teleprompter's takes: each `## ` block of the current script, one line per breath (re-read on every
-    request). `?file=<name>` reads $EAGLE_LIVE_TALK_SCRIPTS/<name>.md, `?brief=<slug>` reads $EAGLE_LIVE_BRIEFS/<slug>.md."""
-    src = current_script(req.app)
-    name, brief = req.query.get("file", ""), req.query.get("brief", "")
-    for val, base, what in ((brief, BRIEFS, "brief"), (name, TALK_SCRIPTS, "file")):
-        if not val:
-            continue
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", val):
-            return bad(f"bad {what} name")
-        src = base / f"{val}.md"
-        if not src.exists():
-            return web.json_response([{"title": "waiting", "lines": [f"no {what} {val} yet"]}])
-        break
-    if not src.exists():
-        return web.json_response([{"title": "waiting", "lines": ["no script yet: POST /script"]}])
-    return web.json_response(parse_takes(src.read_text()))
-
-
-def context_file(src: Path):
-    """The CONTEXT tab's file for a script: its `<name>-context.md` sibling; the posted script's is POSTED_CONTEXT."""
-    if src == POSTED_SCRIPT:
-        return POSTED_CONTEXT
-    return src.with_name(re.sub(r"-script\.md$", "", src.name) + "-context.md") if src.name.endswith("-script.md") else None
-
-
-def context_text(src: Path) -> str:
-    f = context_file(src)
-    try:
-        return f.read_text() if f and f.exists() else ""
-    except OSError:
-        return ""
-
-
-async def prompter_context(req):
-    """The prompter's other tabs: CONTEXT is the script's sibling `<name>-context.md`; NOTES are the script's
-    blocks that are not numbered parts. Both re-read on every request."""
-    src = current_script(req.app)
-    ctx = context_file(src)
-    notes, title = [], ""
-    try:
-        raw = src.read_text()
-        m = re.match(r"#\s+(.+)", raw)
-        title = m.group(1).strip() if m else ""
-        for block in ("\n" + raw).split("\n## ")[1:]:
-            head, *rest = block.split("\n")
-            if not re.match(r"\d", head.strip()):
-                notes.append({"title": head.strip(), "text": "\n".join(rest).strip()})
-    except OSError:
-        pass
-    text = ctx.read_text() if ctx and ctx.exists() else ""
-    return web.json_response({"script": src.name, "title": title, "context_file": ctx.name if ctx else None,
-                              "context": text, "notes": notes})
-
-
-NOTE = {"text": "", "take": "", "t": 0.0}   # one line shown on the prompter (e.g. an agent's review of the last take)
-POS: dict = {"part": 0, "parts": 0, "title": "", "line": 0, "lines": 0, "text": "", "t": 0.0}   # where the prompter is (POST /prompter/position)
-REC: dict = {}                              # {"proc", "path", "take", "t0"} while a take is recording
-
-
-async def prompter_note(req):
-    if req.method == "POST":
-        b = await body(req)
-        NOTE.update(text=str(b.get("text", ""))[:300], take=str(b.get("take", ""))[:32], t=time.time())
-        return web.json_response({"ok": True})
-    return web.json_response({**NOTE, "recording": REC.get("take")})
-
-
-# The reading cursor: where the reader is in the script, kept server-side so an agent can read it (GET /state, GET /cursor)
-# and WATCH it change (GET /events SSE, GET /cursor?since=<seq>&timeout=<s> long-poll, tail -f $EAGLE_LIVE_DATA/cursor.jsonl).
-# The app posts it on every move (arrow, page, click, part change, restart); an unchanged post does not bump seq.
-CURSOR: dict = {"seq": 0, "updated_at": None, "current_line_index": None, "current_line_text": "", "total_lines": 0,
-                "script_id": None, "script_name": "", "part": 0, "parts": 0}
-CURSOR_SUBS: set = set()   # one asyncio.Queue per open /events stream
-# The take: between POST /take/start and /take/stop every cursor move is kept as (epoch_ms, row) so row_times.json can be derived.
-TAKE: dict = {"active": False, "dir": None, "start_ms": None, "events": [], "stop_ms": None}
-CURSOR_KEYS = ("current_line_index", "current_line_text", "total_lines", "script_id", "script_name", "part", "parts")
-
-
-def cursor_log_path() -> Path:
-    return Path(os.environ.get("EAGLE_LIVE_CURSOR_LOG") or DATA / "cursor.jsonl")
-
-
-def cursor_set(b: dict) -> bool:
-    """Apply one position post; on a change bump seq, append the JSONL row and push it to every /events stream."""
-    line = int(b.get("line", 0) or 0)
-    sp = file_view(script_target("speaker-script"))
-    new = {"current_line_index": line - 1 if line >= 1 else None, "current_line_text": str(b.get("text", ""))[:400],
-           "total_lines": int(b.get("lines", 0) or 0), "script_id": sha_of(sp["text"])[:12] if sp.get("text") else None,
-           "script_name": str(b.get("title", ""))[:120], "part": int(b.get("part", 0) or 0), "parts": int(b.get("parts", 0) or 0)}
-    if all(CURSOR[k] == new[k] for k in CURSOR_KEYS):
-        return False
-    CURSOR.update(new, seq=CURSOR["seq"] + 1, updated_at=time.time())
-    row = dict(CURSOR)
-    if TAKE["active"] and CURSOR["current_line_index"] is not None:
-        TAKE["events"].append((int(CURSOR["updated_at"] * 1000), CURSOR["current_line_index"]))
-    for q in list(CURSOR_SUBS):
-        q.put_nowait(row)
-    try:
-        DATA.mkdir(parents=True, exist_ok=True)
-        with open(cursor_log_path(), "a") as f:
-            f.write(json.dumps(row) + "\n")
-    except OSError:
-        pass
-    return True
-
-
-async def prompter_position(req):
-    """POST {"part","parts","title","line","lines","text"} from the app on every move; GET returns it with its age, so
-    whoever drives the screen follows the reader (an agent can know where the reader is in the script)."""
-    if req.method == "POST":
-        b = await body(req)
-        POS.update(part=int(b.get("part", 0) or 0), parts=int(b.get("parts", 0) or 0), title=str(b.get("title", ""))[:120],
-                   line=int(b.get("line", 0) or 0), lines=int(b.get("lines", 0) or 0), text=str(b.get("text", ""))[:400], t=time.time())
-        ln = int(b.get("line", 0) or 0)
-        if ARM["armed"] and ln >= 1 and ln - 1 != CURSOR["current_line_index"]:
-            await arm_note_move(ln - 1, int(b.get("lines", 0) or 0) - 1)
-        cursor_set(b)
-        return web.json_response({"ok": True, "seq": CURSOR["seq"]})
-    return web.json_response({**POS, "age_s": round(time.time() - POS["t"], 1) if POS["t"] else None})
-
-
-# ---------- the loop: Eagle Live owns the row, its clip and the take (issue 17374) ----------
-# ONE process holds the row index, the clip started for it and the take. Down / Up / AltT arrive here (the app's shortcuts and
-# any driver POST the same /prompter/key), the row's pre-rendered clip is started through the player, and OBS is a sink:
-# /take/start and /take/stop are one obs-websocket request each. There is one state, "staged": nothing here is a rehearsal
-# or a recording mode, so a pass cannot differ from the next one. Down always moves: no clip is required or played.
-LOOP: dict = {"row": 0, "clip": None, "refused": None}
-LOOP_STATE = "staged"
-OBS_URL = os.environ.get("EAGLE_LIVE_OBS_URL", "ws://127.0.0.1:4455")
-OBS_PASSWORD = os.environ.get("EAGLE_LIVE_OBS_PASSWORD", "")
-OBS_PASSWORD_FILE = os.environ.get("EAGLE_LIVE_OBS_PASSWORD_FILE", "")   # the laptop OBS is reached through eth-tunnel (Ra 127.0.0.1:14457 -> ETH :4455), the same bridge laptopd and `vsl` use; its password sits in a 0600 file
-
-
-def obs_password() -> str:
-    try:
-        return Path(OBS_PASSWORD_FILE).expanduser().read_text().strip() if OBS_PASSWORD_FILE else OBS_PASSWORD
-    except OSError:
-        return OBS_PASSWORD
-
-
-def loop_slug(b: dict | None = None) -> str:
-    return str((b or {}).get("slug") or os.environ.get("EAGLE_LIVE_CLIP_SLUG") or "current")
-
-
-def loop_rows() -> list[str]:
-    """Every spoken line of the speaker script, flat: row i is the i-th (the clip row-<i> belongs to it)."""
-    sp = file_view(script_target("speaker-script"))
-    return [l for k in parse_takes(sp["text"] or "") for l in k["lines"]]
-
-
-def loop_view() -> dict:
-    return {"armed": ARM["armed"], "row": LOOP["row"], "clip": LOOP["clip"], "state": LOOP_STATE, "refused": LOOP["refused"], "banner": player.banner_view()}
-
-
-def loop_goto(row: int, slug: str) -> None:
-    """Show `row`: move and publish the cursor. No clip is required or played (brute-force reading only)."""
-    rows = loop_rows()
-    row = max(0, min(row, len(rows) - 1)) if rows else max(0, row)
-    LOOP.update(row=row, clip=None, refused=None)   # brute-force reading: no clip is played or required, Down always moves
-    cursor_set({"part": 1, "parts": 1, "title": "speaker script", "line": row + 1, "lines": len(rows),
-                "text": rows[row] if row < len(rows) else ""})
-
-
-# ---------- opt-in AUTO-RECORD (issue 17409) ----------
-# POST /take/arm {"slug", "dir"?} arms ONE take. DEFAULT IS UNARMED and nothing here arms by itself: an unarmed move never touches
-# OBS. Armed, the FIRST move off the staged row issues ONE StartRecord, awaited (confirmed) before the move is published; later
-# moves add no OBS call. Stop is only (a) POST /take/stop or (b) EAGLE_LIVE_AUTOSTOP_S after the LAST row's move; either disarms and
-# writes <take dir>/row_times.json (the same take_do writer as /take/stop). OBS unreachable at the first move: red banner
-# "recording did not start", stepping goes on.
-ARM: dict = {"armed": False, "slug": None, "dir": None, "staged": None, "tried": False, "started": False, "timer": None}
-
-
-def arm_reset() -> None:
-    t = ARM.get("timer")
-    if t and t is not asyncio.current_task():
-        t.cancel()
-    ARM.update(armed=False, slug=None, dir=None, staged=None, tried=False, started=False, timer=None)
-
-
-def arm_banner() -> None:
-    player.BANNER["banner"] = {"text": "recording did not start", "row": None, "at": time.time()}
-
-
-def autostop_s() -> float:
-    return float(os.environ.get("EAGLE_LIVE_AUTOSTOP_S", "6"))
-
-
-async def arm_stop() -> tuple[dict, int]:
-    """The one place an armed take ends: ONE StopRecord (only if this take started OBS), row_times.json, disarm."""
-    started = ARM["started"] or TAKE["active"]   # Arm, then Start take by hand: OBS is recording and this disarm must still stop it
-    arm_reset()
-    if not started:
-        return {"ok": True, "sent": None, "state": LOOP_STATE}, 200
-    return await take_do(False, {})
-
-
-async def arm_autostop_after(delay: float) -> None:
-    await asyncio.sleep(delay)
-    await arm_stop()
-
-
-async def arm_note_move(new: int | None, last: int) -> None:
-    """Call BEFORE a row move is published. Starts OBS on the first move off the staged row (armed only) and (re)arms the
-    auto-stop timer when the move lands on the last row. `last` is the last row's index."""
-    if not ARM["armed"] or new is None:
-        return
-    if not ARM["tried"]:
-        if new == ARM["staged"]:
-            return
-        ARM["tried"] = True                # ONE attempt per take; never block his reading
-        out, status = await take_do(True, {"dir": ARM["dir"], "slug": ARM["slug"]})
-        if status != 200:
-            arm_banner()
-            return
-        ARM["started"] = True
-    if not ARM["started"]:
-        return
-    if ARM["timer"]:
-        ARM["timer"].cancel(); ARM["timer"] = None
-    if new >= last >= 0:
-        ARM["timer"] = asyncio.get_running_loop().create_task(arm_autostop_after(autostop_s()))
-
-
-async def take_arm(req):
-    """POST /take/arm {"slug": "9263"[, "dir": "<take dir>"]} arms ONE take (opt-in; never armed by default)."""
-    b = await body(req)
-    arm_reset()
-    slug = loop_slug(b)
-    ARM.update(armed=True, slug=slug, dir=b.get("dir"), staged=LOOP["row"])
-    return web.json_response({"ok": True, "armed": True, "slug": slug, "staged": ARM["staged"]})
-
-
-async def prompter_key(req):
-    """POST /prompter/key {"key": "Down"|"Up"|"AltT"[, "slug"]} -> {"row","clip","state","refused","banner"}.
-    Down = next row (stays on the last), Up = row-1 clipped at 0, AltT = row 0: pure functions of the row index."""
-    b = await body(req)
-    k = str(b.get("key", ""))
-    if k not in ("Down", "Up", "AltT"):
-        return bad("key is Down, Up or AltT")
-    row = LOOP["row"]
-    target = {"Down": row + 1, "Up": max(0, row - 1), "AltT": 0}[k]
-    slug = loop_slug(b)
-    rows = loop_rows()
-    t = max(0, min(target, len(rows) - 1)) if rows else max(0, target)
-    await arm_note_move(t, len(rows) - 1)
-    loop_goto(target, slug)
-    if ARM["armed"] and ARM["tried"] and not ARM["started"]:     # moving onto a row with its clip clears the banner; OBS-down must stay red
-        arm_banner()
-    return web.json_response({"ok": True, **loop_view()})
-
-
-def row_times(events: list, stop_ms: int) -> dict:
-    """Pure. events = [(epoch_ms, row)] in order, one per ARRIVAL on a row (Down, Up, Alt+T = a move to row 0).
-    -> {"rows":[{"i","start_ms","end_ms"}]} one entry per visited row: start_ms = the LAST arrival on it, end_ms = the
-    next time the cursor left it (the next event on a different row), or stop_ms when nothing followed. Sorted by i."""
-    last: dict = {}
-    for k, (t, i) in enumerate(events):
-        last[i] = (t, k)
-    rows = []
-    for i in sorted(last):
-        t, k = last[i]
-        end = next((t2 for t2, i2 in events[k + 1:] if i2 != i), stop_ms)
-        rows.append({"i": i, "start_ms": t, "end_ms": max(end, t)})
-    return {"rows": rows}
-
-
-def take_row_times() -> dict:
-    stop = TAKE["stop_ms"] or int(time.time() * 1000)
-    return row_times(TAKE["events"], stop)
-
-
-def take_default_dir(b: dict) -> Path:
-    return Path(b.get("dir") or DATA / "takes" / f"{loop_slug(b)}-{int(time.time())}")
-
-
-async def take_row_times_get(req):
-    """GET /take/row_times: the row times of the take in progress (or the last one), live."""
-    return web.json_response({"ok": True, "active": TAKE["active"], "dir": str(TAKE["dir"]) if TAKE["dir"] else None,
-                              "start_ms": TAKE["start_ms"], **take_row_times()})
-
-
-def _is_bg_filter(f: dict) -> bool:   # the same test as eagle/laptop/laptopd.py (_is_bg_filter)
-    return any(k in (str(f.get("filterName", "")) + " " + str(f.get("filterKind", ""))).lower()
-               for k in ("background", "chroma", "color_key", "bgremoval", "green"))
-
-
-async def bg_filter_off() -> dict:
-    """After StopRecord OBS returns to the VSL scene: switch every background filter on that scene off and read it back (what
-    laptopd's `record stop` does, eagle/laptop/laptopd.py bg_filter_off). Best effort: a failure here never fails the stop."""
-    try:
-        pw = obs_password()
-        scene = (await obsws.request(OBS_URL, "GetCurrentProgramScene", pw)).get("currentProgramSceneName") or ""
-        if not scene:
-            return {"scene": "", "off": [], "still_on": []}
-        flt = lambda: obsws.request(OBS_URL, "GetSourceFilterList", pw, data={"sourceName": scene})   # noqa: E731
-        for f in (await flt()).get("filters") or []:
-            if _is_bg_filter(f) and f.get("filterEnabled"):
-                await obsws.request(OBS_URL, "SetSourceFilterEnabled", pw, data={"sourceName": scene, "filterName": f["filterName"], "filterEnabled": False})
-        off, still = [], []
-        for f in (await flt()).get("filters") or []:
-            if _is_bg_filter(f):
-                (still if f.get("filterEnabled") else off).append(f["filterName"])
-        return {"scene": scene, "off": off, "still_on": still}
-    except obsws.ObsError as e:
-        return {"scene": "", "off": [], "still_on": [], "error": str(e)[:200]}
-
-
-async def take_do(start: bool, b: dict) -> tuple[dict, int]:
-    """ONE obs-websocket request (StartRecord / StopRecord) plus the take bookkeeping and row_times.json. Shared by /take/start|stop
-    and the opt-in auto-record, so there is one writer. -> (body, http status)."""
-    kind = "StartRecord" if start else "StopRecord"
-    already = False
-    if start:   # a second start (Arm then Start take, a double click) must never split or restart a take: ask OBS first
-        try:
-            already = bool((await obsws.request(OBS_URL, "GetRecordStatus", obs_password())).get("outputActive"))
-        except obsws.ObsError:
-            already = False   # cannot tell: the old behaviour (StartRecord reports OBS's own error)
-    if already and TAKE["active"]:
-        return {"ok": True, "sent": None, "already_recording": True, "take_dir": str(TAKE["dir"]), "state": LOOP_STATE}, 200   # our take is running: nothing to do
-    resp: dict = {}
-    if not already:
-        try:
-            resp = await obsws.request(OBS_URL, kind, obs_password())
-        except obsws.ObsError as e:
-            if start or not TAKE["active"]:
-                return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
-            # a Stop that OBS refuses: if OBS is in fact no longer recording (stopped in OBS itself, or a repeat Stop) the take
-            # is over, so close it out instead of leaving it "active" forever; if it still records, say so
-            try:
-                still = bool((await obsws.request(OBS_URL, "GetRecordStatus", obs_password())).get("outputActive"))
-            except obsws.ObsError:
-                still = True
-            if still:
-                return {"ok": False, "error": str(e), "state": LOOP_STATE}, 502
-            already = True
-    now = int(time.time() * 1000)
-    out: dict = {"ok": True, "sent": None if already else kind, "state": LOOP_STATE}
-    if already:
-        out["already_recording"] = True   # OBS records something we did not start: adopt it for row_times, send nothing
-    if not start:   # also when OBS was already stopped by hand: the background filter must still go off (unreachable stop with no take returned above)
-        out["bg_filter"] = await bg_filter_off()
-    if start:
-        # the row on screen when recording begins is the first arrival
-        idx = CURSOR["current_line_index"]
-        TAKE.update(active=True, dir=take_default_dir(b), start_ms=now, stop_ms=None, events=[(now, idx)] if idx is not None else [])
-        out["take_dir"] = str(TAKE["dir"])
-    elif TAKE["active"]:
-        TAKE.update(active=False, stop_ms=now)
-        rt = take_row_times()
-        if resp.get("outputPath"):
-            out["obs_file"] = rt["obs_file"] = resp["outputPath"]   # where OBS wrote the take (a path on the laptop)
-        try:
-            TAKE["dir"].mkdir(parents=True, exist_ok=True)
-            (TAKE["dir"] / "row_times.json").write_text(json.dumps(rt))
-            out["row_times"] = str(TAKE["dir"] / "row_times.json")
-        except OSError as e:
-            out["row_times_error"] = str(e)
-        out["rows"] = len(rt["rows"])
-    return out, 200
-
-
-async def take_obs(req):
-    """POST /take/start | /take/stop: ONE obs-websocket request from this server (StartRecord / StopRecord), nothing else.
-    A /take/stop on an armed take also disarms it."""
-    b = (await body(req)) if req.can_read_body else {}
-    start = req.path.endswith("start")
-    if not start and ARM["armed"]:
-        out = await arm_stop()
-        return web.json_response(out[0], status=out[1])
-    out, status = await take_do(start, b)
-    return web.json_response(out, status=status)
-
-
-async def cursor_get(req):
-    """GET /cursor: the cursor now. ?since=<seq>&timeout=<s> waits (default 30 s, max 120) until seq > since, then answers;
-    on timeout it answers the unchanged cursor with "changed": false."""
-    since = req.query.get("since")
-    if since is None or CURSOR["seq"] > int(since):
-        return web.json_response({"ok": True, "changed": True, **CURSOR})
-    q: asyncio.Queue = asyncio.Queue()
-    CURSOR_SUBS.add(q)
-    try:
-        row = await asyncio.wait_for(q.get(), min(120.0, float(req.query.get("timeout", 30))))
-        return web.json_response({"ok": True, "changed": True, **row})
-    except asyncio.TimeoutError:
-        return web.json_response({"ok": True, "changed": False, **CURSOR})
-    finally:
-        CURSOR_SUBS.discard(q)
-
-
-async def cursor_events(req):
-    """GET /events: Server-Sent Events. First `event: cursor` is the cursor now (id = seq), then one per change, pushed
-    from the position post itself. A `: keepalive` comment every 15 s."""
-    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-    await resp.prepare(req)
-    q: asyncio.Queue = asyncio.Queue()
-    CURSOR_SUBS.add(q)
-    try:
-        await asyncio.wait_for(resp.write(f"id: {CURSOR['seq']}\nevent: cursor\ndata: {json.dumps(CURSOR)}\n\n".encode()), SSE_WRITE_TIMEOUT)
-        while True:
-            try:
-                row = await asyncio.wait_for(q.get(), 15)
-                ev = row.get("_event", "cursor")   # script_changed rides the same stream (eagle#19887)
-                await asyncio.wait_for(resp.write(f"id: {row['seq']}\nevent: {ev}\ndata: {json.dumps(row)}\n\n".encode()), SSE_WRITE_TIMEOUT)
-            except asyncio.TimeoutError:   # idle 15 s: a keepalive; a write that itself stalls 10 s (reader gone, buffer full) drops the stream
-                await asyncio.wait_for(resp.write(b": keepalive\n\n"), SSE_WRITE_TIMEOUT)
-    except (ConnectionResetError, asyncio.CancelledError, asyncio.TimeoutError):
-        pass
-    finally:
-        CURSOR_SUBS.discard(q)
-    return resp
-
-
-GOTO = {"part": 0, "line": 0, "seq": 0}   # a jump request for the app (POST /prompter/goto), polled by the app
-
-
-async def prompter_goto(req):
-    """POST {"part": 3, "line": 2} (1-based) moves the prompter there: the app polls GET and follows when `seq` changes.
-    This is how a driver that hears the reader keeps the prompter on the reader's words, hands-free."""
-    if req.method == "POST":
-        b = await body(req)
-        GOTO.update(part=int(b.get("part", 1) or 1), line=int(b.get("line", 1) or 1), seq=GOTO["seq"] + 1)
-        await S(req.app).feed.send({"type": "goto", **GOTO})   # the app follows from /feed (no 120 ms poll); a server without this cap is polled
-        return web.json_response({"ok": True, **GOTO})
-    return web.json_response(GOTO)
-
-
-async def rec_stop():
-    p = REC.pop("proc", None)
-    if p and p.returncode is None:
-        p.stdin.write(b"q")          # ffmpeg finalizes the mp4 (moov atom) on q
-        await p.stdin.drain()
-        try:
-            await asyncio.wait_for(p.wait(), 8)
-        except asyncio.TimeoutError:
-            p.kill()
-        log_event({"t": time.time(), "ev": "take_stop", "path": REC.get("path"), "s": round(time.time() - REC.get("t0", 0), 1)})
-    return {k: REC.pop(k, None) for k in ("path", "take", "t0")}
-
-
-async def prompter_record(req):
-    """POST /prompter/record {"take": "A"} copies $EAGLE_LIVE_CAM (no re-encode) into $EAGLE_LIVE_TAKES/<take>-<n>.mp4,
-    stopping any running take; {"stop": true} stops. Off (409) when EAGLE_LIVE_CAM is unset."""
-    b = await body(req)
-    prev = await rec_stop()
-    if b.get("stop"):
-        return web.json_response({"stopped": prev.get("path")})
-    if not CAM:
-        return bad("recording is off: set EAGLE_LIVE_CAM to an RTSP camera stream", 409)
-    take = re.sub(r"[^A-Za-z0-9]", "", str(b.get("take") or "X"))[:8] or "X"
-    TAKES.mkdir(parents=True, exist_ok=True)
-    n = 1 + max([int(m.group(1)) for f in TAKES.glob(f"{take}-*.mp4") if (m := re.match(rf"{take}-(\d+)\.mp4$", f.name))] or [0])
-    path = TAKES / f"{take}-{n}.mp4"
-    p = await asyncio.create_subprocess_exec("ffmpeg", "-loglevel", "error", "-rtsp_transport", "tcp", "-i", CAM,
-                                             "-c", "copy", "-movflags", "+faststart", str(path),
-                                             stdin=asyncio.subprocess.PIPE)
-    REC.update(proc=p, path=str(path), take=f"{take}-{n}", t0=time.time())
-    log_event({"t": time.time(), "ev": "take_start", "path": str(path)})
-    return web.json_response({"recording": f"{take}-{n}", "stopped": prev.get("path")})
-
-
-# ---------- VSL takes: POST /vsl, the one switch behind Alt+R, the SETTINGS row and the agent's "record" ----------
-VSL: dict = {"want": None, "busy": None, "error": "", "name": None, "since": None, "on": False}
-
-
-def vsl_actual() -> bool:
-    """Is a take recording? The state file when there is one (vsl writes it once OBS records and removes it after the
-    review), else what this server last ran successfully."""
-    return Path(VSL_STATE).expanduser().is_file() if VSL_STATE else bool(VSL["on"])
-
-
-def vsl_view() -> dict:
-    actual = vsl_actual()
-    on = VSL["want"] if VSL["want"] is not None else actual
-    return {"configured": bool(VSL_START_CMD and VSL_STOP_CMD), "on": on, "actual": actual,
-            "pending": VSL["want"] is not None, "busy": VSL["busy"], "name": VSL["name"], "since": VSL["since"],
-            "error": VSL["error"]}
-
-
-async def _vsl_sync() -> None:
-    """Runs start/stop until the take matches what was last asked for. One command at a time: a start asked while a
-    stop is still reviewing waits for it (a start during a stop would have its state file deleted by that stop)."""
-    if VSL["busy"]:
-        return
-    try:
-        while VSL["want"] is not None and VSL["want"] != vsl_actual():
-            want = VSL["want"]
-            cmd = VSL_START_CMD.replace("{name}", shlex.quote(VSL["name"] or "vsl")) if want else VSL_STOP_CMD
-            VSL["busy"] = "starting" if want else "saving"
-            t0 = time.time()
-            p = await asyncio.create_subprocess_shell(cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            out, _ = await p.communicate()
-            tail = out.decode(errors="replace").strip().splitlines()[-1:] or [""]
-            log_event({"t": time.time(), "ev": "vsl_" + ("start" if want else "stop"), "rc": p.returncode,
-                       "s": round(time.time() - t0, 1), "out": tail[0][:300]})
-            if p.returncode != 0:
-                VSL.update(error=f"{'start' if want else 'stop'} failed (exit {p.returncode}): {tail[0][:200]}", want=None)
-                break
-            VSL["on"] = want
-            if want == VSL["want"] and VSL_STATE and vsl_actual() != want:
-                break   # the command succeeded but the state file disagrees: report the file, do not loop
-        VSL["want"] = None
-    finally:
-        VSL["busy"] = None
-
-
-async def vsl(req):
-    """GET /vsl: {configured, on, actual, pending, busy, name, since, error}. POST /vsl {"on": bool} or {"toggle": true}
-    (optional "name"): answers at once with the state asked for; the command runs in the background."""
-    if req.method == "GET":
-        return web.json_response(vsl_view())
-    b = await body(req)
-    if not (VSL_START_CMD and VSL_STOP_CMD):
-        return bad("VSL recording is not configured on this server (EAGLE_LIVE_VSL_START_CMD / EAGLE_LIVE_VSL_STOP_CMD)", 409)
-    cur = vsl_view()["on"]
-    want = (not cur) if b.get("toggle") else bool(b.get("on"))
-    if want and not cur:
-        name = b.get("name") or VSL_NAME or current_script(req.app).stem
-        VSL.update(name=re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:40] or "vsl", since=time.time())
-    VSL.update(want=want, error="")
-    log_event({"t": time.time(), "ev": "vsl_ask", "on": want, "src": str(b.get("src") or "")[:40]})
-    asyncio.get_running_loop().create_task(_vsl_sync())
-    return web.json_response(vsl_view())
-
-
-# ---------- the hand-off: Down into [AI voice] starts the voice agent; its last line stops the take ----------
-HANDOFF: dict = {"key": None, "at": None, "section": "", "line": 0, "busy": False, "rc": None, "error": "", "done_at": None}
-
-
-def handoff_view() -> dict:
-    return {"configured": bool(HANDOFF_CMD), **{k: HANDOFF[k] for k in ("at", "section", "line", "busy", "rc", "error", "done_at")},
-            "fired": HANDOFF["at"] is not None}
-
-
-async def _handoff_run(cmd: str) -> None:
-    HANDOFF["busy"] = True
-    t0 = time.time()
-    try:
-        p = await asyncio.create_subprocess_shell(cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        out, _ = await p.communicate()
-        tail = out.decode(errors="replace").strip().splitlines()[-1:] or [""]
-        HANDOFF.update(rc=p.returncode, error="" if p.returncode == 0 else f"exit {p.returncode}: {tail[0][:200]}")
-        log_event({"t": time.time(), "ev": "handoff_run", "rc": p.returncode, "s": round(time.time() - t0, 1), "out": tail[0][:300]})
-    except OSError as e:
-        HANDOFF.update(rc=-1, error=str(e)[:200])
-    finally:
-        HANDOFF["busy"] = False
-
-
-async def handoff(req):
-    """GET /handoff: {configured, fired, at, section, line, busy, rc, error, done_at}.
-    POST /handoff {"section", "line", "take"?}: the reader's Down key reached an [AI voice] section. Runs EAGLE_LIVE_HANDOFF_CMD
-    once per take (key = the take's name + since, or "take" when given); a second POST for the same take answers
-    "already": true and runs nothing, so Up/Down across the boundary never starts a second voice agent.
-    POST /handoff {"done": true}: the voice agent said its last line; stops the take (POST /vsl {"on": false})."""
-    if req.method == "GET":
-        return web.json_response(handoff_view())
-    b = await body(req)
-    if b.get("done"):
-        HANDOFF["done_at"] = time.time()
-        log_event({"t": time.time(), "ev": "handoff_done", "src": str(b.get("src") or "")[:40]})
-        stopping = bool(VSL_START_CMD and VSL_STOP_CMD) and vsl_view()["on"]
-        if stopping:
-            VSL.update(want=False, error="")
-            asyncio.get_running_loop().create_task(_vsl_sync())
-        return web.json_response({**handoff_view(), "stopping": stopping})
-    key = str(b.get("take") or f"{VSL['name']}@{VSL['since']}")
-    section, line = str(b.get("section", ""))[:120], int(b.get("line", 0) or 0)
-    if HANDOFF["key"] == key and HANDOFF["at"] is not None:
-        return web.json_response({**handoff_view(), "already": True})
-    HANDOFF.update(key=key, at=time.time(), section=section, line=line, rc=None, error="", done_at=None)
-    log_event({"t": time.time(), "ev": "handoff", "section": section, "line": line, "take": key[:80]})
-    if HANDOFF_CMD:
-        cmd = HANDOFF_CMD.replace("{section}", shlex.quote(section)).replace("{line}", str(line))
-        asyncio.get_running_loop().create_task(_handoff_run(cmd))
-    return web.json_response({**handoff_view(), "already": False})
-
-
 # ---------- the agent's settings, desks and team (the deployment's issue 13798) ----------
 # The app's SETTINGS panel reads GET /settings. DESKS lists EAGLE_LIVE_DESKS_CMD's
 # output and POST /desks/open {"id"} runs EAGLE_LIVE_DESK_OPEN_CMD for a listed id only. AGENTS summarizes every JSON
@@ -1335,7 +591,6 @@ async def desks_open(req):
         return web.json_response({"ok": False, "error": str(e)[:200]}, status=502)
     if want not in ids:   # only a listed id ever reaches the command line
         return web.json_response({"ok": False, "error": f"no desk {want!r}"}, status=404)
-    import shlex
     argv = [a.replace("{id}", want) for a in shlex.split(DESK_OPEN_CMD)]
     t0 = time.time()
     p = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
@@ -1373,164 +628,18 @@ async def agents(_req):
     return web.json_response({"configured": True, "agents": rows})
 
 
-_SEEN: dict = {}
-
-
-def track_changes(key, items):
-    """Mark what an edit touched. The first read of `key` is the baseline (nothing marked); after that an item not seen
-    before gets the time it first appeared, so a changed file could mark exactly the new or edited lines. Unused: the panels send changed=null (no marks).
-    Returns [epoch or None] per item; the app shows the mark for a few minutes."""
-    now = time.time()
-    seen = _SEEN.get(key)
-    if seen is None:
-        _SEEN[key] = {i: None for i in items}
-        return [None] * len(items)
-    cur = {i: seen[i] if i in seen else now for i in items}
-    _SEEN[key] = cur
-    return [cur[i] for i in items]
-
-
-# A section heading's read-time ("## [Tyler] Intro (17 s)") is the producer's note, not something he reads: Tyler 2026-11-26
-# (ask 4352, UTO-12901) "there's no need for (VSL # Intro (17 s))". The heading shows without it.
-_TIMING = re.compile(r"\s*\(\s*~?\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?)\s*\)\s*$", re.I)
-
-
-def section_title(line: str) -> str:
-    return _TIMING.sub("", re.sub(r"^#+\s*", "", line)).strip()
-
-
-def spoken_sections(text):
-    """speaker-script.md -> [{title, lines}]: the numbered sections' spoken lines only (no headings of other kinds, no
-    [horus] cue lines, no Do-not-say, no notes)."""
-    out, cur = [], None
-    for line in strip_comments(text).splitlines():
-        if line.startswith("#"):
-            cur = {"title": section_title(line), "lines": []} if re.match(r"##\s*(\d|\[|HANDOFF)", line) else None
-            if cur: out.append(cur)
-            continue
-        l = line.strip()
-        if cur is None or not l or l.startswith(("[horus]", "[scout]", "|", ">", "-", "`")):
-            continue
-        l = spoken_line(l)
-        if l:
-            cur["lines"].append(l)
-    return out
-
-
-# Only what he reads aloud reaches the Speaker Script (the reader 2026-12-01: "I only want to see stuff on Eagle Live that I'm going to
-# read. If I see browser tab 1, I may say tab 1"). Dropped for every script: a whole-line [browser]/[screen]/[cue]-style label or
-# stage direction, a leading [Tyler]/[AI voice]-style speaker tag (the words stay), any other bracketed cue, a whole-line
-# parenthetical or *stage direction*, and an unfilled placeholder (FILLED_BY_CODE, {...}, <<...>>, TODO, TBD). A line left empty is dropped.
-_CUE_LABEL = re.compile(r"^\[(?:browser|screen|cue|tab|obs|scene|camera|cam|face|demo|diagram|b-?roll|music|sfx|stage|note|pause|beat|action|do)\b[^\]]*\]", re.I)
-_SPEAKER_TAG = re.compile(r"^\[[^\]]{1,40}\]\s*:?\s*")
-_PLACEHOLDER = re.compile(r"\bFILLED_BY_CODE\b|\{\{?[^{}]*\}\}?|<<[^<>]*>>|\bTODO\b:?|\bTBD\b|\bFIXME\b|\bXXX+\b")
-
-
-def spoken_only(l: str) -> str:
-    if _CUE_LABEL.match(l):
-        return ""
-    if re.fullmatch(r"\(.*\)|\*[^*]+\*|_[^_]+_", l):
-        return ""
-    l = _SPEAKER_TAG.sub("", l)
-    l = re.sub(r"\[[^\]]*\]", " ", l)
-    l = _PLACEHOLDER.sub(" ", l)
-    l = re.sub(r"\s+", " ", l).strip()
-    return l if re.search(r"[A-Za-z0-9]", l) else ""
-
-
-def job_post_title(p, head):
-    """The job post this VSL answers (asks 2506: "in this green section I want the job post title"): the first heading of the
-    run's post.md, else run.json's title, else the script's own title line ("Eagle Live speaker script: <job> (one-shot, #N)")."""
-    try:
-        t = re.match(r"#\s*(.*)", (p.parent / "post.md").read_text())
-        if t and t.group(1).strip(): return t.group(1).strip()[:160]
-    except OSError: pass
-    try:
-        t = json.loads((p.parent / "run.json").read_text()).get("title")
-        if t: return str(t)[:160]
-    except (OSError, ValueError, AttributeError): pass
-    t = re.search(r"speaker script:\s*(.+?)(?:\s*\(.*\))?\s*$", head, re.I)
-    return t.group(1).strip()[:160] if t else ""
-
-
-async def speaker_script(_req):
-    """GET /speaker-script: his spoken lines per section. Read-only; no current line (the page never highlights or scrolls)."""
-    return web.json_response(speaker_view())
-
-
-def speaker_view() -> dict:
-    p = Path(SPEAKER_SCRIPT).expanduser() if SPEAKER_SCRIPT else None
-    if not p or not p.is_file():
-        return {"configured": bool(SPEAKER_SCRIPT), "sections": [], "source": None}
-    text = p.read_text()
-    secs = spoken_sections(text)
-    flat = [l for s in secs for l in s["lines"]]
-    for s in secs:   # "changed" is always null: the user does not want 'changed HH:MM' marks (track_changes is kept, unused)
-        s["lines"] = [{"text": l, "changed": None} for l in s["lines"]]
-    m = re.match(r"#(?!#)\s*(.*)", text)   # the script's own title is its H1 only; a file that opens on a section ("## Intro (17 s)")
-    # has none, so the header never shows a section heading (UTO-12901)
-    # the MVP the VSL shows (the reader 2026-11-22 "Where is the IVP?"; IVP is speech-to-text of MVP): the lines of the section titled mvp
-    mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
-    h = queue_head()
-    item = h["showing"]   # a queued script names its own job; its place in the queue is "pos" of "count"
-    # the first script after load is a file that is not a queue item yet: its header comes from the queue's current script
-    lab_item = item or next((r for r in h["items"] if r["id"] == h["current"]), (h["items"] or [None])[0])
-    return {"configured": True, "source": p.name, "title": m.group(1)[:160] if m else "", "sha": sha_of(text),
-            "job": item["title"] if item else job_post_title(p, m.group(1) if m else ""), "mvp": mvp, "sections": secs,
-            "queue": {"id": item["id"], "pos": h["pos"], "count": h["count"]} if item else None, "now": time.time(),
-            "label": script_label(lab_item.get("meta") if lab_item else None, m.group(1) if m else "",
-                                  lab_item["title"] if lab_item else "", lab_item["id"] if lab_item else ""),
-            "redo": item.get("redo", "") if item else "", "take": item.get("take") if item else None}
-
-
-# ---------- WRITE API: POST /speaker-script, GET /state (the agent edits what the tabs show) ----------
+# ---------- WRITE API: who may write, GET /state ----------
 # A write needs a credential (server/auth.py): one of Eagle Live's own per-user tokens ($EAGLE_LIVE_DATA/tokens.json, made with
 # `python3 server/auth.py add <user>`; a standalone server makes $EAGLE_LIVE_DATA/owner.token on its first start) in
 # `Authorization: Bearer` or `X-Eagle-Live-Write`, a connector pack's answer (EAGLE_LIVE_AUTH=module:...), or the legacy shared
-# secret file EAGLE_LIVE_WRITE_SECRET_FILE. No credential configured = writes are off (403), reads stay open. Each write is
-# atomic (temp + rename in the live file's directory), appended to EAGLE_LIVE_WRITE_LOG with who/when/sha, and the previous
-# text is kept (last 20). Who is the token's user; X-Eagle-Live-Who names the caller only for the shared secret.
+# secret file EAGLE_LIVE_WRITE_SECRET_FILE. No credential configured = writes are off (403), reads stay open.
 WRITE_SECRET_FILE = os.environ.get("EAGLE_LIVE_WRITE_SECRET_FILE", "")
-WRITE_KEEP = int(os.environ.get("EAGLE_LIVE_WRITE_KEEP", "20"))
-WRITE_MAX = 512 * 1024
 FRONT = {"tab": None, "at": None}   # the tab the app reports as front (POST /state/front)
 APP_BUILD: dict = {}   # the running app's build (POST /state/front "build"): {sha, version, built_at, at}
 
 
-def write_log_path() -> Path:
-    return Path(os.environ.get("EAGLE_LIVE_WRITE_LOG") or DATA / "script-writes.jsonl")
-
-
-def write_secret() -> str:
-    """The legacy shared secret (EAGLE_LIVE_WRITE_SECRET_FILE), '' when unset or unreadable."""
-    return auth.legacy_secret(WRITE_SECRET_FILE)
-
-
 def write_allowed(req) -> bool:
     return auth.can(req.headers, "write", WRITE_SECRET_FILE)
-
-
-def writer_name(req, default: str = "unknown") -> str:
-    """Who wrote: the token's user; for the shared secret (no user of its own) the X-Eagle-Live-Who header."""
-    me = auth.identify(req.headers, WRITE_SECRET_FILE)
-    if me and me["via"] != "secret":
-        return me["user"]
-    return re.sub(r"[^\w.@-]", "", req.headers.get("X-Eagle-Live-Who", "") or default)[:32] or default
-
-
-def script_target(kind: str) -> Path | None:
-    """The live file a tab reads: the speaker script."""
-    if kind == "speaker-script":
-        return Path(SPEAKER_SCRIPT).expanduser() if SPEAKER_SCRIPT else None
-    return None
-
-
-def sha_of(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()[:12]
-
-
-def history_dir(kind: str) -> Path:
-    return DATA / "script-history" / kind
 
 
 def atomic_write(path: Path, text: str) -> None:
@@ -1545,92 +654,11 @@ def atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def keep_previous(kind: str, path: Path) -> None:
-    if not path.is_file():
-        return
-    d = history_dir(kind); d.mkdir(parents=True, exist_ok=True)
-    old = path.read_text()
-    (d / f"{time.time_ns()}-{sha_of(old)}.md").write_text(old)
-    for f in sorted(d.glob("*.md"))[:-WRITE_KEEP]:
-        f.unlink(missing_ok=True)
-
-
-async def write_script(req):
-    """POST /speaker-script: JSON {"text": ...} or the raw text. -> {ok, bytes, sha, at}."""
-    kind = req.path.strip("/")
-    if not write_allowed(req):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    target = script_target(kind)
-    if not target:
-        return bad(f"{kind} is not configured on this server", 409)
-    raw = await req.read()
-    if len(raw) > WRITE_MAX:
-        return bad("text over 512 KB", 413)
-    try:
-        text = raw.decode()
-    except UnicodeDecodeError:
-        return bad("body is not UTF-8")
-    if "json" in (req.content_type or "") or text.lstrip().startswith("{"):
-        try:
-            b = json.loads(text)
-        except ValueError:
-            b = None
-        if isinstance(b, dict):
-            text = b.get("text")
-            if not isinstance(text, str):
-                return bad('JSON body needs a string "text"')
-    if not text.strip():
-        return bad("empty text refused (it would blank the tab); send the full script")
-    if not text.endswith("\n"):
-        text += "\n"
-    who = writer_name(req)
-    keep_previous(kind, target)
-    atomic_write(target, text)
-    rec = {"ok": True, "bytes": len(text.encode()), "sha": sha_of(text), "at": time.time()}
-    try:
-        lp = write_log_path(); lp.parent.mkdir(parents=True, exist_ok=True)
-        with lp.open("a") as f:
-            f.write(json.dumps({**rec, "kind": kind, "who": who, "file": str(target)}) + "\n")
-    except OSError:
-        pass
-    return web.json_response(rec)
-
-
-async def write_undo(req):
-    """POST /speaker-script/undo: restore the previous version (itself kept, so undo toggles)."""
-    kind = req.path.strip("/").removesuffix("/undo")
-    if not write_allowed(req):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    target = script_target(kind)
-    hist = sorted(history_dir(kind).glob("*.md")) if target else []
-    if not hist:
-        return bad("no previous version", 404)
-    text = hist[-1].read_text()
-    hist[-1].unlink(missing_ok=True)
-    keep_previous(kind, target)
-    atomic_write(target, text)
-    return web.json_response({"ok": True, "bytes": len(text.encode()), "sha": sha_of(text), "at": time.time()})
-
-
-def file_view(p: Path | None) -> dict:
-    if not p or not p.is_file():
-        return {"configured": bool(p), "source": None, "text": None, "sha": None, "mtime": None}
-    t = p.read_text()
-    return {"configured": True, "source": p.name, "text": t, "sha": sha_of(t), "mtime": p.stat().st_mtime}
-
-
 async def state(req):
-    """GET /state: everything the agent needs in one read: his script (text, sha, mtime), the take, whether it records, and the front tab (when the app reports it)."""
-    sp = file_view(script_target("speaker-script"))
-    if sp["text"] is not None:
-        sp["sections"] = len(spoken_sections(sp["text"]))
-    v = vsl_view()
-    return web.json_response({
-        "ok": True, "now": time.time(), "speaker_script": sp,
-        "take": {"name": v["name"] or VSL_NAME or current_script(req.app).stem, "recording": v["actual"], "pending": v["pending"],
-                 "prompter_recording": REC.get("take")},
-        **{k: CURSOR[k] for k in ("seq", "updated_at") + CURSOR_KEYS},
-        "handoff": handoff_view(), "app_build": APP_BUILD if APP_BUILD.get("sha") else None, "clip_banner": player.banner_view(), **loop_view(), "front_tab": FRONT["tab"], "front_tab_at": FRONT["at"], "write_enabled": auth.enabled(WRITE_SECRET_FILE)})
+    """GET /state: the running app's build, the front tab (when the app reports it) and whether writes are on. The script, take,
+    cursor, hand-off and clip fields went with the prompter, which moved to Universe (fleet#18802)."""
+    return web.json_response({"ok": True, "now": time.time(), "app_build": APP_BUILD if APP_BUILD.get("sha") else None,
+                              "front_tab": FRONT["tab"], "front_tab_at": FRONT["at"], "write_enabled": auth.enabled(WRITE_SECRET_FILE)})
 
 
 async def state_front(req):
@@ -1642,735 +670,6 @@ async def state_front(req):
     if isinstance(bd, dict) and bd.get("sha"):
         APP_BUILD.update(sha=str(bd["sha"])[:40], version=str(bd.get("version", ""))[:20], built_at=int(bd.get("built_at") or 0), at=time.time())
     return web.json_response({"ok": True})
-
-
-# ---------- QUEUE: every ready script loaded ahead of time; "next" puts the next one on the Speaker Script at once ----------
-# GET /queue | POST /queue (X-Eagle-Live-Write) {"items":[{"id","text","title"?,"meta"?}], "source"?, "replace"?} loads scripts;
-# POST /queue/go {"step": 1|-1} | {"id"} shows one (the Next button, Right / Left on the Speaker Script tab);
-# POST /queue/mark {"id","state": "ready"|"recorded"|"redo", "reason"?, "take"?} is the recorder's result (a redo's reason is ONE line,
-# kept on the script as "redo" until it is recorded again, and shown under its header). "take" is the owner of the take record
-# saying what that record says ({take_id, job, state, verdict, why}, or null for none): kept as sent and shown under the header,
-# never derived here. GET /queue?texts=1 adds each script's text. The texts are held here (DATA/queue.json),
-# so showing one is a local file write: no producer is asked at click time. Showing writes the Speaker Script file, so every
-# reader of it (/speaker-script, /state, the cursor) follows. A load never changes what is on screen. "showing" in GET /queue
-# is the queue item whose text IS the speaker script now (null when something else was posted over it): a recorder reads it
-# at the moment a recording starts to tie the take to its script.
-QUEUE_ID = re.compile(r"[A-Za-z0-9_.:-]{1,96}")
-QUEUE_MAX = 500
-QUEUE_STATES = ("ready", "recorded", "redo")
-TAKE_KEYS = ("take_id", "job", "state", "verdict", "why")
-
-
-def take_shown(t) -> dict | None:
-    """The few facts of a take record this server shows: strings, bounded; None when it names no take."""
-    if not isinstance(t, dict) or not t.get("take_id"):
-        return None
-    return {k: " ".join(str(t.get(k) or "").split())[:160] for k in TAKE_KEYS}
-
-
-def queue_path() -> Path:
-    return DATA / "queue.json"
-
-
-def queue_load() -> dict:
-    try:
-        q = json.loads(STORE.get("queue", "main") or "")
-        if isinstance(q.get("items"), list):
-            return {"items": q["items"], "current": q.get("current"), "seq": int(q.get("seq", 0)), "rev": int(q.get("rev", q.get("seq", 0))),
-                    "pin": q["pin"] if isinstance(q.get("pin"), str) else None,
-                    "pin_at": float(q.get("pin_at") or time.time()) if isinstance(q.get("pin"), str) else None}   # a pin from before spec 002 counts from now
-    except (OSError, ValueError, AttributeError, TypeError):
-        pass
-    return {"items": [], "current": None, "seq": 0, "rev": 0, "pin": None}
-
-
-def queue_save(q: dict, content: bool = True) -> None:
-    """`seq` counts every save (kept for old readers). `rev` counts CONTENT saves only: the cursor (`current`, moved by every press) never bumps it,
-    so the laptop's pull answers 304 after a press. Each item carries `rv`, the rev it last changed at: GET /queue?since=<rev> sends only those."""
-    q["seq"] += 1
-    if content:
-        q["rev"] = q.get("rev", 0) + 1
-        try:
-            prev = {i["id"]: i for i in json.loads(STORE.get("queue", "main") or "").get("items", [])}
-        except (OSError, ValueError, AttributeError, TypeError, KeyError):
-            prev = {}
-        for it in q["items"]:
-            was = prev.get(it["id"])
-            same = was and {k: v for k, v in was.items() if k not in ("rv", "added_at")} == {k: v for k, v in it.items() if k not in ("rv", "added_at")}   # a reorder moves no script's content
-            it["rv"] = was.get("rv", q["rev"]) if same else q["rev"]
-    STORE.put("queue", "main", json.dumps(q))
-
-
-def spoken_complete(text: str) -> bool:
-    """A script counts as ready only when a spoken section holds at least one spoken line (else the screen reads "No script")."""
-    return any(sec["lines"] for sec in spoken_sections(text))
-
-
-def item_view(it: dict, pos: int, count: int) -> dict | None:
-    """What GET /speaker-script would answer if this item were on screen: the local-first app draws a press from this, never waiting on the server."""
-    text = it["text"]
-    secs = spoken_sections(text)
-    if not any(sec["lines"] for sec in secs):
-        return None
-    for sec in secs:
-        sec["lines"] = [{"text": l, "changed": None} for l in sec["lines"]]
-    m = re.match(r"#(?!#)\s*(.*)", text)   # H1 only, never a section heading (UTO-12901)
-    mvp = [x["text"] for sec in secs if re.search(r"\bmvp\b", sec["title"], re.I) for x in sec["lines"]]
-    return {"configured": True, "source": "speaker-script.md", "title": m.group(1)[:160] if m else "", "sha": sha_of(text), "job": it.get("title", ""), "mvp": mvp,
-            "sections": secs, "queue": {"id": it["id"]}, "now": 0,   # no pos/count/now: a view changes only when the script does, so a delta carries only changed scripts
-           
-            "label": script_label(it.get("meta"), m.group(1) if m else "", it.get("title", ""), it["id"]),
-            "redo": it.get("redo", ""), "take": it.get("take")}
-
-
-def queue_head(q: dict | None = None, texts: bool = False, views: bool = False) -> dict:
-    """The queue, without the script texts unless asked."""
-    q = q or queue_load()
-    sp = file_view(script_target("speaker-script"))
-    rows = [{**{k: it.get(k) for k in ("id", "title", "source", "state", "meta")}, "sha": sha_of(it["text"]),
-             "label": script_label(it.get("meta"), "", it.get("title", ""), it["id"])["label"],
-             **({"redo": it["redo"]} if it.get("redo") else {}), **({"take": it["take"]} if it.get("take") else {}),
-             **({"text": it["text"]} if texts else {}), **({"view": item_view(it, i, len(q["items"]))} if views else {})} for i, it in enumerate(q["items"])]
-    pos = next((i for i, r in enumerate(rows) if r["id"] == q["current"]), None)
-    cur = rows[pos] if pos is not None else None
-    # the current item when its text is on screen; else any item whose text a producer posted straight to the speaker script
-    showing = cur if cur and sp["sha"] == cur["sha"] else next((r for r in rows if r["sha"] == sp["sha"]), None)
-    if showing:
-        pos = rows.index(showing)
-    return {"ok": True, "seq": q["seq"], "rev": q.get("rev", 0), "current": q["current"], "pin": q.get("pin"), "pos": pos, "count": len(rows),
-            "ready": sum(it["state"] not in ("recorded", "held") and spoken_complete(it["text"]) for it in q["items"]), "showing": showing,
-            "screen": {"sha": sp["sha"], "title": ((sp["text"] or "").split("\n", 1)[0].lstrip("# ").strip())[:160]}, "items": rows}
-
-
-def queue_json(head: dict, lite: bool) -> web.Response:
-    """The queue answer for a lossy link: `lite` drops the rows (the app draws only count/pos/seq/showing); the body is gzipped either way.
-    A client asks for lite only when GET /health lists "queue-lite" in `caps`, so app and server deploy in either order."""
-    if lite:
-        head = {k: v for k, v in head.items() if k != "items"}
-    r = web.json_response(head)
-    r.enable_compression()
-    return r
-
-
-async def queue_get(req):
-    """GET /queue[?lite=1][&texts=1][&views=1][&since=<rev>]. Local-first app: `views=1` adds each item's drawn script (`view`). The ETag is the
-    queue's content `rev` (the cursor is not in it: a press never invalidates the laptop's copy) and If-None-Match answers 304.
-    `since=<rev>` (with views=1) sends only the items that changed after that rev, plus `order` (every id, in queue order) so the laptop drops
-    what is gone: a pull on a bad link costs a header, or a few KB, never the whole queue."""
-    q = queue_load()
-    views = req.query.get("views") == "1"
-    since = req.query.get("since", "")
-    tag = f'W/"r{q.get("rev", 0)}-{req.query.get("views", "")}{req.query.get("texts", "")}{since and "d"}{req.query.get("limit", "")}"' if views and not req.query.get("texts") else \
-        f'W/"{q["seq"]}-{file_view(script_target("speaker-script"))["sha"]}-{req.query.get("views", "")}{req.query.get("texts", "")}"'
-    if req.headers.get("If-None-Match") == tag:
-        return web.Response(status=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
-    head = queue_head(q, texts=req.query.get("texts") == "1", views=False)
-    if views:
-        full = since == "" or not since.isdigit()
-        sv = 0 if full else int(since)
-        if sv > q.get("rev", 0):
-            sv, full = 0, True   # a laptop ahead of this server (restored data): start over
-        lim = req.query.get("limit", "")
-        pick = [it for it in q["items"] if it.get("state") != "recorded"][:int(lim)] if full and lim.isdigit() else None   # a cold start: the head first, the rest in the next pull
-        head["items"] = [{**row, "rv": it.get("rv", 0), "view": item_view(it, 0, 0)} for row, it in zip(head["items"], q["items"])
-                         if (it in pick if pick is not None else it.get("rv", 0) > sv or full)]
-        head["partial"] = pick is not None
-        head["order"] = [it["id"] for it in q["items"]]
-        head["full"] = full
-    r = queue_json(head, req.query.get("lite") == "1")
-    r.headers["ETag"] = tag; r.headers["Cache-Control"] = "no-cache"
-    return r
-
-
-async def queue_item_context(req):
-    """GET /queue/item-context?id=<queue id>: Domain > System > Components (tool, kit), script version, words and length of one queue item (item_context.py)."""
-    it = next((x for x in queue_load()["items"] if x["id"] == req.query.get("id", "")), None)
-    if not it:
-        return bad("no such script in the queue", 404)
-    return web.json_response(item_context.build(it, spoken_sections))
-
-
-# ---------- per-script video status (Tyler 12-14) ----------
-# GET /queue/status -> {statuses: {id: {status, length_s?, video?, thumb?}}}: the chip on every script (video_status.STATUSES); GET /queue/timeline?id= -> the stage rows,
-# the video and its QA findings; GET /queue/video?id= and /queue/thumb?id= serve the final cut and its frame (Range requests: FileResponse). All read from the Universe
-# pipeline and its take records (video_status.py); a stage with no data says "not tracked yet". The pipeline read is cached 8 s and runs off the event loop.
-def _queue_item(i: str):
-    return next((x for x in queue_load()["items"] if x["id"] == i), None)
-
-
-async def queue_status(req):
-    q = queue_load()
-    return web.json_response(await asyncio.to_thread(video_status.statuses, q["items"]))
-
-
-async def queue_timeline(req):
-    it = _queue_item(req.query.get("id", ""))
-    if not it:
-        return bad("no such script in the queue", 404)
-    ctx = item_context.build({**it, "meta": it.get("meta") or {}}, spoken_sections)
-    info = {"script_version": ctx.get("script_version"), "words": ctx.get("words"), "seconds": ctx.get("seconds"), "sha": sha_of(it["text"])}
-    return web.json_response(await asyncio.to_thread(video_status.timeline, it, info))
-
-
-async def _queue_media(req, kind: str):
-    if not _queue_item(req.query.get("id", "")):
-        return bad("no such script in the queue", 404)
-    p = await asyncio.to_thread(video_status.video_file if kind == "file" else video_status.thumb_file, req.query["id"])
-    if not p:
-        return bad("this script has no final cut yet" if kind == "file" else "no frame for this script", 404)
-    return web.FileResponse(p, headers={"Cache-Control": "no-cache"})
-
-
-async def queue_video(req):
-    return await _queue_media(req, "file")
-
-
-async def queue_thumb(req):
-    return await _queue_media(req, "thumb")
-
-
-def meta_problem(title: str, meta: dict) -> str | None:
-    """Queue item schema v1 (Tyler 12-04 card): an Upwork VSL item names its type, a short nav-row label, and (when the label would repeat the job title) a
-    separate meta.bar for the green header, so one header never shows the same text twice. Enforced for an item that opts in with meta.schema == 1
-    or a source in EAGLE_LIVE_STRICT_SOURCES (comma list); every other item is only logged, so no feed breaks while producers move over. -> the error text or None."""
-    typ = str(meta.get("type") or "")
-    if not typ.startswith(("Upwork", "Founder")):
-        return None
-    label = " ".join(str(meta.get("label") or "").split())
-    bar = " ".join(str(meta.get("bar") or "").split())
-    if not label:
-        return "meta.label is required (the nav row, e.g. 'Upwork one-shot')"
-    job = re.sub(r"\s*·\s*(Full VSL|Intro)\s*$", "", " ".join(str(title or "").split()))
-    if bar and bar.lower() in label.lower():
-        return "meta.label repeats meta.bar: the nav row and the green bar must differ"
-    if not bar and len(job) >= 12 and job.lower() in label.lower():
-        return "meta.label repeats the job title and there is no meta.bar: send a short meta.label ('Upwork one-shot') and meta.bar ('#3226 · <job title>')"
-    return None
-
-
-STRICT_SOURCES = lambda: {x.strip() for x in os.environ.get("EAGLE_LIVE_STRICT_SOURCES", "").split(",") if x.strip()}
-
-
-async def queue_put(req):
-    if not write_allowed(req):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    b = await body(req)
-    new = b.get("items")
-    source = str(b.get("source") or "default")[:32]
-    if not isinstance(new, list):
-        return bad('send "items": [{"id", "text"}]')
-    rows = []
-    for it in new:
-        if not (isinstance(it, dict) and QUEUE_ID.fullmatch(str(it.get("id", ""))) and isinstance(it.get("text"), str)):
-            return bad('every item needs an "id" ([A-Za-z0-9_.:-]) and a string "text"')
-        text = it["text"] if it["text"].endswith("\n") else it["text"] + "\n"
-        if len(text.encode()) > WRITE_MAX or not spoken_complete(text):
-            return bad(f'{it["id"]}: the text has no spoken line under a section ("## [Name] ..." or "## 1 ...") or is over 512 KB')
-        meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
-        if str(meta.get("type") or "").startswith(("Upwork", "Founder", "Universe")) or meta.get("touch") in ("universe", "upwork_vsl", "founder_full_vsl", "founder_intro"):
-            long_ = item_context.too_long(text, spoken_sections)
-            if long_:
-                return bad(f'{it["id"]}: {long_}')
-        problem = meta_problem(str(it.get("title") or ""), meta)
-        if problem:
-            if meta.get("schema") == 1 or source in STRICT_SOURCES():
-                return bad(f'{it["id"]}: {problem}')
-            log_event({"t": time.time(), "ev": "queue_schema_warn", "id": str(it["id"]), "source": source, "why": problem})
-        rows.append({"id": str(it["id"]), "title": str(it.get("title") or it["id"])[:160], "text": text, "meta": meta, "source": source})
-    if len({r["id"] for r in rows}) != len(rows):
-        return bad("duplicate id in items")
-    q = queue_load()
-    log_event({"t": time.time(), "ev": "queue_write", "agent": req.headers.get("X-Eagle-Live-Agent", "")[:40], "source": source,
-               "ids": [r["id"] for r in rows][:20]})
-    pin = pin_holds(q, b, req)
-    if pin and any(r["id"] != pin for r in rows):   # single-script mode: no feed may add another script until it is released
-        return bad(f'the queue is pinned to {pin}: release it with POST /queue/pin {{"id": null}}, or send "force": true', 409)
-    old = {it["id"]: it for it in q["items"]}
-    for r in rows:
-        was = old.get(r["id"])
-        # a changed text is a new script to read; an unchanged one keeps what the recorder said about it ("held" ends once it is sent again)
-        r["state"] = was["state"] if was and was["text"] == r["text"] and was["state"] != "held" else "ready"
-        r["added_at"] = was["added_at"] if was else time.time()
-        if was:   # state stamps and the item's rev stay with it, so an identical post changes nothing
-            for k in ("rv", "redo_at", "done_at"):
-                if k in was:
-                    r.setdefault(k, was[k])
-        for k in ("redo", "take"):                                  # they stay with the script they are about
-            if was and was.get(k) and was["text"] == r["text"]:
-                r[k] = was[k]
-    ids = {r["id"] for r in rows}
-    if b.get("replace") is True:   # this source's list, in this order; the item on screen is never dropped
-        keep = [it for it in q["items"] if it["id"] not in ids and (it["source"] != source or it["id"] == q["current"])]
-        merged = [it for it in keep if it["id"] == q["current"]] + rows + [it for it in keep if it["id"] != q["current"]]
-        held = b.get("held") if isinstance(b.get("held"), dict) else {}
-        # a script its producer holds as incomplete is not ready, even while it stays on screen: not counted, skipped by Next, labelled
-        merged = [{**it, "state": "held", "meta": {**(it.get("meta") or {}), "held": str(held[it["id"]])[:200]}}
-                  if it["id"] in held and it["id"] not in ids and it["state"] != "recorded" else it for it in merged]
-    else:
-        by = {r["id"]: r for r in rows}
-        merged = [by.pop(it["id"], it) for it in q["items"]] + [r for r in rows if r["id"] not in old]
-    merged = queue_order(merged)
-    if len(merged) > QUEUE_MAX:
-        return bad(f"over {QUEUE_MAX} items", 413)
-    if merged != q["items"]:
-        q["items"] = merged
-        queue_save(q)
-    return web.json_response(queue_head(q))
-
-
-# The record queue's order (Tyler 12-07, "keep numbers"): when each script entered the queue; recording or a redo never re-sorts. The feed keeps a
-# recorded script's text until its VSL is sent (fleet#11280); only then does it leave and the later ones shift down by one.
-# `meta.posted` is when the job was posted (ISO UTC); a row with none (a clip, a client video) sorts after the hunts. meta.priority is no longer read.
-def posted_ts(it: dict) -> float:
-    v = (it.get("meta") or {}).get("posted") if isinstance(it.get("meta"), dict) else None
-    try:
-        return dt.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp() if v else 0.0
-    except ValueError:
-        return 0.0
-
-
-def queue_key(it: dict) -> tuple:
-    """Stable (Tyler 2026-12-07, "keep numbers"): by when the script entered the queue, oldest first, a new one at the END. A state change (recorded,
-    redo) never moves a row: the position is the one he sees as "4 of 82". A row leaves only when its VSL is sent (the feed stops posting it)."""
-    return (it.get("added_at", 0),)   # a stable sort: rows posted together keep their producer order
-
-
-def queue_order(items: list[dict]) -> list[dict]:
-    return sorted(items, key=queue_key)
-
-
-async def queue_order_put(req):
-    """POST /queue/order {"ids": [...]} (write token): the queue shows exactly this order, ids not listed follow in their current order. Only `added_at` is
-    rewritten (the sort key), so state, take, redo and each script's rv stay; `rev` bumps once so a laptop's delta pull returns the new `order`. Idempotent:
-    the same list again changes nothing and saves nothing. The script on screen (`current`) is never touched."""
-    if not write_allowed(req):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    b = await body(req)
-    ids = b.get("ids")
-    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-        return bad('send "ids": ["<queue id>", ...]')
-    q = queue_load()
-    by = {it["id"]: it for it in q["items"]}
-    want = list(dict.fromkeys(i for i in ids if i in by))
-    cur = queue_order(q["items"])
-    rest = [it["id"] for it in cur if it["id"] not in set(want)]
-    order = want + rest
-    if order != [it["id"] for it in cur]:
-        slots = sorted(it.get("added_at", 0) for it in cur)   # the same timestamps, dealt out in the new order: none is later than a script posted after
-        for at, i in zip(slots, order):
-            by[i]["added_at"] = at
-        q["items"] = [by[i] for i in order]
-        queue_save(q)
-    head = queue_head(q, texts=False)
-    return web.json_response({"ok": True, "order": [it["id"] for it in q["items"]], "unknown": [i for i in ids if i not in by], "rev": q["rev"], "current": q["current"], "count": head["count"]})
-
-
-def queue_step(q: dict, step: int) -> dict | None:
-    """Next / previous in the queue order for a client that holds no copy (the laptop app walks its own cache and only reports with /queue/go {id}).
-    Active and redo rows only (a passed take is done); no wrap: past the end there is nothing left."""
-    items = [it for it in q["items"] if spoken_complete(it["text"])]   # a recorded script is still in the list (until sent): Next skips nothing
-    pos = next((i for i, it in enumerate(items) if it["id"] == q["current"]), None)
-    if step < 0:
-        return items[pos - 1] if pos else None
-    nxt = 0 if pos is None else pos + 1
-    return items[nxt] if nxt < len(items) else None
-
-
-SCRIPT_TYPES = ("Upwork Full VSL", "Upwork Intro VSL re-usable", "Upwork Intro VSL", "Founder Full VSL")
-
-
-def script_label(meta: dict | None, title: str = "", job_title: str = "", ident: str = "") -> dict:
-    """The header line, built here and nowhere else: exactly `{Type} · {job title} · #{last4}`. Type from the producer's meta
-    (type, else the first part of meta.label / the script title `Type · company · job · variant`); job title is the job/role
-    only: meta.job_title, else that label's job part (variant text and a trailing `(...)` dropped), else `job_title` (the queue
-    item's title); last4 is the last 4 digits of meta.job_id / meta.job / the queue id. A missing part is left out."""
-    meta = meta or {}
-    label = str(meta.get("label") or "").strip() or (title if any(title.startswith(t) for t in SCRIPT_TYPES) else "")
-    parts = [x.strip() for x in label.split("·")] if label else []
-    typ = str(meta.get("type") or (parts[0] if parts else "")).strip()
-    company = str(meta.get("company") or (parts[1] if len(parts) > 2 else "")).strip()
-    job = str(meta.get("job") or (parts[2] if len(parts) > 2 else "")).strip()
-    name = str(meta.get("job_title") or (parts[2] if len(parts) > 2 else parts[1] if len(parts) > 1 else "") or job_title).split("·")[0]
-    name = re.sub(r"\s*\([^)]*\)\s*$", "", name).strip()
-    m = next(filter(None, (re.search(r"(\d{4})\D*$", str(x or "")) for x in (meta.get("job_id"), meta.get("job"), ident))), None)
-    last4 = f"#{m.group(1)}" if m else ""
-    # Tyler 12-04: a producer that splits the green bar from the nav row sends meta.bar; it wins. With no job id to take last4 from,
-    # the format cannot be built, so the producer's own label stands.
-    bar = " ".join(str(meta.get("bar") or "").split())
-    built = " · ".join(x for x in (typ, name, last4) if x) if last4 else label
-    return {"label": bar or built or " · ".join(x for x in (typ, name) if x), "type": typ, "company": company, "job": job or name, "last4": last4.lstrip("#")}
-
-
-def publish_script_changed(it: dict, via: str) -> dict:
-    """One `script_changed` event on GET /events (id, type, company, job, timestamp) and a row in cursor.jsonl: Next, Prev
-    and the arrow keys all arrive through POST /queue/go, so this is the single emit point (eagle#19887)."""
-    CURSOR["seq"] += 1
-    row = {"_event": "script_changed", "seq": CURSOR["seq"], "id": it["id"], "title": it.get("title", ""),
-           **script_label(it.get("meta"), "", it.get("title", ""), it["id"]), "via": via, "timestamp": time.time()}
-    for q in list(CURSOR_SUBS):
-        q.put_nowait(row)
-    try:
-        DATA.mkdir(parents=True, exist_ok=True)
-        with open(cursor_log_path(), "a") as f:
-            f.write(json.dumps(row) + "\n")
-    except OSError:
-        pass
-    return row
-
-
-async def queue_pin(req):
-    """Single-script mode (Tyler 12-04 card): POST /queue/pin {"id": "<queue id>"} pins the queue to that one script: it goes on screen, every other
-    item is dropped, and a producer that loads any other id is refused (409) until POST /queue/pin {"id": null} releases it."""
-    if not (write_allowed(req) or (TOKEN and authorized(req))):   # the app's Pin button holds the display token, not the write secret
-        return bad("writes need a Eagle Live write token (or the shared write secret) or the display token", 403)
-    b = await body(req)
-    q = queue_load()
-    if b.get("id") is None:
-        q["pin"] = None
-        queue_save(q)
-        return web.json_response(queue_head(q))
-    it = next((x for x in q["items"] if x["id"] == b["id"]), None)
-    if not it:
-        return bad("no such script in the queue", 404)
-    q["items"], q["pin"], q["pin_at"] = [it], it["id"], time.time()
-    queue_save(q)
-    r = await queue_go(req) if q["current"] != it["id"] else None
-    return r if r is not None else web.json_response(queue_head(queue_load()))
-
-
-async def queue_clear(req):
-    """POST /queue/clear: drop every script except the one on screen (or pinned). The producers load theirs again on their next run, unless the queue is pinned."""
-    if not write_allowed(req):
-        return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
-    q = queue_load()
-    keep = q.get("pin") or q["current"]
-    q["items"] = [x for x in q["items"] if x["id"] == keep]
-    queue_save(q)
-    return web.json_response(queue_head(q))
-
-
-GO_CIDS: dict = {}   # client id -> the answer it got: a retried press (same cid) is answered again, never applied twice
-
-
-PIN_TTL_S = 30 * 60   # spec 002: a pin lasts 30 minutes at most
-
-
-def pin_holds(q: dict, b: dict, req) -> str | None:
-    """Spec 002 (Tyler 12-22: Eagle and Thoth have full access to Eagle Live): the pin that still holds, or None. A pin older
-    than PIN_TTL_S expires, and a write-secret holder that sends {"force": true} releases it, so no agent blocks another.
-    Prior art: lease expiry (Kubernetes Lease, etcd TTL locks)."""
-    p = q.get("pin")
-    if not p:
-        return None
-    old = time.time() - float(q.get("pin_at") or 0) > PIN_TTL_S
-    if old or (b.get("force") is True and write_allowed(req)):
-        q["pin"] = None
-        q.pop("pin_at", None)
-        queue_save(q)
-        log_event({"t": time.time(), "ev": "queue_pin_released", "id": p, "why": "expired" if old else "force",
-                   "agent": req.headers.get("X-Eagle-Live-Agent", "")[:40]})
-        return None
-    return p
-
-
-async def queue_go(req):
-    t0 = time.perf_counter()
-    b = await body(req)
-    cid = b.get("cid") if isinstance(b.get("cid"), str) and len(b["cid"]) <= 64 else None
-    if cid and cid in GO_CIDS:
-        return queue_json({**queue_head(), "ms": 0, "dup": True, "speaker": speaker_view()}, b.get("lite") is True)
-    target = script_target("speaker-script")
-    if not target:
-        return bad("the speaker script is not configured on this server (EAGLE_LIVE_SPEAKER_SCRIPT)", 409)
-    q = queue_load()
-    pin = pin_holds(q, b, req)
-    if pin and b.get("id") != pin:
-        return bad(f'the queue is pinned to {pin}: release it with POST /queue/pin {{"id": null}}, or send "force": true', 409)
-    if b.get("id") is not None:
-        it = next((it for it in q["items"] if it["id"] == b["id"]), None)
-    else:
-        it = queue_step(q, -1 if b.get("step") == -1 else 1)
-    if not it:
-        return bad("no such script in the queue" if b.get("id") is not None else "no more scripts that way", 404)
-    keep_previous("speaker-script", target)
-    atomic_write(target, it["text"])
-    q["current"] = it["id"]
-    queue_save(q, content=False)
-    HANDOFF.update(key=None, at=None, section="", line=0, rc=None, error="", done_at=None)   # a new script hands off afresh
-    GOTO.update(part=1, line=1, seq=GOTO["seq"] + 1)
-    loop_goto(0, loop_slug())
-    ms = round((time.perf_counter() - t0) * 1000, 1)
-    log_event({"t": time.time(), "ev": "queue_go", "id": it["id"], "ms": ms})
-    publish_script_changed(it, "id" if b.get("id") is not None else "prev" if b.get("step") == -1 else "next")
-    if cid:
-        GO_CIDS[cid] = it["id"]
-        while len(GO_CIDS) > 500:
-            GO_CIDS.pop(next(iter(GO_CIDS)))
-    if b.get("quiet") is True:   # the laptop already drew this script from its cache: it only reports where the cursor is
-        return web.json_response({"ok": True, "current": it["id"], "seq": q["seq"], "rev": q.get("rev", 0), "ms": ms})
-    return queue_json({**queue_head(q), "ms": ms, "speaker": speaker_view()}, b.get("lite") is True)
-
-
-def apply_mark(b: dict):
-    """Set one script's state (ready | recorded | redo, optional reason and take record). -> (queue, None) or (None, (error, status))."""
-    state_ = b.get("state")
-    if state_ not in QUEUE_STATES:
-        return None, ("state is ready, recorded or redo", 400)
-    q = queue_load()
-    it = next((it for it in q["items"] if it["id"] == b.get("id")), None)
-    if not it:
-        return None, ("no such script in the queue", 404)
-    reason = " ".join(str(b.get("reason") or "").split())[:160] if state_ == "redo" else ""
-    shown = take_shown(b.get("take")) if "take" in b else it.get("take")
-    if it["state"] != state_ or (reason and it.get("redo") != reason) or shown != it.get("take"):
-        if state_ == "redo" and it["state"] != "redo":
-            it["redo_at"] = time.time()    # a fail goes to the tail (queue_key): the oldest fail first
-        if state_ == "recorded" and it["state"] != "recorded":
-            it["done_at"] = time.time()    # a pass leaves the active order
-        it["state"] = state_
-        if reason:
-            it["redo"] = reason
-        elif state_ != "redo":
-            it.pop("redo", None)
-        if shown:
-            it["take"] = shown
-        else:
-            it.pop("take", None)
-        q["items"] = queue_order(q["items"])
-        queue_save(q)
-    return q, None
-
-
-async def queue_mark(req):
-    q, err = apply_mark(await body(req))
-    return bad(*err) if err else web.json_response(queue_head(q))
-
-
-# ---------- PHONE SYNC: POST /api/eagle-live/sync (UTO-10212) ----------
-# The Eagle Live phone app (mobile/) holds the whole queue offline and sends what happened while it had no link as ONE batch:
-# {"device": "pixel-719", "ops": [{"cid", "kind": "mark" | "take_log", ...}]}. Each op is idempotent on its cid (a retried batch
-# answers every op again, applies none twice). kind=mark: {id, state, reason?} like POST /queue/mark. kind=take_log: {script_id, sha,
-# t_start, t_stop, redo?} with epoch-ms UTC times from the phone's clock; the row is appended to $EAGLE_LIVE_DATA/take_log.jsonl, where the
-# take hub matches a camera file to it by time (then by transcript). GET /api/eagle-live/take-log?since=<ms> reads the rows back.
-# GET /api/eagle-live/queue is GET /queue (same query), so the phone has one prefix.
-SYNC_KINDS = ("mark", "take_log")
-SYNC_CIDS: dict = {}   # cid -> its result, bounded; take_log rows also survive a restart through take_log.jsonl
-
-
-def take_log_path() -> Path:
-    return DATA / "take_log.jsonl"
-
-
-def take_log_rows() -> list[dict]:
-    rows = []
-    try:
-        for line in take_log_path().read_text().splitlines():
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                pass
-    except OSError:
-        pass
-    return rows
-
-
-def sync_take_log(op: dict, device: str) -> dict:
-    try:
-        t0, t1 = int(op["t_start"]), int(op["t_stop"])
-    except (KeyError, TypeError, ValueError):
-        return {"ok": False, "error": "t_start and t_stop are epoch milliseconds"}
-    if t1 < t0 or not isinstance(op.get("script_id"), str):
-        return {"ok": False, "error": "script_id (string) and t_stop >= t_start are required"}
-    row = {"cid": op["cid"], "device": device, "script_id": op["script_id"][:96], "sha": str(op.get("sha") or "")[:64], "t_start": t0, "t_stop": t1,
-           "redo": bool(op.get("redo")), "received_at": int(time.time() * 1000)}
-    if any(r.get("cid") == row["cid"] for r in take_log_rows()):
-        return {"ok": True, "dup": True}
-    take_log_path().parent.mkdir(parents=True, exist_ok=True)
-    with take_log_path().open("a") as f:
-        f.write(json.dumps(row) + "\n")
-    return {"ok": True}
-
-
-async def api_sync(req):
-    b = await body(req)
-    ops = b.get("ops")
-    if not isinstance(ops, list) or len(ops) > 500:
-        return bad('send "ops": [{"cid", "kind", ...}] (at most 500)')
-    device = str(b.get("device") or "phone")[:40]
-    results = []
-    for op in ops:
-        cid = op.get("cid") if isinstance(op, dict) else None
-        if not (isinstance(cid, str) and 0 < len(cid) <= 64 and op.get("kind") in SYNC_KINDS):
-            results.append({"cid": cid, "ok": False, "error": "every op needs a cid (<= 64 chars) and kind mark or take_log"})
-            continue
-        if cid in SYNC_CIDS:
-            results.append({**SYNC_CIDS[cid], "cid": cid, "dup": True})
-            continue
-        if op["kind"] == "mark":
-            _, err = apply_mark(op)
-            res = {"ok": False, "error": err[0], "status": err[1]} if err else {"ok": True}
-        else:
-            res = sync_take_log(op, device)
-        if res["ok"] or res.get("status") == 404:   # a script that left the queue is final; a malformed op is the app's bug, also final
-            SYNC_CIDS[cid] = res
-            while len(SYNC_CIDS) > 2000:
-                SYNC_CIDS.pop(next(iter(SYNC_CIDS)))
-        results.append({"cid": cid, **res})
-    log_event({"t": time.time(), "ev": "phone_sync", "device": device, "ops": len(ops), "ok": sum(1 for r in results if r["ok"])})
-    q = queue_load()
-    return web.json_response({"ok": True, "results": results, "rev": q.get("rev", 0), "seq": q["seq"]})
-
-
-async def api_take_log(req):
-    if not authorized(req):
-        return bad("bad or missing bearer token", 401)
-    try:
-        since = int(req.query.get("since", "0"))
-    except ValueError:
-        return bad("since must be epoch milliseconds")
-    return web.json_response({"ok": True, "rows": [r for r in take_log_rows() if r["t_stop"] >= since]})
-
-
-# ---------- APPROVAL: GET /approval, POST /approve (the approver sees the gate evidence; Ready needs gates + approval) ----------
-# GET /approval (read-only): the live speaker script's sha, the gate report the pipeline wrote (EAGLE_LIVE_GATE_REPORT, JSON:
-# {"sha", "gates": {"<id>": {"pass": bool, "advisory": bool, "findings": [str]}}, "references": [{"id","title","source",
-# "status"}]}), the diff from the previous kept version, the approval record and `ready`: the refusals that stop Ready.
-# POST /approve needs its OWN secret in `X-Eagle-Live-Approve` (file EAGLE_LIVE_APPROVE_SECRET_FILE, held by the approver only, never
-# the write secret) and `X-Eagle-Live-Who` in EAGLE_LIVE_APPROVERS (default "architect,agent"). It records who/when/sha in the
-# approval file and appends the same row to EAGLE_LIVE_APPROVAL_LOG. An approval is bound to the script's sha: any later edit
-# makes the take draft again.
-APPROVE_SECRET_FILE = os.environ.get("EAGLE_LIVE_APPROVE_SECRET_FILE", "")
-APPROVERS = {a.strip() for a in os.environ.get("EAGLE_LIVE_APPROVERS", "architect,agent").split(",") if a.strip()}
-
-
-def approval_path() -> Path:
-    return Path(os.environ.get("EAGLE_LIVE_APPROVAL_FILE") or DATA / "approval.json")
-
-
-def approval_log_path() -> Path:
-    return Path(os.environ.get("EAGLE_LIVE_APPROVAL_LOG") or DATA / "approvals.jsonl")
-
-
-def approve_secret() -> str:
-    try:
-        return Path(APPROVE_SECRET_FILE).expanduser().read_text().strip() if APPROVE_SECRET_FILE else ""
-    except OSError:
-        return ""
-
-
-def approve_allowed(req) -> bool:
-    sec = approve_secret()
-    return bool(sec) and hmac.compare_digest(req.headers.get("X-Eagle-Live-Approve", "").strip(), sec)
-
-
-def read_json(p: Path | None):
-    try:
-        return json.loads(Path(p).expanduser().read_text()) if p else None
-    except (OSError, ValueError):
-        return None
-
-
-def last_version_diff(text: str) -> dict:
-    """Unified diff from the newest kept previous version to the live text."""
-    hist = sorted(history_dir("speaker-script").glob("*.md"))
-    if not hist:
-        return {"has_previous": False, "lines": []}
-    import difflib
-    old = hist[-1].read_text()
-    lines = list(difflib.unified_diff(old.splitlines(), text.splitlines(), "previous", "current", lineterm="", n=2))
-    return {"has_previous": True, "previous_sha": sha_of(old), "changed": bool(lines), "lines": lines[:400]}
-
-
-def readiness(sha: str | None, report, appr) -> list:
-    """Why Ready is refused: every reason names the failing gate or the missing approval. Empty = Ready allowed."""
-    if not sha:
-        return ["script: no speaker script is set"]
-    rs = []
-    if not isinstance(report, dict) or not isinstance(report.get("gates"), dict) or not report["gates"]:
-        return ["gates: no gate report was written for this script"] + (
-            [] if isinstance(appr, dict) and appr.get("sha") == sha else ["approval: this script version is not approved"])
-    if report.get("sha") != sha:
-        rs.append(f"gates: the report is for {report.get('sha')}, the script is {sha}; re-run the gates")
-    else:
-        for gid, g in sorted(report["gates"].items()):
-            if isinstance(g, dict) and not g.get("advisory") and g.get("pass") is not True:
-                f = (g.get("findings") or [""])[0]
-                rs.append(f"gate {gid} failed" + (f": {str(f)[:120]}" if f else ""))
-    if not (isinstance(appr, dict) and appr.get("status") == "approved" and appr.get("sha") == sha):
-        rs.append("approval: this script version is not approved" + (
-            f" (approved {appr.get('sha')}, script is {sha})" if isinstance(appr, dict) and appr.get("sha") else ""))
-    return rs
-
-
-def approval_view() -> dict:
-    sp = file_view(script_target("speaker-script"))
-    sha = sp["sha"]
-    report = read_json(os.environ.get("EAGLE_LIVE_GATE_REPORT"))
-    appr = read_json(approval_path())
-    live = isinstance(appr, dict) and appr.get("sha") == sha and appr.get("status") == "approved"
-    gates = (report or {}).get("gates") if isinstance(report, dict) else None
-    return {"ok": True, "configured": bool(sp["configured"]), "sha": sha, "source": sp["source"],
-            "gates": gates or {}, "gates_sha": report.get("sha") if isinstance(report, dict) else None,
-            "gates_at": (report or {}).get("at") if isinstance(report, dict) else None,
-            "references": (report or {}).get("references", []) if isinstance(report, dict) else [],
-            "diff": last_version_diff(sp["text"]) if sp["text"] else {"has_previous": False, "lines": []},
-            "approval": {"status": "approved" if live else "draft", **({k: appr.get(k) for k in ("approver", "at", "sha")} if isinstance(appr, dict) else {})},
-            "ready": {"ok": not (r := readiness(sha, report, appr)), "refusals": r}}
-
-
-async def approval(req):
-    return web.json_response(approval_view())
-
-
-# ---------- QC: GET /qc (the QA checklist and the last vsl_qa verdict; read-only, ask 821) ----------
-# EAGLE_LIVE_QC_FILE: the checklist the pipeline wrote ({"checklist": [{"id", "text", "pass": true|false|null}]}).
-# EAGLE_LIVE_QA_VERDICT: the last vsl_qa verdict ({"verdict": "PASS"|"FAIL", "at", "file", "findings": [..]}). Either may be absent:
-# the tab then says so rather than showing a stand-in.
-def qc_view() -> dict:
-    qc = read_json(os.environ.get("EAGLE_LIVE_QC_FILE"))
-    ver = read_json(os.environ.get("EAGLE_LIVE_QA_VERDICT"))
-    items = [i for i in (qc.get("checklist") if isinstance(qc, dict) else None) or [] if isinstance(i, dict)]
-    return {"ok": True, "configured": bool(os.environ.get("EAGLE_LIVE_QC_FILE") or os.environ.get("EAGLE_LIVE_QA_VERDICT")),
-            "checklist": items, "verdict": ver if isinstance(ver, dict) else None, "now": time.time()}
-
-
-async def qc(_req):
-    return web.json_response(qc_view())
-
-
-async def approve(req):
-    """POST /approve {"sha"?}: the approver marks the CURRENT script version approved. -> the approval record."""
-    me = auth.identify(req.headers, WRITE_SECRET_FILE)
-    if me and me["via"] != "secret" and ("approve" in me["roles"] or "owner" in me["roles"]):
-        who = me["user"]   # a user's own token with the approve (or owner) role names the approver; no list to match
-    elif not approve_allowed(req):
-        return bad("approve needs a Eagle Live token with the approve role, or the X-Eagle-Live-Approve secret (held by the approver only)", 403)
-    else:
-        who = re.sub(r"[^\w.@-]", "", req.headers.get("X-Eagle-Live-Who", "") or "")[:32]
-        if who not in APPROVERS:
-            return bad(f"approver {who or '(none)'!r} is not allowed; X-Eagle-Live-Who must be one of {sorted(APPROVERS)}", 403)
-    sp = file_view(script_target("speaker-script"))
-    if not sp["sha"]:
-        return bad("no speaker script is set", 409)
-    try:
-        b = await req.json() if req.can_read_body else {}
-    except ValueError:
-        b = {}
-    want = b.get("sha") if isinstance(b, dict) else None
-    if want and want != sp["sha"]:
-        return bad(f"the script changed: you approved {want}, the live script is {sp['sha']}", 409)
-    rec = {"status": "approved", "sha": sp["sha"], "approver": who, "at": time.time()}
-    report = read_json(os.environ.get("EAGLE_LIVE_GATE_REPORT"))
-    rec["gates_failing"] = [g for g, v in ((report or {}).get("gates") or {}).items()
-                            if isinstance(v, dict) and not v.get("advisory") and v.get("pass") is not True] if isinstance(report, dict) and report.get("sha") == sp["sha"] else ["no current gate report"]
-    atomic_write(approval_path(), json.dumps(rec) + "\n")
-    try:
-        lp = approval_log_path(); lp.parent.mkdir(parents=True, exist_ok=True)
-        with lp.open("a") as f:
-            f.write(json.dumps({**rec, "event": "approve"}) + "\n")
-    except OSError:
-        pass
-    return web.json_response({"ok": True, **rec})
 
 
 # ---------- misc ----------
@@ -2417,30 +716,6 @@ async def cam_wanted() -> bool:
     return v
 
 
-STUDIO: dict = {}   # the last beacon from studiod on the recording machine, and when it came (time.time())
-
-
-async def beacon(req):
-    """POST /beacon: studiod (the recording machine's daemon, the deployment's issue 15077) posts its state every 2 s.
-    GET /beacon reads it back. /health carries it as `studio` with `age_s`, so silence from the recorder shows as age."""
-    if req.method == "POST":
-        try:
-            b = await req.json()
-        except Exception:  # noqa: BLE001
-            return bad("body must be JSON")
-        STUDIO.clear(); STUDIO.update(state=b if isinstance(b, dict) else {}, at=time.time())
-        return web.json_response({"ok": True})
-    return web.json_response(studio_view())
-
-
-def studio_view() -> dict | None:
-    if not STUDIO:
-        return None
-    s = STUDIO["state"]
-    return {"age_s": round(time.time() - STUDIO["at"], 1), "recording": s.get("recording"), "take_id": s.get("take_id"),
-            "name": s.get("name"), "beat": s.get("beat"), "obs_up": (s.get("obs") or {}).get("up")}
-
-
 async def llm_settings(req):
     """GET /llm: the model provider in force (EAGLE_LIVE_LLM, the customer's key or a local command); never the key itself."""
     import mock_llm
@@ -2449,11 +724,10 @@ async def llm_settings(req):
 
 async def health(req):
     c = S(req.app).call
-    return web.json_response({"ok": True, "commit": PROCESS_COMMIT, "recording": REC.get("take"), "call": c.id if c else None,
+    # recording, script, vsl and studio went with the prompter (fleet#18802); a reader treats a missing one as "no take"
+    return web.json_response({"ok": True, "commit": PROCESS_COMMIT, "call": c.id if c else None,
                               "lines": len(c.lines) if c else 0, "feed_clients": len(S(req.app).feed.clients),
-                              "script": current_script(req.app).name, "cam_wanted": await cam_wanted(),
-                              "vsl": vsl_view(), "studio": studio_view(), "ui": ui_version(),
-                              "caps": ["queue-lite", "queue-views", "go-cid", "queue-since", "goto-ws", "phone-sync"]})
+                              "cam_wanted": await cam_wanted(), "ui": ui_version(), "caps": []})
 
 
 # ---------- the app's page, served from this checkout (GET /ui/<file>) ----------
@@ -2586,8 +860,7 @@ APP_ORIGINS = {"https://tauri.localhost", "http://tauri.localhost", "tauri://loc
 
 
 HANDLER_TIMEOUT = float(os.environ.get("EAGLE_LIVE_HANDLER_TIMEOUT", "75"))
-STREAM_PATHS = {"/events", "/cursor", "/feed", "/audio"}   # long by design: SSE, long-poll (own timeout, max 120 s), WebSocket
-SSE_WRITE_TIMEOUT = 10.0
+STREAM_PATHS = {"/feed", "/audio"}   # long by design: WebSocket
 
 
 @web.middleware
@@ -2948,7 +1221,6 @@ def capture_refused(what: str, title) -> "web.Response":
                               "error": "AI interview: capture is off during this event (the interview bars AI)"}, status=409)
 
 
-
 async def calls_transcript(req):
     if not write_allowed(req):
         return bad("writes need a Eagle Live write token (or the shared write secret)", 403)
@@ -3026,7 +1298,6 @@ async def audio_ws(req):
         if not ws.closed:
             await ws.close(code=1011, message=str(e)[:100].encode())
     return ws
-
 
 
 async def calls_card(req):
@@ -3617,13 +1888,12 @@ def session_view() -> dict:
         if not done and cur is None:
             cur = len(items)
         items.append({"id": str(it.get("id") or i), "title": str(it.get("title") or ""), "detail": str(it.get("detail") or ""), "done": done})
-    takes = {str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")}
     counts = sig.get("counts") if isinstance(sig.get("counts"), dict) else {}
     return {"ok": True, "plan": True, "title": str(plan.get("title") or "Session"), "goal": str(plan.get("goal") or ""),
             "since": since or None, "with": SESSION_WITH, "items": items, "current": cur,
             "now": items[cur]["title"] if cur is not None else "",
             "end": {"calls_booked": int(counts.get("calls_booked") or 0), "paid_started": int(counts.get("paid_started") or 0),
-                    "videos_recorded": max(len(takes), int(counts.get("videos_recorded") or 0))}}
+                    "videos_recorded": int(counts.get("videos_recorded") or 0)}}
 
 
 def session_notes_path() -> Path:
@@ -3718,11 +1988,11 @@ async def session_plan_post(req):
 
 
 async def rundown_build() -> dict:
-    """The Session tab's run-of-show (UTO-13842): fleet feed + prompter queue + today's calendar + Eagle's plan, ranked by money, with now / next."""
+    """The Session tab's run-of-show (UTO-13842): fleet feed + today's calendar + Eagle's plan, ranked by money, with now / next.
+    The prompter queue is no longer a source: the prompter moved to Universe (fleet#18802)."""
     now = dt.datetime.now(dt.timezone.utc)
     raw, errors = [], {}
-    sources = (("fleet", lambda: session_rundown.src_fleet(DATA)), ("prompter", lambda: session_rundown.src_prompter(queue_load())),
-               ("plan", lambda: session_rundown.src_plan(_json_file(SESSION_PLAN))))
+    sources = (("fleet", lambda: session_rundown.src_fleet(DATA)), ("plan", lambda: session_rundown.src_plan(_json_file(SESSION_PLAN))))
     for name, fn in sources:
         try:
             raw.append((name, await asyncio.to_thread(fn)))
@@ -3733,9 +2003,7 @@ async def rundown_build() -> dict:
         raw.append(("calendar", session_rundown.src_calendar(up.get("events", []), now)))
     except Exception as e:
         errors["calendar"] = str(e)[:160]
-    since = dt.datetime.now(session_rundown.CAIRO).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    videos = len({str(r.get("script_id")) for r in take_log_rows() if float(r.get("t_start") or 0) / 1000 >= since and not r.get("redo")})
-    return session_rundown.build(raw, session_rundown.state_load(DATA / "session-rundown.json"), now, videos, errors)
+    return session_rundown.build(raw, session_rundown.state_load(DATA / "session-rundown.json"), now, errors=errors)
 
 
 async def session_rundown_get(req):
@@ -3847,7 +2115,6 @@ async def practice_get(req):
         return web.json_response(json.loads((practice_dir() / f"{sid}.json").read_text()))
     except (OSError, ValueError):
         return bad("no score card", 404)
-
 
 
 # ---------- CALL RECORDINGS: every final line is kept on disk, past the 300-line window ----------
@@ -4018,9 +2285,25 @@ async def insight_email(req):
     return web.json_response({"ok": True, "matched": bool(a), "id": a["id"] if a else "", "outcome": a["outcome"] if a else ""})
 
 
+# ---------- MOVED: the prompter and the record queue live in Universe now (fleet#18802) ----------
+# Eagle Live does calls only. Every old video/prompter path answers 410 {"moved_to": "universe"} on every method, and the caller
+# is logged (route, peer address, user agent; the same fields refuse_no_call logs) so a stray writer can be found. Nothing here
+# reads or removes the old files under EAGLE_LIVE_DATA (queue.json, the take log, cursor.jsonl, takes/, script history).
+MOVED_ROUTES = ("/script", "/prompter", "/prompter/{tail:.*}", "/speaker-script", "/speaker-script/{tail:.*}",
+                "/queue", "/queue/{tail:.*}", "/take/{tail:.*}", "/vsl", "/handoff", "/approve", "/approval", "/qc", "/beacon",
+                "/cursor", "/events", "/api/eagle-live/queue", "/api/eagle-live/queue/{tail:.*}", "/api/eagle-live/sync",
+                "/api/eagle-live/take-log")
+
+
+async def gone(req):
+    log_event({"t": time.time(), "ev": "moved_route", "method": req.method, "route": req.path, "peer": req.remote,
+               "ua": req.headers.get("User-Agent", "")[:80]})
+    return web.json_response({"moved_to": "universe"}, status=410)
+
+
 def make_app() -> web.Application:
     app = web.Application(middlewares=[cors], client_max_size=64 * 1024 * 1024)   # practice answers upload audio
-    app[STATE] = State(Feed(), None, restored_script())
+    app[STATE] = State(Feed(), None)
     app.on_shutdown.append(close_feeds)
     app.cleanup_ctx.append(push_ui_changes)
     r = app.router
@@ -4037,16 +2320,6 @@ def make_app() -> web.Application:
     r.add_get("/transcript", transcript)
     r.add_post("/bullets", bullets)
     r.add_post("/status", status)
-    r.add_post("/script", script)
-    r.add_get("/prompter", prompter)
-    r.add_get("/prompter/scripts", prompter_scripts)
-    r.add_get("/prompter/context", prompter_context)
-    r.add_get("/prompter/note", prompter_note)
-    r.add_post("/prompter/note", prompter_note)
-    r.add_get("/prompter/position", prompter_position)
-    r.add_post("/prompter/position", prompter_position)
-    r.add_get("/prompter/goto", prompter_goto)
-    r.add_get("/qc", qc)
     practice_live.register(r, set_mode=_practice_set_mode, app=app)
     calendar_view.register(r, wrap=practice_live._full_speed)   # the Calendar tab (UTO-13896): GET /calendar, /api/eagle-live/calendar
     r.add_get("/practice", practice_page)
@@ -4089,8 +2362,6 @@ def make_app() -> web.Application:
     r.add_post("/calls/practice/{id}/finish", practice_finish)
     r.add_get("/calls/practice/{id}", practice_get)
     r.add_get("/api/eagle-live/calls/practice/{id}", practice_get)
-    r.add_post("/prompter/goto", prompter_goto)
-    r.add_post("/prompter/record", prompter_record)
     r.add_get("/feed", feed)
     r.add_get("/audio", audio_ws)
     r.add_get("/buildlog", buildlog)
@@ -4133,40 +2404,10 @@ def make_app() -> web.Application:
     r.add_get("/desks", desks)
     r.add_post("/desks/open", desks_open)
     r.add_get("/agents", agents)
-    r.add_get("/speaker-script", speaker_script)
-    r.add_post("/speaker-script", write_script)
-    r.add_get("/queue", queue_get)
-    r.add_get("/api/eagle-live/queue", queue_get)
-    r.add_get("/queue/item-context", queue_item_context)
-    for _p, _h in (("status", queue_status), ("timeline", queue_timeline), ("video", queue_video), ("thumb", queue_thumb)):
-        r.add_get("/queue/" + _p, _h)
-        r.add_get("/api/eagle-live/queue/" + _p, _h)
-    r.add_post("/api/eagle-live/sync", api_sync)
-    r.add_get("/api/eagle-live/take-log", api_take_log)
-    r.add_post("/queue", queue_put)
-    r.add_post("/queue/go", queue_go)
-    r.add_post("/queue/order", queue_order_put)
-    r.add_post("/queue/pin", queue_pin)
-    r.add_post("/queue/clear", queue_clear)
-    r.add_post("/queue/mark", queue_mark)
-    r.add_post("/speaker-script/undo", write_undo)
     r.add_get("/state", state)
-    r.add_post("/prompter/key", prompter_key)
-    r.add_post("/take/arm", take_arm)
-    r.add_post("/take/start", take_obs)
-    r.add_post("/take/stop", take_obs)
-    r.add_get("/take/row_times", take_row_times_get)
-    r.add_get("/cursor", cursor_get)
-    r.add_get("/events", cursor_events)
-    r.add_get("/approval", approval)
-    r.add_post("/approve", approve)
     r.add_post("/state/front", state_front)
-    r.add_get("/beacon", beacon)
-    r.add_post("/beacon", beacon)
-    r.add_get("/vsl", vsl)
-    r.add_post("/vsl", vsl)
-    r.add_get("/handoff", handoff)
-    r.add_post("/handoff", handoff)
+    for _path in MOVED_ROUTES:
+        r.add_route("*", _path, gone)
     return app
 
 

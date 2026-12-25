@@ -84,20 +84,3 @@ def test_agents_summarize_each_liveness_file(tmp_path, monkeypatch):
     assert set(rows) == {"upwork", "jobs"}
     assert rows["upwork"]["health"] == "green" and rows["upwork"]["doing"] == "Upwork: a client reply"
     assert rows["jobs"]["health"] == "unknown", "no liveness block: unknown, never green"
-
-
-def test_speaker_script_spoken_lines_and_no_changed_marks(tmp_path, monkeypatch):
-    f = tmp_path / "ts.md"
-    f.write_text("# v9\n\nShape: x\n\n## Do not say\n- no\n\n## 1 · Roadmap\n[horus] cue\nI am going.\nSecond line.\n")
-    vz = load(tmp_path, monkeypatch, EAGLE_LIVE_SPEAKER_SCRIPT=str(f))
-
-    async def go():
-        async with TestClient(TestServer(vz.make_app())) as c:
-            a = await (await c.get("/speaker-script")).json()
-            f.write_text(f.read_text().replace("Second line.", "Second line, edited."))
-            return a, await (await c.get("/speaker-script")).json()
-    a, b = asyncio.run(go())
-    assert [l["text"] for l in a["sections"][0]["lines"]] == ["I am going.", "Second line."]
-    assert all(l["changed"] is None for l in a["sections"][0]["lines"])
-    ls = b["sections"][0]["lines"]
-    assert ls[0]["changed"] is None and ls[1]["changed"] is None and ls[1]["text"] == "Second line, edited."

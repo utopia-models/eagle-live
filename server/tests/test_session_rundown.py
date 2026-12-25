@@ -69,10 +69,8 @@ def test_reopen_and_bad_state():
         pass
 
 
-def test_prompter_calendar_and_plan_sources():
-    q = {"items": [{"id": "s1", "title": "Kerim video", "state": "ready"}, {"id": "s2", "title": "old", "state": "recorded"}]}
-    p = sr.src_prompter(q)
-    assert [x["title"] for x in p] == ["Record: Kerim video"] and p[0]["ready"]["script_id"] == "s1"
+def test_calendar_and_plan_sources():
+    assert not hasattr(sr, "src_prompter")   # the prompter queue moved to Universe (fleet#18802): no longer a source
     ev = [{"id": "e1", "title": "Kyle", "start": (NOW + dt.timedelta(minutes=30)).isoformat(), "end": (NOW + dt.timedelta(hours=1)).isoformat(),
            "join_url": "https://meet.example/x", "people": ["Kyle"]},
           {"id": "e2", "title": "tomorrow", "start": (NOW + dt.timedelta(days=1)).isoformat(), "end": (NOW + dt.timedelta(days=1, hours=1)).isoformat()}]
@@ -80,7 +78,7 @@ def test_prompter_calendar_and_plan_sources():
     assert [x["title"] for x in c] == ["Kyle"] and c[0]["ready"]["link"] == "https://meet.example/x"
     plan = sr.src_plan({"items": [{"id": "a", "title": "Do A", "detail": "because", "done": False}, {"id": "b", "title": "B", "done": True}]})
     assert [x["title"] for x in plan] == ["Do A"]
-    r = sr.build([("prompter", p), ("calendar", c), ("plan", plan)], {}, NOW)
+    r = sr.build([("calendar", c), ("plan", plan)], {}, NOW)
     assert r["blocks"][0]["kind"] == "call"   # starts in 30 min: due
 
 

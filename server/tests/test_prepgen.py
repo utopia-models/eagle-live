@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_queue import vz, run, W  # noqa: F401,E402
+from server_fixture import vz, run, W  # noqa: F401,E402
 from prepgen import gate as G, generate as gen, profile as P  # noqa: E402
 
 PROF = {"user": "ada", "name": "Ada Lee", "title": "Backend Engineer", "location": "Fairfax, VA (US Eastern time)",
