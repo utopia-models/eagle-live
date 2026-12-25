@@ -147,7 +147,8 @@ async def build_one(ev: dict, now: dt.datetime, why: str = "build", ask=rs.kimi_
     return pack
 
 
-async def run(now: dt.datetime | None = None, events=None, only: str = "", ask=rs.kimi_ask, corpus: str | None = None) -> list[str]:
+async def run(now: dt.datetime | None = None, events=None, only: str = "", ask=rs.kimi_ask, corpus: str | None = None,
+              failed: list | None = None) -> list[str]:
     now = now or dt.datetime.now(dt.timezone.utc)
     done = []
     for ev in (events if events is not None else calendar_events()):
@@ -163,6 +164,8 @@ async def run(now: dt.datetime | None = None, events=None, only: str = "", ask=r
             done.append(f"{why} {ev['id']} {ev['title']}")
         except Exception as e:  # noqa: BLE001 - one failed call must not stop the next
             print(f"prep FAILED for {ev.get('title')!r}: {str(e)[:300]}", file=sys.stderr)
+            if failed is not None:
+                failed.append(f"{ev.get('title')!r}: {str(e)[:300]}")
     return done
 
 
@@ -176,9 +179,10 @@ def main(argv=None) -> int:
             if is_interview(ev.get("title", "")):
                 print(json.dumps({**ev, "prepped": store.read(ev["id"]) is not None}))
         return 0
-    for ln in asyncio.run(run(only=a.event or "")):
+    failed: list[str] = []
+    for ln in asyncio.run(run(only=a.event or "", failed=failed)):
         print(ln)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
