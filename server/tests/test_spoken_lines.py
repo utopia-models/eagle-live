@@ -2,11 +2,7 @@
 the script. The text is extremely large... literally taking up half the screen... there's this section called coach on
 part... build." The SCRIPT tab shows the spoken lines and nothing else, at a type size that fits several lines."""
 import re
-import sys
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import eagle_live  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 HTML = (ROOT / "app" / "ui" / "app.html").read_text()

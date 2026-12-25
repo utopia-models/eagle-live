@@ -23,9 +23,12 @@ describe("app2 chrome", () => {
   });
   it("the Rust-called globals are defined by the shared core", () => {
     const core = v1.slice(v1.indexOf("<script>"));
-    for (const g of ["eagleLiveStep", "eagleLivePart", "eagleLiveTab", "eagleLivePanels", "eagleLiveState", "eagleLiveSelftest", "eagleLiveRecLocal", "eagleLiveRecServer", "eagleLiveRecToggle", "eagleLiveQueueLoad", "eagleLiveHandoff"])
+    for (const g of ["eagleLiveStep", "eagleLivePart", "eagleLiveTab", "eagleLivePanels", "eagleLiveSelftest"])
       expect(core, g).toContain("window." + g);
-    expect(renderToStaticMarkup(<App />)).toContain('id="topbtn"');
+    // the VSL/queue globals, the Top button and the VSLs tab moved to Universe with the prompter (fleet#18802)
+    for (const g of ["eagleLiveState", "eagleLiveRecToggle", "eagleLiveQueueLoad", "eagleLiveHandoff"]) expect(core, g).not.toContain("window." + g);
+    expect(renderToStaticMarkup(<App />)).not.toContain('id="topbtn"');
+    expect(renderToStaticMarkup(<App />)).not.toContain('id="tab-tscript"');
   });
   it("registers no service worker (eagle-live#14)", () => {
     expect(v1).not.toMatch(/serviceWorker\.register/);

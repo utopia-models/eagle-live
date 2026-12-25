@@ -8,8 +8,9 @@ HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_te
 
 
 def test_four_panels_and_their_tabs_exist():
-    for k in ("calls", "settings", "tscript", "qc", "approval"):
+    for k in ("calls", "settings", "qc", "approval"):
         assert f'id="tab-{k}"' in HTML and f'id="m-{k}"' in HTML, k
+    assert 'id="tab-tscript"' not in HTML and 'id="m-tscript"' not in HTML   # the VSLs tab moved to Universe (fleet#18802)
 
 
 def test_talk_tab_is_gone_and_nothing_speaks_aloud():
@@ -18,11 +19,12 @@ def test_talk_tab_is_gone_and_nothing_speaks_aloud():
 
 
 def test_tab_cycles_the_three_panels_and_qc_approval_are_gone():
-    """The user 2026-11-22: QC and APPROVAL "fixed or removed": removed. Tab cycles TALK, SETTINGS, Speaker Script."""
+    """The user 2026-11-22: QC and APPROVAL "fixed or removed": removed. Tab cycles Calendar, Calls, SETTINGS (the VSLs tab moved to
+    Universe with the prompter, fleet#18802)."""
     fn = HTML[HTML.index("window.eagleLiveTab = () =>"):]
     fn = fn[: fn.index("};")]
-    assert '["cal", "tscript", "calls", "settings"]' in fn   # Tab walks the row as drawn, Calendar included (SCRIPT #14)
-    assert re.search(r'const PANELS = \["settings", "tscript"\]', HTML)
+    assert '["cal", "calls", "settings"]' in fn   # Tab walks the row as drawn, Calendar included (SCRIPT #14)
+    assert re.search(r'const PANELS = \["settings"\]', HTML)
     for k in ("qc", "approval"):
         assert re.search(rf'<span id="tab-{k}" hidden></span>', HTML), k     # an inert stub, never a visible tab
         assert f'class="tab hs" id="tab-{k}"' not in HTML, k
@@ -32,26 +34,12 @@ def test_settings_has_no_voice_transcript_or_talk_link():
     assert 'id="settalk"' not in HTML and "pollTalk" not in HTML and 'src="talk.js"' not in HTML and "eagleLiveTalk" not in HTML
 
 
-def test_down_into_ai_voice_hands_off():
-    """The user 2026-11-22: Down onto the first [AI voice] line starts the voice agent (POST /handoff) and swaps face -> orb
-    (studiod "face orb"); only Down, only across the boundary, from panelStep (his keys), never from anything else."""
-    step = HTML[HTML.index("function panelStep(d) {"):]
-    step = step[: step.index("\n}\n")]
-    assert "maybeHandoff(was, tsCur)" in step
-    fn = HTML[HTML.index("function maybeHandoff(from, to) {"):]
-    fn = fn[: fn.index("\n}\n")]
-    assert "to <= from" in fn and 'roleOf(b.title).row !== "ai"' in fn and 'roleOf(a.title).row === "ai"' in fn
-    assert 'api("handoff"' in fn and '"face orb"' in fn
-    assert HTML.count("maybeHandoff(") == 2      # defined once, called once: nothing but his Down key fires it
-
-
-def test_no_desks_or_agents_panel_and_every_tab_has_the_job_header():
-    """the reader 2026-11-22: DESKS and AGENTS are gone for now; the job header sits above every tab; the pages the voice agent
-    shows get a tab each; the speaker script styles by who says it."""
+def test_no_desks_or_agents_panel_and_no_job_header():
+    """the reader 2026-11-22: DESKS and AGENTS are gone for now. The VSL job header, the speaker script and the hand-off went with
+    the prompter to Universe (fleet#18802)."""
     for k in ("desks", "agents"):
         assert f'id="tab-{k}"' not in HTML and f'id="m-{k}"' not in HTML, k
-    assert HTML.index('id="jobhdr"') < HTML.index('id="m-calls"') and "async function loadHdr" in HTML
-    assert 'roleOf(s.title)' in HTML and r"/^\s*\[[^\]]+\]/.test(title)" in HTML and "[AI voice]" in HTML and "HANDOFF:" in HTML
+    assert 'id="jobhdr"' not in HTML and "loadHdr" not in HTML and "maybeHandoff" not in HTML and 'api("handoff"' not in HTML
 
 
 def test_global_arrows_drive_the_panels():
@@ -112,19 +100,3 @@ def _no_paragraphs(secs):
         for l in s["lines"]:
             assert len(l.split()) <= 15, ("a paragraph, not a line", l)
             assert not re.search(r'[.!?]["\u201d]?\s+[A-Z]', l), ("two sentences in one row", l)
-
-
-def test_current_line_indented_and_highlighted_next_dimmed_finished_faded():
-    """the reader 2026-11-22: copied from the prompter he approved (#text p dim, p.cur lit): the line he is on is indented + highlighted
-    with the arrow, the next line is dimmed, finished lines are faded; sections carry [Host] / [AI voice] tags only."""
-    fn = HTML[HTML.index("function drawTscript"):]; fn = fn[: fn.index("\n}\n")]
-    for cls in ("cur", "done", "next", "later"):
-        assert f'" {cls}"' in fn or f'" sel {cls}"' in fn, cls
-    assert 'cur ? "\u25b6" : ""' in fn and "for (const l of s.lines)" in fn
-    css = lambda sel: re.search(re.escape(sel) + r"\s*\{([^}]*)\}", HTML).group(1)
-    assert "margin-left" in css(".panel .row.cur") and "background" in css(".panel .row.cur") and "opacity:1" in css(".panel .row.cur")
-    assert "color:var(--hi)" in css(".panel .row.cur .v")
-    done, nxt = float(re.search(r"opacity:([\d.]+)", css(".panel .row.done")).group(1)), float(re.search(r"opacity:([\d.]+)", css(".panel .row.next")).group(1))
-    assert done < nxt < 1
-    for old in ("YOU SAY", "AI VOICE SAYS", "INTRO (" + "T" + "yler)", "AI VOICE (do not read)"):
-        assert old not in HTML, old

@@ -80,15 +80,16 @@ def test_the_app_clear_button_calls_calls_clear():
     assert 'api("calls/clear"' in fn and "calls/reset" not in fn
 
 
-def test_three_tabs_in_order_vsls_calls_settings():
+def test_tabs_in_order_calls_settings_and_no_vsls():
     tabs = re.findall(r'<span class="tab [^"]*" id="(tab-\w+)"[^>]*>([^<]+)</span>', HTML)
-    assert tabs == [("tab-tscript", "VSLs"), ("tab-calls", "Calls"), ("tab-settings", "SETTINGS")], tabs
-    assert "Speaker Script</span>" not in HTML
+    assert tabs == [("tab-calls", "Calls"), ("tab-settings", "SETTINGS")], tabs   # Calendar is the <button> before them
+    assert "Speaker Script</span>" not in HTML and 'id="tab-tscript"' not in HTML and ">VSLs<" not in HTML   # moved to Universe (fleet#18802)
 
 
-def test_queue_bar_and_take_header_only_on_vsls():
-    rule = re.search(r'body:not\(\[data-mode="tscript"\]\) #qnav, body:not\(\[data-mode="tscript"\]\) #jobhdr[^{]*\{ display:none !important; \}', HTML)
-    assert rule, "the queue bar and the VSL / TAKE header must hide off the VSLs tab"
+def test_no_queue_bar_take_header_or_top_button():
+    """the queue bar, the VSL / TAKE header and the Top button belonged to VSLs, which moved to Universe (fleet#18802)"""
+    for el in ('id="qnav"', 'id="jobhdr"', 'id="topbtn"', 'id="clipbanner"', '"queue"', '"speaker-script"', 'getJSON("player/banner")'):
+        assert el not in HTML, el
 
 
 def test_dead_call_view_is_gone():

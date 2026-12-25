@@ -6,10 +6,10 @@ from pathlib import Path
 HTML = (Path(__file__).resolve().parents[2] / "app" / "ui" / "app.html").read_text()
 
 
-def test_default_mode_is_the_script_view():
+def test_default_mode_is_the_calendar():
     m = re.search(r"function autoMode\(\) \{ return (.*?); \}", HTML)
     assert m, "autoMode() missing"
-    assert m.group(1).strip() == '"tscript"', "the default is Speaker Script, read-only; no prompter (no CALL mode, TALK only when picked)"
+    assert m.group(1).strip() == '"cal"', "the default is the Calendar, as on the phone app (the Speaker Script moved to Universe, fleet#18802)"
 
 
 def test_script_and_context_tabs_exist():
@@ -31,9 +31,10 @@ def test_one_top_row_talk_script_context():
     """the user 2026-11-14: one top bar, no second SCRIPT row, no Do not say; CALL appears only while a call is live.
     Superseded in part by his cards of 2026-11-15 2:09 PM (the deployment's issue 13798): the row also carries SETTINGS / DESKS /
     AGENTS and Tab cycles TALK / SETTINGS / DESKS / AGENTS (test_panels_ui.py); SCRIPT and CONTEXT stay in the row.
-    UTO-8666 (the user 2026-12-06): the row is exactly VSLs, Calls, SETTINGS."""
-    for i, label in (("tab-calls", "Calls"), ("tab-tscript", "VSLs"), ("tab-settings", "SETTINGS")):
+    UTO-8666 (the user 2026-12-06): the row was VSLs, Calls, SETTINGS; VSLs moved to Universe (fleet#18802), Calendar leads it."""
+    for i, label in (("tab-calls", "Calls"), ("tab-settings", "SETTINGS")):
         assert re.search(rf'id="{i}"[^>]*>{label}</span>', HTML), f"top bar lost {label}"
+    assert 'id="tab-tscript"' not in HTML
     assert re.search(r"#rtabs \{ display:none !important; \}", HTML), "the second tab row must stay hidden"
 
 
