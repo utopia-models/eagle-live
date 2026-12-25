@@ -26,4 +26,4 @@ Tyler (ask 9323, 12-11): "I wanted Eagle to work with me on the session tab, and
 6. Locked lines (`.claude/rules/eagle-upgrades.md`, e.g. the Geist palette, no flat gold, ET times, row timelines) beat a request; record the conflict instead of editing them.
 
 ## Driving the live window without code
-The MCP tools (`read_transcript`, `post_bullets`, `set_script`, `set_brief`, `end_call`, `set_postcall`) change what is on screen during a call; writes need `X-Eagle-Live-Write`.
+The MCP tools (`read_transcript`, `post_bullets`, `set_brief`, `end_call`, `set_postcall`) change what is on screen during a call; writes need `X-Eagle-Live-Write`.

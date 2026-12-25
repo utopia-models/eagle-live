@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepgen import stamp as _S  # noqa: E402  (UTO-23051: packs in the prep folder carry the generator's stamp)
-from test_queue import vz, run  # noqa: F401,E402
+from server_fixture import vz, run  # noqa: F401,E402
 
 
 def test_long_listed_venue_opens(vz, monkeypatch):

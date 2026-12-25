@@ -21,7 +21,8 @@ Prior art: LiveKit Agents transcription (per-room tracks to STT) | https://docs.
 
 env (or stt.json beside this file):
   EAGLE_LIVE_URL                 the Eagle Live server (default http://127.0.0.1:18787)
-  EAGLE_LIVE_WRITE / EAGLE_LIVE_WRITE_FILE   the server's write secret (X-Eagle-Live-Write)
+  EAGLE_LIVE_WRITE / EAGLE_LIVE_WRITE_FILE   Eagle Live's own `calls` token (fleet#18644; on eagle-host /etc/eagle-stt/write-secret),
+                                             not the shared write secret, which stops working with fleet#18802
   EAGLE_LIVE_LIVEKIT_CLIENT_URL  the LiveKit URL as THIS machine reaches it (default: the URL the server returns)
   EAGLE_LIVE_STT_MODEL           sherpa-onnx streaming transducer directory (tokens.txt, encoder/decoder/joiner .onnx)
   EAGLE_LIVE_STT_THREADS (2) · EAGLE_LIVE_STT_RMS (450: PCM16 RMS that opens an utterance) · EAGLE_LIVE_STT_MAX_S (8: a segment never runs longer)

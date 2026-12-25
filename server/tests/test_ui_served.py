@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_queue import run  # noqa: E402
+from server_fixture import run  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 

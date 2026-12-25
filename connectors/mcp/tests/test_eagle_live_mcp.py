@@ -43,12 +43,14 @@ def test_tools_drive_a_live_server(tmp_path):
         assert init["result"]["serverInfo"]["name"] == "eagle-live" and "experimental" not in init["result"]["capabilities"]
         mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         names = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-        assert {"post_line", "post_bullets", "read_transcript", "set_script", "set_status"} <= set(names)
+        assert {"post_line", "post_bullets", "read_transcript", "set_status"} <= set(names)
+        # the prompter and take tools moved to Universe with their routes (fleet#18802): none is offered
+        assert not {"set_script", "set_note", "queue_list", "queue_go", "queue_mark", "prompter_position", "prompter_goto",
+                    "take_start", "take_stop"} & set(names)
         tool = lambda name, args: rpc("tools/call", {"name": name, "arguments": args})["result"]
         assert not tool("start_call", {"call_id": "t1"})["isError"]
         assert not tool("post_line", {"ch": "them", "text": "Can you start Monday?"})["isError"]
         assert tool("post_bullets", {"bullets": ["Yes, Monday works.", "What is first?"]})["content"][0]["text"] == "shown as card t1-b1"
-        assert tool("set_script", {"markdown": "## 1 · A\nx\n## 2 · B\ny\n"})["content"][0]["text"] == "script set: 2 takes"
         assert not tool("set_status", {"text": "ok"})["isError"]
         t = tool("read_transcript", {})["content"][0]["text"]
         assert "[1] THEM: Can you start Monday?" in t
@@ -116,13 +118,13 @@ def test_push_ch_them_pushes_only_the_other_side(tmp_path):
 
 
 def test_session_driver_tools_and_persona(tmp_path):
-    """The persona's session-driver tools against a real server: rundown, queue, go, keep/redo, prompter, calls; and the pack as prompts."""
+    """The persona's session-driver tools against a real server: rundown and calls; and the pack as prompts (the queue, keep/redo
+    and prompter tools moved to Universe, fleet#18802)."""
     port = free_port()
     (tmp_path / "secret").write_text("s3cret")
     env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
     srv = subprocess.Popen([sys.executable, str(ROOT / "server/eagle_live.py"), "--port", str(port)],
                            env={**env, "EAGLE_LIVE_DATA": str(tmp_path), "EAGLE_LIVE_SESSION_PLAN": str(tmp_path / "session-plan.json"),
-                                "EAGLE_LIVE_SPEAKER_SCRIPT": str(tmp_path / "speaker-script.md"),
                                 "EAGLE_LIVE_WRITE_SECRET_FILE": str(tmp_path / "secret")})
     url = f"http://127.0.0.1:{port}"
     try:
@@ -131,10 +133,6 @@ def test_session_driver_tools_and_persona(tmp_path):
                 urllib.request.urlopen(url + "/health", timeout=1); break
             except OSError:
                 time.sleep(0.1)
-        items = [{"id": f"s{i}", "title": f"Script {i}", "text": f"## 1 · Hook\nLine {i} of the take.\n"} for i in (1, 2)]
-        urllib.request.urlopen(urllib.request.Request(
-            url + "/queue", data=json.dumps({"source": "t", "replace": True, "items": items}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "X-Eagle-Live-Write": "s3cret"}), timeout=5)
         mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, text=True, env={**env, "EAGLE_LIVE_URL": url, "EAGLE_LIVE_PERSONA": "eagle"})
         n = 0
@@ -147,20 +145,14 @@ def test_session_driver_tools_and_persona(tmp_path):
             return json.loads(mcp.stdout.readline())
         init = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
         assert "Eagle: the session driver" in init["result"]["instructions"] and "prompts" in init["result"]["capabilities"]
-        assert {p["name"] for p in rpc("prompts/list")["result"]["prompts"]} == {"session-driver", "take-keep-redo", "call-listen-notes"}
-        assert "queue_mark" in rpc("prompts/get", {"name": "take-keep-redo"})["result"]["messages"][0]["content"]["text"]
+        assert {p["name"] for p in rpc("prompts/list")["result"]["prompts"]} == {"session-driver", "call-listen-notes"}
+        driver = rpc("prompts/get", {"name": "session-driver"})["result"]["messages"][0]["content"]["text"]
+        assert "session_rundown" in driver and "queue_" not in driver and "prompter_" not in driver
+        assert "queue_" not in init["result"]["instructions"] and "set_script" not in init["result"]["instructions"]
         assert rpc("prompts/get", {"name": "nope"})["error"]["code"] == -32602
         tool = lambda name, args=None: rpc("tools/call", {"name": name, "arguments": args or {}})["result"]
         text = lambda r: r["content"][0]["text"]
-        assert "2 scripts" in text(tool("queue_list")) and "s1 [ready]" in text(tool("queue_list"))
-        assert text(tool("queue_go", {"id": "s1"})) == "showing s1"
-        assert "s1 [ready] <- on screen" in text(tool("queue_list"))
-        assert text(tool("queue_mark", {"id": "s1", "state": "redo", "reason": "stumbled"})) == "s1 is now redo (stumbled)"
-        assert text(tool("queue_mark", {"id": "s2", "state": "recorded"})) == "s2 is now recorded"
-        assert "s2 [recorded]" in text(tool("queue_list", {"state": "recorded"})) and "- s1" not in text(tool("queue_list", {"state": "recorded"}))
-        assert tool("queue_mark", {"id": "zz", "state": "recorded"})["isError"]
-        assert "no position yet" in text(tool("prompter_position"))
-        assert text(tool("prompter_goto", {"part": 1, "line": 1})) == "prompter moved to part 1 line 1"
+        assert rpc("tools/call", {"name": "queue_list", "arguments": {}})["error"]["code"] == -32602   # unknown tool now
         assert "block(s)" in text(tool("session_rundown"))
         assert "call not open" in text(tool("calls_state"))
         mcp.kill()
@@ -172,7 +164,7 @@ def test_persona_overlay_appends_and_replaces(tmp_path):
     """An overlay pack adds its text to the persona and a skill of the same name replaces the pack's."""
     (tmp_path / "skills").mkdir()
     (tmp_path / "PERSONA.md").write_text("# House rules\nSay it short.\n")
-    (tmp_path / "skills" / "take-keep-redo.md").write_text("---\nname: take-keep-redo\ndescription: mine\n---\nMy loop.\n")
+    (tmp_path / "skills" / "session-driver.md").write_text("---\nname: session-driver\ndescription: mine\n---\nMy loop.\n")
     (tmp_path / "skills" / "extra.md").write_text("---\ndescription: extra\n---\nExtra.\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("EAGLE_LIVE_")}
     mcp = subprocess.Popen([sys.executable, str(ROOT / "connectors/mcp/eagle_live_mcp.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -185,7 +177,7 @@ def test_persona_overlay_appends_and_replaces(tmp_path):
         ins = rpc(1, "initialize", {"protocolVersion": "2025-06-18"})["result"]["instructions"]
         assert "Eagle: the session driver" in ins and ins.rstrip().endswith("Say it short.")
         prompts = {p["name"]: p["description"] for p in rpc(2, "prompts/list")["result"]["prompts"]}
-        assert prompts["take-keep-redo"] == "mine" and "extra" in prompts and "session-driver" in prompts
-        assert rpc(3, "prompts/get", {"name": "take-keep-redo"})["result"]["messages"][0]["content"]["text"].strip() == "My loop."
+        assert prompts["session-driver"] == "mine" and "extra" in prompts and "call-listen-notes" in prompts
+        assert rpc(3, "prompts/get", {"name": "session-driver"})["result"]["messages"][0]["content"]["text"].strip() == "My loop."
     finally:
         mcp.kill()

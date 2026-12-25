@@ -39,57 +39,6 @@ async def settle(cond, s=3.0):
         await asyncio.sleep(0.05)
 
 
-def test_handoff_runs_the_command_once_per_take(vz):
-    v, d = vz
-    async def f(c):
-        r0 = await (await c.get("/handoff")).json()
-        a = await (await c.post("/handoff", json={"section": "[AI voice] Architecture diagram", "line": 2})).json()
-        await settle(lambda: (d / "ran.txt").is_file())
-        b = await (await c.post("/handoff", json={"section": "[AI voice] Architecture diagram", "line": 2})).json()
-        st = await (await c.get("/state")).json()
-        return r0, a, b, st
-    r0, a, b, st = run(v, f)
-    assert r0["configured"] and not r0["fired"]
-    assert a["fired"] and a["already"] is False and a["line"] == 2
-    assert b["already"] is True                    # Up/Down across the boundary never starts a second voice agent
-    assert (d / "ran.txt").read_text().strip() == "[AI voice] Architecture diagram 2"   # section shell-quoted, ran once
-    assert st["handoff"]["fired"] and st["handoff"]["section"].startswith("[AI voice]")
-
-
-def test_a_new_take_can_hand_off_again(vz):
-    v, d = vz
-    async def f(c):
-        await c.post("/handoff", json={"section": "s", "line": 2, "take": "t1"})
-        await c.post("/handoff", json={"section": "s", "line": 2, "take": "t2"})
-        await settle(lambda: (d / "ran.txt").is_file() and len((d / "ran.txt").read_text().splitlines()) >= 2)
-    run(v, f)
-    assert len((d / "ran.txt").read_text().splitlines()) == 2
-
-
-def test_done_stops_the_take(vz):
-    v, d = vz
-    async def f(c):
-        await c.post("/vsl", json={"on": True})
-        await settle(lambda: (d / "rec.on").is_file())
-        assert (d / "rec.on").is_file()
-        r = await (await c.post("/handoff", json={"done": True, "src": "voice-agent"})).json()
-        await settle(lambda: not (d / "rec.on").is_file())
-        return r
-    r = run(v, f)
-    assert r["stopping"] is True and r["done_at"]
-    assert not (d / "rec.on").is_file()           # the take ended by itself after the voice agent's last line
-
-
-def test_unconfigured_handoff_still_records_the_moment(vz, monkeypatch):
-    monkeypatch.delenv("EAGLE_LIVE_HANDOFF_CMD")
-    import eagle_live
-    v = importlib.reload(eagle_live)
-    async def f(c):
-        return await (await c.post("/handoff", json={"section": "s", "line": 3})).json()
-    r = run(v, f)
-    assert r["configured"] is False and r["fired"] is True
-
-
 def test_state_reports_the_app_build(vz):
     """The app posts its build (build.rs: git sha) with the front tab; GET /state shows it, so a detector can compare the
     exe on the laptop with main without touching the laptop."""

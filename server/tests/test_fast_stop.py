@@ -61,25 +61,3 @@ def test_sigterm_with_open_feeds_exits_fast(tmp_path):
     assert p.returncode == 0, p.returncode
     assert dt < 2.0, f"stop took {dt:.1f} s"
     assert codes == [1001, 1001], codes
-
-
-def test_beacon_shows_in_health_with_its_age(tmp_path, monkeypatch):
-    """studiod on the recording machine posts its state every 2 s; /health carries it as `studio` with `age_s`."""
-    import importlib
-    from aiohttp.test_utils import TestClient, TestServer
-    for k in list(os.environ):
-        if k.startswith("EAGLE_LIVE_"):
-            monkeypatch.delenv(k)
-    monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path))
-    sys.path.insert(0, str(EAGLE_LIVE.parent))
-    import eagle_live
-    vz = importlib.reload(eagle_live)
-
-    async def go():
-        async with TestClient(TestServer(vz.make_app())) as c:
-            assert (await (await c.get("/health")).json())["studio"] is None
-            r = await c.post("/beacon", json={"recording": True, "take_id": 3, "name": "demo", "beat": 2, "obs": {"up": True}})
-            assert r.status == 200
-            return (await (await c.get("/health")).json())["studio"]
-    s = asyncio.run(go())
-    assert s["recording"] is True and s["take_id"] == 3 and s["obs_up"] is True and 0 <= s["age_s"] < 2, s

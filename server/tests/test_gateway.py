@@ -68,20 +68,20 @@ def test_two_tenants_share_nothing(env):
         wa = {**bear(ann), "X-Eagle-Live-Write": ann["write_secret"]}
         assert (await c.post("/t/ann/calls/start", json={"title": "Ann's call"}, headers=wa)).status == 200
         assert (await c.post("/t/ann/lines", json={"ch": "them", "text": "What is your rate?"}, headers=bear(ann))).status == 200
-        q = await c.post("/t/ann/queue", headers=wa, json={"source": "t", "items": [{"id": "s1", "title": "Ann", "text": "## [Me] Intro\nHi Sam,"}]})
+        q = await c.post("/t/ann/calls/card", headers=wa, json={"asked": "rate", "say": "s1-card", "next": ""})
         assert q.status == 200, await q.text()
         a_txt = await (await c.get("/t/ann/transcript?format=text", headers=bear(ann))).text()
         b_txt = await (await c.get("/t/bob/transcript?format=text", headers=bear(bob))).text()
-        b_q = await (await c.get("/t/bob/queue", headers=bear(bob))).json()
-        a_q = await (await c.get("/t/ann/queue", headers=bear(ann))).json()
+        b_q = await (await c.get("/t/bob/calls/state", headers=bear(bob))).json()
+        a_q = await (await c.get("/t/ann/calls/state", headers=bear(ann))).json()
         # Ann's write secret does not write to Bob, and Ann's token does not open Bob's path
-        cross_w = await c.post("/t/bob/queue", headers={**bear(bob), "X-Eagle-Live-Write": ann["write_secret"]},
-                               json={"source": "t", "items": [{"id": "x", "title": "x", "text": "## x\nhi"}]})
+        cross_w = await c.post("/t/bob/calls/start", headers={**bear(bob), "X-Eagle-Live-Write": ann["write_secret"]},
+                               json={"title": "x"})
         cross_t = await c.get("/t/bob/health", headers=bear(ann))
         return a_txt, b_txt, a_q, b_q, cross_w.status, cross_t.status
     a_txt, b_txt, a_q, b_q, cross_w, cross_t = run(f)
     assert a_txt == "THEM: What is your rate?\n" and b_txt == ""
-    assert json.dumps(a_q).count("s1") and "s1" not in json.dumps(b_q)
+    assert json.dumps(a_q).count("s1-card") and "s1-card" not in json.dumps(b_q)
     assert cross_w in (401, 403) and cross_t == 401
     assert (env / "gw" / "tenants" / "ann" / "calls.json").exists()
     assert not (env / "gw" / "tenants" / "bob" / "calls.json").exists() or "rate" not in (env / "gw" / "tenants" / "bob" / "calls.json").read_text()

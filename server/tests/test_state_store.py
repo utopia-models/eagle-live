@@ -101,11 +101,8 @@ def test_server_uses_the_store(tmp_path, monkeypatch):
     import importlib, eagle_live
     v = importlib.reload(eagle_live)
     assert isinstance(v.STORE, ss.LocalStore)
-    q = v.queue_load(); q["items"].append({"id": "i1", "text": "# t", "title": "t"}); v.queue_save(q)
-    assert json.loads((tmp_path / "data" / "queue.json").read_text())["items"][0]["id"] == "i1"
-    assert v.queue_load()["items"][0]["id"] == "i1"
-    v._calls_save()
-    assert (tmp_path / "data" / "calls.json").is_file()
+    v.CALLS["title"] = "store check"; v._calls_save()
+    assert json.loads((tmp_path / "data" / "calls.json").read_text())["title"] == "store check"
 
 
 class Mem(ss.LocalStore):
@@ -126,7 +123,5 @@ def test_server_runs_on_a_memory_backend(tmp_path, monkeypatch):
     import importlib, eagle_live
     v = importlib.reload(eagle_live)
     m = Mem(); monkeypatch.setattr(v, "STORE", m)
-    q = v.queue_load(); q["items"].append({"id": "i1", "text": "# t", "title": "t"}); v.queue_save(q)
     v._calls_save()
-    assert ("queue", "main") in m.d and ("calls", "main") in m.d
-    assert not (tmp_path / "data" / "queue.json").exists() and not (tmp_path / "data" / "calls.json").exists()
+    assert ("calls", "main") in m.d and not (tmp_path / "data" / "calls.json").exists()

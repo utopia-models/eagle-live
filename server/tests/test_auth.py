@@ -14,9 +14,7 @@ def env(tmp_path, monkeypatch):
     for k in list(os.environ):
         if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
-    (tmp_path / "speaker-script.md").write_text("# T\n\n## 1 · open\nHello there.\n")
     monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
     import auth
     importlib.reload(auth)
     return tmp_path
@@ -25,6 +23,10 @@ def env(tmp_path, monkeypatch):
 def app():
     import eagle_live
     return importlib.reload(eagle_live)
+
+
+HB = "/calls/heartbeat"   # the write probe: a calls write (the prompter's /speaker-script moved to Universe, fleet#18802)
+HB_BODY = {"source": "THEM:loop"}
 
 
 def run(v, fn):
@@ -38,7 +40,7 @@ def test_no_credential_means_read_only(env):
     v = app()
     async def f(c):
         s = await (await c.get("/state")).json()
-        return s["write_enabled"], (await c.post("/speaker-script", data="x\n")).status
+        return s["write_enabled"], (await c.post(HB, json=HB_BODY)).status
     assert run(v, f) == (False, 403)
 
 
@@ -49,14 +51,14 @@ def test_user_token_writes_and_names_the_writer(env):
     assert stat.S_IMODE((env / "data" / "tokens.json").stat().st_mode) == 0o600
     v = app()
     async def f(c):
-        bearer = await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"Authorization": f"Bearer {tok}", "X-Eagle-Live-Who": "spoof"})
-        header = await c.post("/speaker-script", data="# B\n\nTwo.\n", headers={"X-Eagle-Live-Write": tok})
-        wrong = await c.post("/speaker-script", data="# C\n\nThree.\n", headers={"Authorization": "Bearer vz_nope"})
+        bearer = await c.post(HB, json=HB_BODY, headers={"Authorization": f"Bearer {tok}", "X-Eagle-Live-Who": "spoof"})
+        header = await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": tok})
+        wrong = await c.post(HB, json=HB_BODY, headers={"Authorization": "Bearer vz_nope"})
         s = await (await c.get("/state")).json()
         return bearer.status, header.status, wrong.status, s["write_enabled"]
     assert run(v, f) == (200, 200, 403, True)
-    log = [json.loads(l) for l in (env / "data" / "script-writes.jsonl").read_text().splitlines()]
-    assert [r.get("who") for r in log] == ["dana", "dana"]   # the token names the writer; X-Eagle-Live-Who cannot spoof it
+    who = auth.identify({"Authorization": f"Bearer {tok}", "X-Eagle-Live-Who": "spoof"})
+    assert who["user"] == "dana" and who["via"] == "token"   # the token names the writer; X-Eagle-Live-Who cannot spoof it
 
 
 def test_revoke_takes_effect_on_the_next_request(env):
@@ -64,22 +66,22 @@ def test_revoke_takes_effect_on_the_next_request(env):
     tok, _ = auth.add_token("dana")
     v = app()
     async def f(c):
-        a = (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": tok})).status
+        a = (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": tok})).status
         assert auth.revoke("dana") == 1
-        b = (await c.post("/speaker-script", data="# B\n\nTwo.\n", headers={"X-Eagle-Live-Write": tok})).status
+        b = (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": tok})).status
         return a, b
     assert run(v, f) == (200, 403)
 
 
-def test_queue_and_calls_take_a_user_token(env):
+def test_calls_take_a_user_token(env):
     import auth
     tok, _ = auth.add_token("dana")
     H = {"Authorization": f"Bearer {tok}"}
     v = app()
     async def f(c):
-        q = await c.post("/queue", json={"items": [{"id": "a", "title": "A", "text": "# Speaker script: a\n## [Reader] Intro\nhello\n"}], "source": "t"}, headers=H)
         s = await c.post("/calls/start", json={"title": "t"}, headers=H)
-        return q.status, s.status
+        h = await c.post(HB, json=HB_BODY, headers=H)
+        return s.status, h.status
     assert run(v, f) == (200, 200)
 
 
@@ -95,16 +97,12 @@ def test_display_token_server_still_takes_a_user_token(env, monkeypatch):
 
 
 def test_approve_role_names_the_approver(env):
+    """POST /approve moved to Universe with the prompter (fleet#18802); the role itself is still auth.py's."""
     import auth
     w, _ = auth.add_token("writer", "write")
     a, _ = auth.add_token("sam", "approve")
-    v = app()
-    async def f(c):
-        no = (await c.post("/approve", json={}, headers={"Authorization": f"Bearer {w}"})).status
-        r = await c.post("/approve", json={}, headers={"Authorization": f"Bearer {a}"})
-        return no, r.status, await r.json()
-    no, st, j = run(v, f)
-    assert no == 403 and st == 200 and json.dumps(j).count("sam") >= 1
+    assert not auth.can({"Authorization": f"Bearer {w}"}, "approve")
+    assert auth.can({"Authorization": f"Bearer {a}"}, "approve") and auth.identify({"Authorization": f"Bearer {a}"})["user"] == "sam"
 
 
 def test_legacy_shared_secret_still_writes_with_no_group(env, monkeypatch):
@@ -113,9 +111,8 @@ def test_legacy_shared_secret_still_writes_with_no_group(env, monkeypatch):
     monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(env / "secret"))
     v = app()
     async def f(c):
-        return (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": "legacy", "X-Eagle-Live-Who": "horus"})).status
+        return (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": "legacy", "X-Eagle-Live-Who": "horus"})).status
     assert run(v, f) == 200
-    assert json.loads((env / "data" / "script-writes.jsonl").read_text().splitlines()[0])["who"] == "horus"
 
 
 def test_connector_pack(env, monkeypatch):
@@ -124,11 +121,12 @@ def test_connector_pack(env, monkeypatch):
     monkeypatch.setenv("AUTH_PACK_SECRET_FILE", str(env / "s"))
     v = app()
     async def f(c):
-        ok = (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": "packsecret", "X-Eagle-Live-Who": "agent"})).status
-        bad = (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": "nope"})).status
+        ok = (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": "packsecret", "X-Eagle-Live-Who": "agent"})).status
+        bad = (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": "nope"})).status
         return ok, bad
     assert run(v, f) == (200, 403)
-    assert json.loads((env / "data" / "script-writes.jsonl").read_text().splitlines()[0])["who"] == "agent"
+    import auth
+    assert auth.identify({"X-Eagle-Live-Write": "packsecret", "X-Eagle-Live-Who": "agent"})["user"] == "agent"
 
 
 def test_broken_pack_refuses(env, monkeypatch):
@@ -136,7 +134,7 @@ def test_broken_pack_refuses(env, monkeypatch):
     monkeypatch.setenv("EAGLE_LIVE_AUTH", f"module:{env / 'pack.py'}")
     v = app()
     async def f(c):
-        return (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": "x"})).status
+        return (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": "x"})).status
     assert run(v, f) == 403
 
 
@@ -146,7 +144,7 @@ def test_auth_off_is_read_only_even_with_a_token(env, monkeypatch):
     monkeypatch.setenv("EAGLE_LIVE_AUTH", "off")
     v = app()
     async def f(c):
-        return (await c.post("/speaker-script", data="# A\n\nOne.\n", headers={"X-Eagle-Live-Write": tok})).status
+        return (await c.post(HB, json=HB_BODY, headers={"X-Eagle-Live-Write": tok})).status
     assert run(v, f) == 403
 
 
@@ -176,25 +174,7 @@ def test_cli_add_list_revoke(env):
     assert x.returncode == 0 and "revoked 1" in x.stdout
 
 
-def test_eagle_live_say_uses_the_owner_token_without_any_group(env):
-    """The standalone path end to end: the server's owner token is all eagle-live-say needs."""
-    import auth
-    tok = auth.ensure_owner_token().read_text().strip()
-    v = app()
-    async def f(c):
-        url = str(c.make_url("")).rstrip("/")
-        (env / "s.md").write_text("# Say\n\nHello from the CLI.\n")
-        p = await asyncio.create_subprocess_exec(sys.executable, str(ROOT / "scripts" / "eagle-live-say"), str(env / "s.md"),
-                                                 env={**os.environ, "EAGLE_LIVE_URL": url}, stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.PIPE)
-        out, err = await p.communicate()
-        return p.returncode, out.decode(), err.decode()
-    code, out, err = run(v, f)
-    assert code == 0, err
-    assert json.loads(out)["ok"] is True and tok not in out + err
-
-
 def test_no_fleet_group_or_host_secret_in_the_product():
-    for f in ("server/eagle_live.py", "server/auth.py", "scripts/eagle-live-say", "scripts/eagle-live-load"):
+    for f in ("server/eagle_live.py", "server/auth.py", "scripts/eagle-live-say"):
         t = (ROOT / f).read_text()
         assert "fleet-eagle-live-write" not in t and "/etc/eagle-live" not in t, f

@@ -1,26 +1,16 @@
-"""Spec 002 T001/T008: any fleet agent makes the same writes with the same credential: load a script, edit it, move the queue past a pin,
-post a Calls-tab bullet, edit the after-call, ask for a prep. Every call answers 2xx (a prep with no company answers 400, never 403/409).
+"""Spec 002 T001/T008: any fleet agent makes the same writes with the same credential: post a Calls-tab bullet, edit the after-call,
+ask for a prep. Every call answers 2xx (a prep with no company answers 400, never 403/409). The script queue steps moved to Universe
+with the prompter (fleet#18802).
 
   pytest server/tests/test_agent_access.py                         scratch server, agents eagle and kimi
   EAGLE_LIVE_URL=http://127.0.0.1:PORT EAGLE_LIVE_WRITE_SECRET_FILE=... AGENT=kimi python3 server/tests/test_agent_access.py
-      the same steps against a running server (use a scratch one: it moves the prompter)."""
+      the same steps against a running server (use a scratch one: it writes an after-call)."""
 import asyncio, importlib, os, sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-SRC = "agent-access-test"
-
-
-def script(n, extra=""):
-    return f"# Speaker script: access {n}\n## [Reader] Intro\nhello {n}\nsecond line {n}{extra}\n"
-
-
-def item(n, extra=""):
-    return {"id": f"access-{n}", "title": f"Access {n}", "text": script(n, extra), "meta": {"frame": "face_only"}}
-
 
 async def exercise(post, get):
     """post(path, body, force_header?) -> (status, json); get(path) -> json. Returns the list of (step, status) and asserts none is a refusal."""
@@ -31,35 +21,21 @@ async def exercise(post, get):
         out.append((name, st))
         assert st in ok, f"{name}: {path} answered {st} {j}"
         return j
-    await step("load", "/queue", {"source": SRC, "items": [item(1), item(2), item(3)]})
-    await step("edit", "/queue", {"source": SRC, "items": [item(2, "\nthird line 2")]})
-    q = await get("/queue?texts=1")
-    assert "third line 2" in next(i for i in q["items"] if i["id"] == "access-2")["text"]
-    await step("pin", "/queue/pin", {"id": "access-2"})
-    st, _ = await post("/queue", {"source": SRC, "items": [item(4)]})
-    assert st == 409                                         # a pin holds against a plain write
-    await step("pin override", "/queue", {"source": SRC, "items": [item(4)], "force": True})
-    assert (await get("/queue"))["pin"] is None
-    await step("pin again", "/queue/pin", {"id": "access-4"})
-    await step("go past a pin", "/queue/go", {"id": "access-4", "force": True})
-    assert (await get("/queue"))["pin"] is None
     await step("bullet", "/bullets", {"bullets": ["a bullet from an agent"], "for": "agent access test"})
     await step("after-call", "/calls/postcall", {"summary": "agent access test", "followup": "sent"})
     j = await step("prep", "/prep/generate", {}, ok=(202, 400, 409))   # the secret is accepted (not 403); with no company or profile it answers about the request
     assert out[-1][1] != 409 or "profile" in str(j)
-    await step("clean up", "/queue", {"source": SRC, "replace": True, "items": [], "force": True})
     return out
 
 
 @pytest.mark.parametrize("agent", ["eagle", "kimi"])
-def test_any_agent_loads_edits_pins_bullets_and_after_call(tmp_path, monkeypatch, agent):
+def test_any_agent_posts_bullets_after_call_and_prep(tmp_path, monkeypatch, agent):
     from aiohttp.test_utils import TestClient, TestServer
     for k in list(os.environ):
         if k.startswith("EAGLE_LIVE_"):
             monkeypatch.delenv(k)
     (tmp_path / "secret").write_text("s3cret\n")
     monkeypatch.setenv("EAGLE_LIVE_DATA", str(tmp_path / "data"))
-    monkeypatch.setenv("EAGLE_LIVE_SPEAKER_SCRIPT", str(tmp_path / "speaker-script.md"))
     monkeypatch.setenv("EAGLE_LIVE_WRITE_SECRET_FILE", str(tmp_path / "secret"))
     import eagle_live
     v = importlib.reload(eagle_live)
@@ -75,7 +51,7 @@ def test_any_agent_loads_edits_pins_bullets_and_after_call(tmp_path, monkeypatch
             async def get(path):
                 return await (await c.get(path)).json()
             return await exercise(post, get)
-    assert len(asyncio.run(go())) == 10
+    assert len(asyncio.run(go())) == 3
 
 
 async def live():
