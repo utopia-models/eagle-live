@@ -80,18 +80,12 @@ claude mcp add eagle-live -e EAGLE_LIVE_URL=http://127.0.0.1:8786 -- python3 /pa
 | `post_line {ch, text, final?}` | shows a transcript line (`me` / `them`); `final=false` is live interim text |
 | `post_bullets {bullets, for?}` | shows 1-6 short bullets of what to say next, on top of the overlay |
 | `read_transcript {since?}` | the open call's final lines, oldest first |
-| `set_script {markdown}` | puts a script on the teleprompter (`## ` block per take, one line per breath; only spoken lines show: headings, `>` coaching notes, `Coach:`-style labels, `[...]` / `(...)` directions and `[show]` cues are dropped) |
 | `set_status {text}` | the overlay's one-line status |
-| `set_note {text}` | the teleprompter's one-line note |
 | `start_call {call_id?, title?}` | open a call |
 | `end_call {summary?, asks?, followup_status?, followup_draft?, build?}` · `set_postcall {…}` | close the call and fill (or later update) the After-call panel: summary, what they asked, follow-up status and draft, build line |
 | `set_mode {mode}` | `copilot` (cards of what to say) · `listen` (listen-only: transcript only, no card or bullet is ever kept or shown) · `practice` (mock interviewer) · `brief` (the brief fills the window); a badge shows it |
 | `set_brief {markdown}` | the pre-call brief, a scrollable panel; kept through the call |
 | `session_rundown` | today's run of show: the blocks in order, with now and next |
-| `queue_list {limit?, state?}` · `queue_go {id? \| step?}` | read the prompter queue (state, on screen, the take per script) · put a script on the prompter |
-| `queue_mark {id, state, reason?}` | the take verdict: `recorded` keeps it, `redo` marks it for another take with the reason (it keeps its place) |
-| `prompter_position` · `prompter_goto {part, line}` | where the reader is · move the prompter to follow them |
-| `take_start` · `take_stop` | start and stop the connected recorder (OBS); records for real |
 | `calls_state` | the Calls tab now: open call, mode, brief, post-call panel, last lines |
 
 With `EAGLE_LIVE_MCP_PUSH=1` it also pushes each new transcript line into a Claude Code session as a channel event, so
@@ -100,7 +94,7 @@ the agent hears the call as it happens instead of polling `read_transcript`.
 ### Personas: a prompt and skills for the session
 
 `persona/eagle/` is a pack for an agent that drives a live session next to you: `PERSONA.md` and `skills/*.md` (session-driver,
-take-keep-redo, call-listen-notes). Start the MCP server with `EAGLE_LIVE_PERSONA=eagle` and the persona is the server's
+call-listen-notes). Start the MCP server with `EAGLE_LIVE_PERSONA=eagle` and the persona is the server's
 `instructions` and each skill an MCP prompt (`prompts/list`; Claude Code shows them as `/mcp__eagle_live__session-driver`).
 `EAGLE_LIVE_PERSONA_DIR` loads a pack of your own; `EAGLE_LIVE_PERSONA_OVERLAY` adds a second, private directory on top (its
 `PERSONA.md` is appended, a skill of the same name replaces the pack's), so a deployment keeps its accounts, devices and house
