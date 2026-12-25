@@ -1,10 +1,13 @@
 """fleet#18890: Kimi (the kimi user) builds a call's prep and POSTs it to the Eagle Live server (user eagle), which stamps and stores it
 where GET /prep lists it; the timer keeps an existing pack when Kimi cannot run as its user."""
 import asyncio
+import contextlib
 import datetime as dt
+import http.server
 import io
 import json
 import sys
+import threading
 import urllib.error
 from pathlib import Path
 
@@ -181,6 +184,93 @@ def test_push_refused_by_the_server_exits_1_naming_the_status_not_the_secret(tmp
     out = capsys.readouterr()
     assert "HTTP 403: writes need a Eagle Live write token" in out.err
     assert secret not in out.out + out.err and "pushed" not in out.out
+
+
+# ---------- the real opener (build.urlopen, unpatched) against loopback listeners: no redirect, no proxy, no secret in output ----------
+
+@contextlib.contextmanager
+def listener(status=200, location=""):
+    """A loopback HTTP server on a free port that records every request line and answers `status` (with Location when given)."""
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def _any(self):
+            seen.append((self.command, self.path, self.headers.get("X-Eagle-Live-Write")))
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n)
+            self.send_response(status)
+            if location:
+                self.send_header("Location", location)
+            body = b'{"ok": true, "venue": "acmevision", "questions": 2}' if status == 200 else b""
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = do_PUT = do_CONNECT = _any
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}", seen
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def real_push_env(monkeypatch, tmp_path, secret_text):
+    push_env(monkeypatch, tmp_path)
+    (tmp_path / "write-secret").write_text(secret_text)
+    ask, real_run = fake_ask(replies()), build.run
+    monkeypatch.setattr(build, "run", lambda **k: real_run(ask=ask, corpus=CORPUS, **k))
+    for k in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def test_real_opener_follows_no_redirect_and_no_proxy(tmp_path, monkeypatch, capsys):
+    secret = "opener-s3cret-18890"
+    real_push_env(monkeypatch, tmp_path, secret + "\n")
+    with listener() as (b_url, b_seen), listener() as (proxy_url, proxy_seen), \
+            listener(302, f"{b_url}/prep/event/{EVT}") as (a_url, a_seen):
+        for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+            monkeypatch.setenv(k, proxy_url)
+        rc = build.main(["--event", EVT, "--company", "Acmevision", "--start", "2026-12-26T14:00:00Z", "--push", f"{a_url}/prep/event/{EVT}"])
+    out = capsys.readouterr()
+    assert rc == 1 and "HTTP 302" in out.err
+    assert a_seen == [("POST", f"/prep/event/{EVT}", secret)]   # straight to the loopback URL, not through the proxy
+    assert b_seen == [] and proxy_seen == []                    # the redirect was not followed; the proxy got nothing
+    assert secret not in out.out + out.err
+
+
+def test_real_opener_success_prints_the_pushed_line(tmp_path, monkeypatch, capsys):
+    real_push_env(monkeypatch, tmp_path, "opener-s3cret-18890\n")
+    with listener() as (url, seen):
+        rc = build.main(["--event", EVT, "--company", "Acmevision", "--start", "2026-12-26T14:00:00Z", "--push", f"{url}/prep/event/{EVT}"])
+    out = capsys.readouterr()
+    assert rc == 0 and len(seen) == 1 and out.out.strip() == f"pushed {EVT} acmevision 2 questions"
+
+
+def test_two_line_secret_is_refused_and_never_printed(tmp_path, monkeypatch, capsys):
+    real_push_env(monkeypatch, tmp_path, "line-one-s3cret\nline-two-s3cret\n")
+    with listener() as (url, seen):
+        rc = build.main(["--event", EVT, "--company", "Acmevision", "--start", "2026-12-26T14:00:00Z", "--push", f"{url}/prep/event/{EVT}"])
+    out = capsys.readouterr()
+    assert rc == 1 and "is not one printable line" in out.err and seen == []
+    assert "line-one-s3cret" not in out.out + out.err and "line-two-s3cret" not in out.out + out.err
+
+
+def test_a_bad_header_value_from_http_client_never_reaches_output(tmp_path, monkeypatch, capsys):
+    """Past write_secret's check (patched here), http.client's ValueError carries the value: push_sink keeps only its type."""
+    real_push_env(monkeypatch, tmp_path, "unused\n")
+    monkeypatch.setattr(build, "write_secret", lambda: "line-one-s3cret\nline-two-s3cret")
+    with listener() as (url, seen):
+        with pytest.raises(build.PushError) as e:
+            build.push_sink(f"{url}/prep/event/{EVT}")(EVT, PACK, FILES)
+    out = capsys.readouterr()
+    assert "ValueError" in str(e.value) and seen == []
+    for s in (str(e.value), out.out, out.err):
+        assert "line-one-s3cret" not in s and "line-two-s3cret" not in s
 
 
 # ---------- the timer when Kimi is not this user ----------

@@ -20,6 +20,7 @@ import asyncio
 import datetime as dt
 import glob
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -197,8 +198,8 @@ def write_secret() -> str:
         s = Path(path).read_text().strip()
     except OSError as e:
         raise PushError(f"write secret {path} not readable: {type(e).__name__}") from None
-    if not s:
-        raise PushError(f"write secret {path} is empty")
+    if not s or not s.isascii() or not s.isprintable():   # a header value is one printable line; never echo it
+        raise PushError(f"write secret {path} is not one printable line")
     return s
 
 
@@ -207,11 +208,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None   # a redirect is an error: the write secret never follows one
 
 
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)   # no proxy: loopback only
+def _opener() -> urllib.request.OpenerDirector:
+    """No proxy whatever the environment says (ProxyHandler({})) and no redirects: the secret goes only to the loopback URL.
+    Built per call, so no proxy setting read at import time can slip in."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
 
 def urlopen(req, timeout: float):
-    return _OPENER.open(req, timeout=timeout)
+    return _opener().open(req, timeout=timeout)
 
 
 def push_sink(url: str):
@@ -231,6 +235,8 @@ def push_sink(url: str):
             err = str(d.get("error") or "") if isinstance(d, dict) else ""
             raise PushError(f"push refused: HTTP {e.code}: {err[:300] or 'no error text'}") from None
         except (urllib.error.URLError, OSError) as e:
+            raise PushError(f"push to {url} failed: {type(e).__name__}") from None
+        except (ValueError, http.client.HTTPException) as e:   # e.g. "Invalid header value b'<secret>'": only the type, never the text
             raise PushError(f"push to {url} failed: {type(e).__name__}") from None
         try:
             d = json.loads(raw or b"{}")
