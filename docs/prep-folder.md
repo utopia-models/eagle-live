@@ -15,3 +15,5 @@ A question: `{id, q, a, kind: technical|behavioral|recruiter, source: https URL,
 Read `store.card(event_id)` (or the same shape from `GET /prep/<venue>`): `{event_id, venue, title, when, built, refreshed, questions:[{q, a, kind, source}]}`. Render the questions in the order given (technical first) and link each `source`. Do not keep a second copy.
 
 Build: `eagle-live-prep.timer` every 5 minutes runs `prep/build.py`: build at T-60, refresh at T-10 (rebuild only if the event changed). Every model call is Kimi. Answers are true of Tyler (checked against facts.md, candidate.yaml, bank) or "how I would do it".
+
+Kimi runs only as the user the prep runs as, never through sudo (fleet#18872): until a dedicated prep user with no sudo and its own Kimi login exists (fleet#18873, then `EAGLE_LIVE_PREP_KIMI_CMD`), research raises "Kimi research is off" and any failed prep makes `prep/build.py` exit 1, so `eagle-live-prep.service` shows failed.
