@@ -2296,7 +2296,7 @@ MOVED_ROUTES = ("/script", "/prompter", "/prompter/{tail:.*}", "/speaker-script"
 
 
 async def gone(req):
-    log_event({"t": time.time(), "ev": "moved_route", "method": req.method, "route": req.path, "peer": req.remote,
+    log_event({"t": time.time(), "ev": "moved_route", "method": req.method, "route": req.path[:200], "peer": req.remote,
                "ua": req.headers.get("User-Agent", "")[:80]})
     # no-store: a browser may cache a 410 by default, and then a stray caller would be logged only once
     return web.json_response({"moved_to": "universe"}, status=410, headers={"Cache-Control": "no-store"})

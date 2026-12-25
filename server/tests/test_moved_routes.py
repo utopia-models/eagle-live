@@ -98,6 +98,17 @@ def test_moved_route_answers_410_and_logs_the_caller(vz, method, path):
     assert hits[0]["route"] == path and hits[0]["method"] == method and hits[0]["ua"] == UA and hits[0]["peer"]
 
 
+def test_a_long_moved_path_is_logged_cut_to_200_chars(vz):
+    """The route in the log line is bounded, as the UA is: a stray caller cannot write a long line per request."""
+    v, tmp = vz
+    path = "/queue/" + "x" * 5000
+    async def f(c):
+        return (await c.get(path)).status
+    assert run(v, f) == 410
+    hits = [e for e in events(tmp) if e.get("ev") == "moved_route"]
+    assert len(hits) == 1 and hits[0]["route"] == path[:200]
+
+
 def _calls_token():
     import auth
     token, row = auth.add_token("calls", "write")
@@ -151,8 +162,8 @@ def test_health_and_state_keep_their_calls_keys_and_drop_the_take(vz):
 def test_no_data_file_is_removed(vz):
     v, tmp = vz
     data = tmp / "data"
-    kept = [data / "queue.json", data / "take-log.jsonl", data / "cursor.jsonl", data / "takes" / "t1.mp4",
-            data / "history" / "speaker-script" / "old.md", data / "posted-script.md"]
+    kept = [data / "queue.json", data / "take_log.jsonl", data / "cursor.jsonl", data / "takes" / "t1.mp4",
+            data / "script-history" / "speaker-script" / "old.md", data / "posted-script.md"]
     for p in kept:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("keep me\n")

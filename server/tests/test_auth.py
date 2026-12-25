@@ -175,6 +175,6 @@ def test_cli_add_list_revoke(env):
 
 
 def test_no_fleet_group_or_host_secret_in_the_product():
-    for f in ("server/eagle_live.py", "server/auth.py"):
+    for f in ("server/eagle_live.py", "server/auth.py", "scripts/eagle-live-say"):
         t = (ROOT / f).read_text()
         assert "fleet-eagle-live-write" not in t and "/etc/eagle-live" not in t, f
