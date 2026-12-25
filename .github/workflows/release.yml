@@ -23,8 +23,9 @@ jobs:
       run:
         shell: pwsh
     env:
-      EAGLE_LIVE_CODESIGN_PFX_B64: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_B64 }}
-      EAGLE_LIVE_CODESIGN_PFX_PASSWORD: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_PASSWORD }}
+      # The repo secrets kept their pre-rename names (#167 renamed only this file): read either, so a tag is signed and published again.
+      EAGLE_LIVE_CODESIGN_PFX_B64: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_B64 || secrets.VIZIER_CODESIGN_PFX_B64 }}
+      EAGLE_LIVE_CODESIGN_PFX_PASSWORD: ${{ secrets.EAGLE_LIVE_CODESIGN_PFX_PASSWORD || secrets.VIZIER_CODESIGN_PFX_PASSWORD }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       EAGLE_LIVE_UPDATER_PUBKEY: ${{ secrets.EAGLE_LIVE_UPDATER_PUBKEY }}
