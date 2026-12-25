@@ -1,4 +1,5 @@
-// One Eagle Live: tabs (Calendar, Calls, Prep, Prompter, Session) and Settings, one codebase for the phone (com.utopia.eaglelive) and the web build the laptop's Tauri window loads.
+// One Eagle Live: tabs (Calendar, Calls, Prep, Session) and Settings, one codebase for the phone (com.utopia.eaglelive) and the web build the laptop's Tauri window loads.
+// Eagle Live does calls only: the prompter moved to Universe (fleet#18802).
 import { useEffect, useState } from "react";
 import { Image, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,7 +11,6 @@ import Calls from "./screens/Calls";
 import Calendar from "./screens/Calendar";
 import { initialTab, setTabSetter } from "./nav";
 import Prep from "./screens/Prep";
-import Prompter from "./screens/Prompter";
 import Settings from "./screens/Settings";
 import Session from "./screens/Session";
 import { usePairing } from "./pair";
@@ -20,7 +20,7 @@ import { glass, clearGlass, greyFill } from "./lib/glass";
 import { WIN_BUTTONS, hoverFill } from "./winbuttons";
 import { isDesktop, useClearWindow, useHitRects, useInteract, winCtl, startDrag, startResize, type Edge } from "./desktop";
 
-export const TABS = [["calendar", "Calendar", Calendar], ["calls", "Calls", Calls], ["prep", "Prep", Prep], ["prompter", "Prompter", Prompter], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
+export const TABS = [["calendar", "Calendar", Calendar], ["calls", "Calls", Calls], ["prep", "Prep", Prep], ["session", "Session", Session], ["settings", "Settings", Settings]] as const;
 type Id = (typeof TABS)[number][0];
 
 const ds = (o: Record<string, string>) => ({ dataSet: o }) as any;   // react-native-web data-* attributes
@@ -78,23 +78,20 @@ function Shell() {
   useClearWindow();
   const interact = useInteract();
   const [menu, setMenu] = useState(false);
-  // The job on screen: the queue item Eagle Live is showing now (GET /queue .showing.id), polled every 5 s.
-  // While a call is live, show the call instead of a stale reel/prompter job pill (Tyler 12-19).
-  const [jobId, setJobId] = useState("");
+  // The live call's name, polled every 5 s (GET /calls/state). The queue job pill went with the prompter (fleet#18802).
   const [liveCall, setLiveCall] = useState("");
   useEffect(() => {
     let off = false;
     const rd = () => {
-      call("/queue", undefined, 6000).then((d: any) => { if (!off) setJobId(String(d?.showing?.id || d?.current || "")); }).catch(() => {});
       call("/api/eagle-live/calls/state", undefined, 6000).then((d: any) => { if (!off) setLiveCall(d?.active ? String(d?.title || "Live call") : ""); }).catch(() => {});
     };
     rd(); const t = setInterval(rd, 5000); return () => { off = true; clearInterval(t); };
   }, []);
   const desk = isDesktop();
-  // What is on screen now: the live call, else the queue job; one line, cut with an ellipsis, never over the tabs.
+  // What is on screen now: the live call; one line, cut with an ellipsis, never over the tabs.
   const onScreen = (cls: string) => !!liveCall
     ? <Text numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={"Call " + liveCall} {...({ title: "Call " + liveCall } as any)} className={cn(cls, "text-[11px] font-semibold text-white/85")}>Call · {liveCall}</Text>
-    : jobId ? <Text numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={"Job " + jobId} {...({ title: "Job " + jobId } as any)} className={cn(cls, "text-[11px] text-white/60")}>Job {jobId}</Text> : null;
+    : null;
   // Cluely's shape: a pill (logo, tabs, menu) and ONE glass card under it, 6 px apart. It fills the window: no width cap, no bars (Tyler 12-10).
   return (
     <View className={desk ? "flex-1" : "flex-1 bg-background"} style={{ paddingTop: (Platform.OS === "web" ? 0 : insets.top) + 6, paddingBottom: insets.bottom + 6, paddingHorizontal: 6, gap: 6 }}>
@@ -114,8 +111,8 @@ function Shell() {
         )}
         {desk && <WindowButtons />}
       </View>
-      {/* On the phone the six tabs fill the pill, so the job or call name sits on its own line under it, cut with an ellipsis (fleet#17412: it covered the tabs at 390 px). */}
-      {!desk && (liveCall || jobId) ? <View className="px-3" style={{ marginTop: -2 }}>{onScreen("w-full")}</View> : null}
+      {/* On the phone the tabs fill the pill, so the call name sits on its own line under it, cut with an ellipsis (fleet#17412: it covered the tabs at 390 px). */}
+      {!desk && liveCall ? <View className="px-3" style={{ marginTop: -2 }}>{onScreen("w-full")}</View> : null}
       {menu && desk && (
         <View {...ds({ hit: "1" })} className="absolute right-[10px] top-[62px] z-50 w-56 rounded-2xl p-1.5" style={glass}>
           {([["Hide Eagle Live", "Alt+V", () => winCtl("hide")], [interact === true ? "Back to click-through" : "Interact (click Eagle Live)", "Alt+C", () => winCtl("interact")], ["Quit Eagle Live", "", () => winCtl("quit")]] as const).map(([l, k, f]) => (
