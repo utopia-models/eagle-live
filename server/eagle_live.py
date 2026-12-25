@@ -809,7 +809,7 @@ def git_head(root: Path = ROOT) -> str | None:
     return None
 
 
-PROCESS_COMMIT = git_head()   # the commit this process started from: /health "commit" (ui.commit is read from disk, so it moves at a pull; this does not)
+PROCESS_COMMIT = os.environ.get("DEPLOY_COMMIT") or git_head()   # the commit this process started from: /health "commit" (staging's stg-sync writes DEPLOY_COMMIT into the unit; elsewhere HEAD at start). ui.commit is read from disk, so it moves at a pull; this does not
 
 
 def web_bundle() -> str:
