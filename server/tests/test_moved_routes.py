@@ -90,9 +90,9 @@ def test_moved_route_answers_410_and_logs_the_caller(vz, method, path):
     v, tmp = vz
     async def f(c):
         r = await c.request(method, path, json={"x": 1} if method != "GET" else None, headers={"User-Agent": UA})
-        return r.status, await r.json()
-    st, j = run(v, f)
-    assert st == 410 and j == {"moved_to": "universe"}
+        return r.status, await r.json(), r.headers.get("Cache-Control")
+    st, j, cache = run(v, f)
+    assert st == 410 and j == {"moved_to": "universe"} and cache == "no-store"   # every stray call reaches the log
     hits = [e for e in events(tmp) if e.get("ev") == "moved_route"]
     assert len(hits) == 1
     assert hits[0]["route"] == path and hits[0]["method"] == method and hits[0]["ua"] == UA and hits[0]["peer"]
