@@ -1,6 +1,8 @@
 """scripts/calls-demo.py --port: the call window served from made-up calls only (fleet#19180)."""
-import json, os, signal, socket, subprocess, sys, time, urllib.request
+import asyncio, json, os, signal, socket, subprocess, sys, time, urllib.request
 from pathlib import Path
+
+import aiohttp
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = json.loads((ROOT / "scripts" / "fixtures" / "calls.json").read_text())
@@ -42,6 +44,13 @@ def test_demo_server_serves_the_pages_and_only_the_fixture_calls(tmp_path):
         assert state["capture"]["alive"]
         events = json.loads(get("/calendar/upcoming")[1])["events"]
         assert {e["summary"] for e in events} <= {e["summary"] for e in FIXTURES["calendar"]} and events
+        async def feed():   # what "/" draws
+            async with aiohttp.ClientSession() as ses, ses.ws_connect(f"http://127.0.0.1:{port}/feed") as ws:
+                return [await ws.receive_json(timeout=5) for _ in range(1 + len(FIXTURES["live"]["transcript"]))]
+
+        frames = asyncio.run(feed())
+        assert frames[0]["text"] == "call sample-call live"
+        assert [f["text"] for f in frames[1:]] == [l["text"] for l in FIXTURES["live"]["transcript"]]
         assert json.loads(get("/prep")[1])["packs"] == []   # the shipped packs name real companies
     finally:
         p.send_signal(signal.SIGTERM)

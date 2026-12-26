@@ -63,7 +63,15 @@ def serve(port: int) -> None:
             yield
             task.cancel()
 
+        async def open_call(app):   # "/" draws what /feed sends: the live call's lines, to every window that opens
+            live = json.loads((ROOT / "scripts" / "fixtures" / "calls.json").read_text())["live"]
+            call = eagle_live.Call("sample-call", live["title"])
+            for l in live["transcript"]:
+                call.add(l["speaker"].lower(), l["text"], time.time())
+            eagle_live.S(app).call = call
+
         app = eagle_live.make_app()
+        app.on_startup.append(open_call)
         app.cleanup_ctx.append(heartbeat)
         eagle_live.web.run_app(app, host="127.0.0.1", port=port, print=None, shutdown_timeout=1.0)
 
