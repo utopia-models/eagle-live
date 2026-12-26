@@ -9,6 +9,7 @@ import Rundown from "./Rundown";
 import { briefTitle, useCalls } from "../calls";
 import { goTab } from "../nav";
 import { cairoClock } from "../time";
+import theme from "../theme.json";
 
 type Ev = { t: number; hm: string; day?: string; kind: string; text: string; full?: string; ref?: string; link?: string };
 type Line = { text: string; ref?: string; link?: string };
@@ -27,7 +28,7 @@ const ago = (t: number) => { const m = Math.max(0, Math.round((Date.now() / 1000
 function SessionCard({ v, done, total }: { v: View_; done: number; total: number }) {
   const what = v.plan ? (v.goal || v.title || "") : "";
   return (
-    <View className="gap-1 rounded-xl bg-card px-4 py-3" style={{ boxShadow: "0 0 0 1px #00a2c755" } as any}>
+    <View className="gap-1 rounded-xl bg-card px-4 py-3" style={{ boxShadow: `0 0 0 1px ${theme.primary}55` } as any}>
       <Text className="text-[11px] font-bold uppercase tracking-wider text-primary">Session · {v.with || "You and Agent Eagle"}</Text>
       {v.plan ? (
         <>

@@ -1,6 +1,6 @@
 import type { ExpoConfig } from "expo/config";
 
-// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.eagle-live, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (Clear sky: Radix slate + cyan; no gold).
+// Eagle Live: the script reader for Tyler's phone (UTO-10212; renamed off com.utopia.eagle-live, UTO-13905). A SEPARATE Android app (not inside Eagle Eye). Colours from src/theme.json (the Eagle family dark look: sand and the family pale gold, fleet#19106).
 // It reads the Eagle Live queue from Ra through the Eagle host (/api/eagle-live/*), the same two routes Eagle Eye uses:
 // the tailnet IP over http first (WireGuard encrypts it, no DNS to break), the public origin + Cloudflare Access service token as the fallback.
 import theme from "./src/theme.json";
@@ -9,7 +9,9 @@ const INK = theme.background;
 // That server picks a release by runtimeVersion, so ours is namespaced ("eagle-live-N") and can never be served Eagle Eye's bundle (runtime "7").
 // scripts/publish-update.sh exports a release into its releases dir. Bump RUNTIME only with a new APK (a native change).
 const UPDATES = process.env.EAGLE_LIVE_UPDATES_URL || "http://100.127.249.81:8473/manifest";
-const RUNTIME = "eagle-live-2";   // 2 (12-18): native deps moved since the eagle-live-1 APK (fingerprint 996ea504 -> 1be20708); a fresh APK for the 571
+const RUNTIME = "eagle-live-3";
+// 3 (12-26): family look icons and splash, fleet#19106
+// 2 (12-18): native deps moved since the eagle-live-1 APK (fingerprint 996ea504 -> 1be20708); a fresh APK for the 571
 
 const config: ExpoConfig = {
   name: "Eagle Live",
