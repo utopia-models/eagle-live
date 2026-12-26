@@ -5,6 +5,7 @@
           events), PRs merged for this session (fleet-whatchanged, PRs that name a number the block carries), cards answered (bin/cards).
 The window and the block id come from Eagle's block files (~/.claude/state/session.json + session.md, written by eagle-block).
 Every source is a function that can fail on its own: a failed one is named in `errors`, the rest still render. GET /api/eagle-live/session -> "data".
+EAGLE_LIVE_SESSION_DATA_CMD: when this server runs on a machine without those stores, the command that prints build()'s JSON from the one that has them.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -288,8 +290,41 @@ def next_label(now: float) -> str:
 
 # ---- assemble ----
 
+REMOTE_TTL, REMOTE_TIMEOUT = 15, 12      # the tab polls every 15 s: a read ends before the next poll
+_remote: dict = {"at": float("-inf"), "cmd": None, "v": None, "err": ""}
+_remote_lock = threading.Lock()
+
+
+def read_remote(cmd: str) -> tuple[dict | None, str]:
+    """(the other machine's list, "") or (None, error type). One read at a time: callers wait for it and share its answer, a failure too, for REMOTE_TTL s."""
+    with _remote_lock:
+        if _remote["cmd"] != cmd or time.monotonic() - _remote["at"] >= REMOTE_TTL:
+            v, err = None, ""
+            try:
+                v = json.loads(_run(shlex.split(cmd), REMOTE_TIMEOUT))
+                if not isinstance(v, dict) or not isinstance(v.get("events"), list):
+                    raise ValueError("not a session list")
+            except Exception as e:  # noqa: BLE001  the tab still renders, and says the list could not be read
+                v, err = None, type(e).__name__
+            _remote.update(at=time.monotonic(), cmd=cmd, v=v, err=err)
+        return _remote["v"], _remote["err"]
+
+
+def build_remote(cmd: str, now: float) -> dict:
+    """build()'s answer from the machine that has the stores; a status set on this server in the last STATUS_FRESH s wins over that machine's."""
+    d, err = read_remote(cmd)
+    if d is None:
+        return {"header": "session list not readable", "events": [], "since": now - 6 * 3600, "errors": {"remote": err}, "at": now,
+                "status": status_view(now)}
+    here = status_view(now)
+    return {**d, "status": here if here["source"] == "set by Eagle" or not d.get("status") else d["status"]}
+
+
 def build(now: float | None = None) -> dict:
     now = now or time.time()
+    cmd = os.environ.get("EAGLE_LIVE_SESSION_DATA_CMD")
+    if cmd:
+        return build_remote(cmd, now)
     b = block()
     since = b["start"] or now - 6 * 3600
     errors: dict[str, str] = {}
