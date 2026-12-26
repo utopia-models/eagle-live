@@ -37,6 +37,7 @@ def test_no_old_look_in_tracked_files():
 
 
 CURRENT = {
+    ".github/social-preview.png": "aee57f18eb83724011c19197dec4c8d71d9024cc71db243438aeaf63f6be3616",   # og.png
     ".github/eagle-live-lockup-dark.svg": "261f6158b1a4f28f425085eaf4f3c5a033ce187374230e19431b5575a2236916",   # lockup-dark.svg
     ".github/eagle-live-lockup-light.svg": "fdd637eb4af0b2afb0c1451dba400df13d3a476779e7d956ea8b5115cf97293e",   # lockup-light.svg
     "app/icons/icon.png": "f2fc22e53c731f699149e00244e6b4cc3f4200e67b83732db9780a2eea1d9084",   # icon-512.png
