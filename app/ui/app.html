@@ -54,7 +54,7 @@
   header, header b, header .grow, #title { cursor:grab; } header:active { cursor:grabbing; } .tab, header button { cursor:pointer; }
   #dot { width:9px; height:9px; border-radius:50%; background:var(--destructive); display:inline-block; }
   #dot.on { background:var(--success); }
-  #dot.amber { background:var(--primary); }
+  #dot.amber { background:var(--warning); }
   .tab { white-space:nowrap; padding:2px 7px; border-radius:5px; border:1px solid transparent; cursor:pointer; letter-spacing:.04em; }
   #hide { display:none; }
   .tab.on { color:var(--background); background:var(--hi); font-weight:700; }
@@ -87,7 +87,7 @@
   .panel .msg { color:var(--dim); font:500 18px var(--font-sans); padding:6px 14px; }
   .panel .err { color:var(--rec); }
   .panel .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:10px; background:var(--faint); }
-  .panel .dot.green { background:var(--success); } .panel .dot.amber, .panel .dot.yellow { background:var(--primary); } .panel .dot.red { background:var(--destructive); }
+  .panel .dot.green { background:var(--success); } .panel .dot.amber, .panel .dot.yellow { background:var(--warning); } .panel .dot.red { background:var(--destructive); }
   #rtabs { display:none !important; }   /* the one row of tabs is the header: VSLs / Calls / SETTINGS */
   /* SETTINGS: a raw transcript, large, newest at the bottom */
   .tab.pinned { border-color:var(--fg); }
@@ -212,7 +212,7 @@
   .tab.on, .tab.calls.on, .tab.ctx.on, .tab.set.on, .tab.desk.on, .tab.agt.on, .tab.ts.on { background:var(--primary); color:var(--primary-foreground); font-weight:700; }
   button { display:inline-flex; align-items:center; gap:5px; background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:999px; padding:3px 12px; font:600 13px var(--font-sans); cursor:pointer; }
   button:hover { border-color:var(--faint); }
-  #dot { background:var(--destructive); } #dot.on { background:var(--success); } #dot.amber { background:var(--primary); }
+  #dot { background:var(--destructive); } #dot.on { background:var(--success); } #dot.amber { background:var(--warning); }
   .panel .row { border-radius:var(--radius); }
   .panel .row.cur { background:var(--card); border-color:var(--primary); }
   .panel .row.cur .v { color:var(--primary); }
@@ -239,7 +239,8 @@
   #winctl button { background:transparent; border:0; border-radius:0; color:var(--muted-foreground); padding:0; display:flex; align-items:center; justify-content:center; width:40px; height:32px; }
   #winctl button .ic { width:15px; height:15px; }
   #winctl button:hover { background:var(--muted); color:var(--foreground); } #winctl #wclose:hover { background:var(--destructive); color:var(--foreground); }
-  #winctl #wpin.on { color:var(--primary); }
+  /* pinned = a filled pale gold button, not a colour shift alone (WCAG 1.4.1); it holds on hover */
+  #winctl #wpin.on, #winctl #wpin.on:hover { background:var(--primary); color:var(--primary-foreground); }
   /* Calendar tab (UTO-13840): Granola's "Coming up" over past calls. Colours only from tokens.css. */
   button.tab { background:none; font:inherit; color:inherit; }
   #m-cal .panel { overflow-y:auto; min-height:0; padding:10px 14px; }

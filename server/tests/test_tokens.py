@@ -26,3 +26,26 @@ def test_mobile_takes_its_palette_from_its_own_theme_file():
     theme = json.loads((ROOT / "mobile" / "src" / "theme.json").read_text())
     assert 'require("./src/theme.json")' in cfg
     assert theme["primary"].lower() != "#ffc53d" and "T.background" in cfg and "T.primary" in cfg
+
+
+def _var(name):
+    m = re.search(rf"^\s*--{name}:\s*(#[0-9a-fA-F]{{6}})\b", TOKENS, re.M)
+    assert m, f"--{name} missing from design/tokens.css"
+    return m.group(1).upper()
+
+
+def test_family_dark_palette():
+    """fleet#19105 (box 2 of the family look, R1, R12): the call window is always the Eagle family dark, copied from the
+    [data-theme="dark"] block of https://brand.utopiamodels.ai/v1/eagle-tokens.css: night page, pale gold accent with ink on it."""
+    assert _var("background") == "#0E0E10"
+    assert _var("foreground") == "#EDEBE6"
+    assert _var("primary") == "#EBE2C2"
+    assert _var("primary-foreground") == "#141416"
+    assert _var("link") == "#EBE2C2"
+    assert "prefers-color-scheme" not in TOKENS  # always dark, even when the computer is set to light (AE2)
+
+
+def test_no_clear_sky_cyan_left():
+    for f in ("design/tokens.css", "app/ui/tokens.css", "app/ui/index.html"):
+        src = (ROOT / f).read_text().lower()
+        assert "#00a2c7" not in src and "#4ccce6" not in src and "#23afd0" not in src, f

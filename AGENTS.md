@@ -1,5 +1,7 @@
 # Working on Eagle Live with Tyler (for Agent Eagle)
 
+Design rules: https://github.com/utopia-models/brand/blob/main/DESIGN.md (the family look, marks and palette).
+
 Tyler (ask 9323, 12-11): "I wanted Eagle to work with me on the session tab, and Eagle doesn't know how to work and make changes to Eagle Live". This is how Eagle does that. Eagle is an interactive helper while Tyler is at the laptop; nothing depends on it (L-10).
 
 ## Where things are
