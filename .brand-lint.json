@@ -1,4 +1,5 @@
 {
   "allow": ["design/tokens.css", "app/ui/tokens.css"],
+  "familyGoldAllow": ["design/tokens.css", "app/ui/tokens.css", "app/ui/index.html"],
   "ignore": ["app/expo-web/**"]
 }
