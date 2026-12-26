@@ -6,6 +6,7 @@
    is its served copy (server/tests/test_tokens.py asserts they are byte-equal). One accent: pale gold, with dark ink on it.
    brand-lint (.brand-lint.json) allows colour literals only here; familyGoldAllow lets the family golds through. */
 :root {
+  color-scheme: dark;               /* always dark (R12): native controls and scrollbars too */
   --background: #0E0E10;            /* --eagle-color-bg */
   --foreground: #EDEBE6;            /* --eagle-color-text */
   --card: #191918;                  /* --eagle-color-surface */
@@ -19,6 +20,7 @@
   --link: #EBE2C2;                  /* --eagle-color-link (pale gold) */
   --destructive: #e54666;           /* --eagle-color-error-solid (ruby-9): record */
   --success: #1fd8a4;               /* --eagle-color-success (jade-11): ring and tint only */
+  --warning: #ffa057;               /* --eagle-color-warning: amber states keep their own colour, not the accent */
   --radius: 10px;
   --font-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
