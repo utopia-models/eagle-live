@@ -2,6 +2,8 @@
 
 # Eagle Live
 
+Design rules: https://github.com/utopia-models/brand/blob/main/DESIGN.md (the family look, marks and palette).
+
 **A live call copilot that any agent can drive over HTTP or MCP.**
 
 Formerly **Eagle Live** (renamed to Eagle Live 2026-12, UTO-13289). For compatibility the repo path, the server file

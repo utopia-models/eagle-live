@@ -1,22 +1,26 @@
-/* Eagle Live shared design tokens: "Clear sky", the Eagle products palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css,
-   Radix Colors slate + cyan dark, jade success, ruby error; https://www.radix-ui.com/colors), copied exactly (UTO-19710, Tyler card 808bd36d 12-14: Clear sky on every
-   Eagle product). Kept as literal values so the desktop page works offline during a recording. Variable names are shadcn/ui's
-   (https://ui.shadcn.com/docs/theming). design/tokens.css is the source; app/ui/tokens.css is its served copy (server/tests/test_tokens.py
-   asserts they are byte-equal). One accent: cyan-9, with DARK ink on it. No gold. brand-lint (.brand-lint.json) allows colour literals only here. */
+/* Eagle Live shared design tokens: the Eagle family palette in pale gold (fleet#18945, box 2 fleet#19105), the DARK theme of
+   https://brand.utopiamodels.ai/v1/eagle-tokens.css ([data-theme="dark"] block, --eagle-color-*: Radix sand neutrals, jade success,
+   ruby record; https://www.radix-ui.com/colors), copied exactly. The call window is always dark, even when the computer is set to
+   light (R12), so there is no light media query here. Kept as literal values so the desktop page works offline during a
+   recording. Variable names are shadcn/ui's (https://ui.shadcn.com/docs/theming). design/tokens.css is the source; app/ui/tokens.css
+   is its served copy (server/tests/test_tokens.py asserts they are byte-equal). One accent: pale gold, with dark ink on it.
+   brand-lint (.brand-lint.json) allows colour literals only here; familyGoldAllow lets the family golds through. */
 :root {
-  --background: #111113;            /* --eagle-color-bg (slate-1) */
-  --foreground: #edeef0;            /* --eagle-color-text (slate-12) */
-  --card: #18191b;                  /* --eagle-color-surface (slate-2) */
-  --card-foreground: #edeef0;
-  --muted: #212225;                 /* --eagle-color-surface-2 (slate-3) */
-  --muted-foreground: #b0b4ba;      /* --eagle-color-muted (slate-11) */
-  --border: #363a3f;                /* --eagle-color-border (slate-6) */
-  --faint: #b0b4ba;                 /* slate-11: muted / placeholder text (brand: never slate-10) */
-  --primary: #00a2c7;               /* --eagle-color-accent (cyan-9) */
-  --primary-foreground: #111113;    /* --eagle-color-accent-ink: dark ink on the accent, never white */
-  --link: #4ccce6;                  /* --eagle-color-link (cyan-11) */
-  --destructive: #e54666;           /* ruby-9: record */
+  color-scheme: dark;               /* always dark (R12): native controls and scrollbars too */
+  --background: #0E0E10;            /* --eagle-color-bg */
+  --foreground: #EDEBE6;            /* --eagle-color-text */
+  --card: #191918;                  /* --eagle-color-surface */
+  --card-foreground: #EDEBE6;       /* --eagle-color-text */
+  --muted: #222221;                 /* --eagle-color-surface-2 */
+  --muted-foreground: #b5b3ad;      /* --eagle-color-muted */
+  --border: #3b3a37;                /* --eagle-color-border */
+  --faint: #b5b3ad;                 /* --eagle-color-subtle: muted / placeholder text */
+  --primary: #EBE2C2;               /* --eagle-color-accent (pale gold) */
+  --primary-foreground: #141416;    /* --eagle-color-accent-ink: dark ink on the accent, never white */
+  --link: #EBE2C2;                  /* --eagle-color-link (pale gold) */
+  --destructive: #e54666;           /* --eagle-color-error-solid (ruby-9): record */
   --success: #1fd8a4;               /* --eagle-color-success (jade-11): ring and tint only */
+  --warning: #ffa057;               /* --eagle-color-warning: amber states keep their own colour, not the accent */
   --radius: 10px;
   --font-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
