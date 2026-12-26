@@ -43,3 +43,23 @@ def test_build_header_and_one_source_failing(monkeypatch):
     d = sd.build(now=100.0)
     assert d["header"] == "B-1 · 13:15-18:30 Cairo · 0 sent · 1 recorded · 0 PRs · 0 cards · next: Kyle 18:00"
     assert "prs" in d["errors"] and d["events"][0]["text"] == "Take recorded: b"
+
+
+def test_list_from_another_machine(monkeypatch):
+    """EAGLE_LIVE_SESSION_DATA_CMD: the list comes ready-made from the machine that has the stores; a status set here in the last 10 minutes wins."""
+    there = {"header": "B-1 · 2 sent", "events": [{"t": 1, "kind": "send", "text": "x"}], "errors": {}, "status": {"doing": None, "source": "from the session file"}}
+    monkeypatch.setenv("EAGLE_LIVE_SESSION_DATA_CMD", "/usr/bin/curl -sf 'http://stores:1/session'")
+    monkeypatch.setattr(sd, "_cache", {})
+    seen = []
+    monkeypatch.setattr(sd, "_run", lambda cmd, timeout=25: seen.append(cmd) or json.dumps(there))
+    monkeypatch.setattr(sd, "status_view", lambda now: {"doing": None, "source": "from the session file"})
+    assert sd.build(100.0) == there and seen == [["/usr/bin/curl", "-sf", "http://stores:1/session"]]
+    monkeypatch.setattr(sd, "status_view", lambda now: {"doing": {"text": "a take"}, "source": "set by Eagle"})
+    assert sd.build(101.0)["status"]["doing"] == {"text": "a take"} and len(seen) == 1      # one read is kept 15 s
+
+
+def test_list_from_another_machine_that_does_not_answer(monkeypatch):
+    monkeypatch.setenv("EAGLE_LIVE_SESSION_DATA_CMD", "false")
+    monkeypatch.setattr(sd, "_cache", {})
+    d = sd.build(1000.0)
+    assert d["events"] == [] and d["errors"] == {"remote": "RuntimeError"} and d["header"] == "session list not readable" and "status" in d
