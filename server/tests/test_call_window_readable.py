@@ -23,3 +23,16 @@ def test_call_title_wraps_on_a_phone():
     phone = HTML[HTML.index("@media (max-width:760px) {   /* the phone"):]
     title = rules(phone[:phone.index("\n  }\n")], "#callstitle")
     assert title and "white-space:normal" in title[0]
+
+
+def test_the_phone_size_of_the_say_line_wins_the_cascade():
+    """Same selector, same specificity: the later rule wins. The 36px desktop rule came after the phone block, so a phone got
+    36px and its half-height pane cut the line."""
+    selector = "#callscards .card.cur div.say"
+    for f in ("app.html", "app2.css"):
+        css = (UI / f).read_text()
+        phone = [m.span() for m in re.finditer(r"@media\s*\(max-width:\s*760px\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", css)]
+        sizes = [(m.start(), m[1]) for m in re.finditer(re.escape(selector) + r"\s*\{[^}]*?font-size:\s*(\d+)px", css)]
+        assert sizes, f
+        at, size = sizes[-1]
+        assert size == "26" and any(a <= at < b for a, b in phone), f"{f}: a phone gets {size}px"
