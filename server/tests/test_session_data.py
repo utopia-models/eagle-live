@@ -1,6 +1,9 @@
 """session_data: the Session tab's header and log are computed from the stores (UTO-13289 follow-up, Tyler 12-11)."""
 import json
+import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -45,21 +48,48 @@ def test_build_header_and_one_source_failing(monkeypatch):
     assert "prs" in d["errors"] and d["events"][0]["text"] == "Take recorded: b"
 
 
-def test_list_from_another_machine(monkeypatch):
-    """EAGLE_LIVE_SESSION_DATA_CMD: the list comes ready-made from the machine that has the stores; a status set here in the last 10 minutes wins."""
-    there = {"header": "B-1 · 2 sent", "events": [{"t": 1, "kind": "send", "text": "x"}], "errors": {}, "status": {"doing": None, "source": "from the session file"}}
+def remote(monkeypatch, tmp_path, run):
+    """build() against another machine: `run` stands in for the command; this server's own files are in tmp_path."""
     monkeypatch.setenv("EAGLE_LIVE_SESSION_DATA_CMD", "/usr/bin/curl -sf 'http://stores:1/session'")
-    monkeypatch.setattr(sd, "_cache", {})
+    monkeypatch.setattr(sd, "_remote", {"at": float("-inf"), "cmd": None, "v": None, "err": ""})
+    monkeypatch.setattr(sd, "STATUS_PATH", tmp_path / "session-status.json")
+    monkeypatch.setattr(sd, "STATE", tmp_path)
+    monkeypatch.setattr(sd, "_run", run)
+
+
+THERE = {"header": "B-1 · 2 sent", "events": [{"t": 1, "kind": "send", "text": "x"}], "errors": {},
+         "status": {"doing": {"text": "from there"}, "next": [], "blocked": [], "source": "from the session file"}}
+
+
+def test_list_from_another_machine(monkeypatch, tmp_path):
     seen = []
-    monkeypatch.setattr(sd, "_run", lambda cmd, timeout=25: seen.append(cmd) or json.dumps(there))
-    monkeypatch.setattr(sd, "status_view", lambda now: {"doing": None, "source": "from the session file"})
-    assert sd.build(100.0) == there and seen == [["/usr/bin/curl", "-sf", "http://stores:1/session"]]
-    monkeypatch.setattr(sd, "status_view", lambda now: {"doing": {"text": "a take"}, "source": "set by Eagle"})
-    assert sd.build(101.0)["status"]["doing"] == {"text": "a take"} and len(seen) == 1      # one read is kept 15 s
+    remote(monkeypatch, tmp_path, lambda cmd, timeout=25: seen.append((cmd, timeout)) or json.dumps(THERE))
+    now = 100_000.0
+    assert sd.build(now) == THERE
+    mine = {"doing": {"text": "a take"}, "next": [], "blocked": []}
+    sd.STATUS_PATH.write_text(json.dumps({**mine, "t": now - sd.STATUS_FRESH - 1}))      # set here, but too long ago
+    assert sd.build(now)["status"] == THERE["status"]
+    sd.STATUS_PATH.write_text(json.dumps({**mine, "t": now - 5}))
+    assert sd.build(now)["status"]["doing"] == {"text": "a take"} and sd.build(now)["events"] == THERE["events"]
+    assert seen == [(["/usr/bin/curl", "-sf", "http://stores:1/session"], sd.REMOTE_TIMEOUT)] and sd.REMOTE_TIMEOUT < 15      # one read, kept
 
 
-def test_list_from_another_machine_that_does_not_answer(monkeypatch):
-    monkeypatch.setenv("EAGLE_LIVE_SESSION_DATA_CMD", "false")
-    monkeypatch.setattr(sd, "_cache", {})
-    d = sd.build(1000.0)
-    assert d["events"] == [] and d["errors"] == {"remote": "RuntimeError"} and d["header"] == "session list not readable" and "status" in d
+def test_another_machine_that_fails_is_asked_once_for_all_callers(monkeypatch, tmp_path):
+    seen = []
+
+    def hang(cmd, timeout=25):
+        seen.append(cmd)
+        time.sleep(0.1)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    remote(monkeypatch, tmp_path, hang)
+    with ThreadPoolExecutor(6) as ex:
+        out = list(ex.map(lambda _: sd.build(1000.0), range(6)))
+    assert len(seen) == 1
+    for d in out:
+        assert d["events"] == [] and d["errors"] == {"remote": "TimeoutExpired"} and d["header"] == "session list not readable"
+        assert d["status"] == {"doing": None, "next": [], "blocked": [], "source": "from the session file", "at": 1000.0}
+
+
+def test_an_answer_that_is_no_list_is_an_error(monkeypatch, tmp_path):
+    remote(monkeypatch, tmp_path, lambda cmd, timeout=25: "[]")
+    assert sd.build(1.0)["errors"] == {"remote": "ValueError"}
