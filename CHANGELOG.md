@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The last of the old look is gone (fleet#19180).** README lockups and desktop icons are the brand's Eagle Live files; the practice page and `/` feed are the family dark (practice no longer follows a light computer); `app/expo-web` rebuilt with the brand favicon.
+
 ### Added
 - **The Session tab's list can come from another machine (`EAGLE_LIVE_SESSION_DATA_CMD`, fleet#18609).** The command prints `session_data.build()`'s JSON where the ledger and tools are; a status set on this server still wins. Unset, nothing changes.
 - **Kimi pushes a call's prep to the server (fleet#18890).** `POST /prep/event/{id}` (and `/api/eagle-live/prep/event/{id}`, write secret) takes `{prep, company, posting, reported_qa, notes}`, checks it (event id, venue, title, every question with `q` and `a`) and stores it stamped in `PREP_DIR/<id>/` through `prep/store`, where `GET /prep` lists it. `prep/build.py --event ID --start ISO --company C --push URL`, run as the kimi user, builds the pack without the calendar or the local store and POSTs it (loopback URL ending `/prep/event/<ID>` only, else exit 2). The timer keeps an existing pack and stamps `refreshed` when Kimi is not its user, instead of calling Kimi.
@@ -39,7 +42,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - Desktop app loader (12-14): tries the eagle-host read-through edge (https://eagle-host.tail4016d7.ts.net:8449) first and Ra (:8448) second, in either order if the saved server is Ra; the edge origin has the same window commands. Rollback: localStorage `eagle-live.edge=0` (or config `"edge": false`) = Ra alone. Needs the shell swap (scripts/deploy-app.sh) to take effect.
 - **Clear sky v2: jade success, ruby error, aligned to the one cyan (UTO-19710, brand #41).** Success #1fd8a4 (jade-11), error #ff949d (ruby-11), record/solid red #e54666 (ruby-9), solid green #29a383 (jade-9), in the vendored tokens, the app theme, prompter, feed and practice page; `app/expo-web` rebuilt.
-- **Clear sky palette on every Eagle Live surface (UTO-19710, fleet-v2z4w; Tyler card 808bd36d, 12-14).** The laptop/phone app (`mobile/src/theme.json`, glass, `app/expo-web` rebuilt), the classic page (`design/tokens.css` = `app/ui/tokens.css`), the prompter, the feed, the practice page and the launcher take the brand's Eagle palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css: Radix Colors slate + cyan dark, https://www.radix-ui.com/colors). The accent is cyan-9 `#00a2c7` with dark ink `#111113` on it, never white; muted text is slate-11. No gold.
+- **Clear sky palette on every Eagle Live surface (UTO-19710, fleet-v2z4w; Tyler card 808bd36d, 12-14).** The laptop/phone app (`mobile/src/theme.json`, glass, `app/expo-web` rebuilt), the classic page (`design/tokens.css` = `app/ui/tokens.css`), the prompter, the feed, the practice page and the launcher take the brand's Eagle palette (https://brand.utopiamodels.ai/v1/eagle-tokens.css: Radix Colors slate + cyan dark, https://www.radix-ui.com/colors). The accent is cyan-9 with dark ink on it, never white; muted text is slate-11. No gold.
 - **Window look: no background rectangle, a thin inset scrollbar (Tyler 12-14).** `tauri.conf.json` drops `windowEffects` (the blur-behind painted a rectangle behind the pill and the card), the two panels (pill, card) are the only things drawn (almost solid fill, no drop shadow), and the web build styles every scrollbar as a 6 px pill 4 px in from the card edge with the track pulled 12 px off the rounded corners and no arrow buttons, so it is never clipped. References: `docs/ui-reference/`. Needs an exe rebuild (`scripts/deploy-app.sh`); the web part is live on merge.
 
 ### Added
@@ -165,7 +168,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   separately after the take, so Eagle Live no longer shows or serves the agent's cue table: the tab, `GET/POST /horus-script`
   (+ `/undo`), `horus_script` in `GET /state`, `EAGLE_LIVE_HORUS_CUES` / `EAGLE_LIVE_HORUS_STATE`, `eagle-live-say --horus`,
   `eagle-live-oneshot eagle`, and the Top button's call to the laptop browser session (`127.0.0.1:18791/vsl/top`). Tab now cycles
-  TALK, SETTINGS, Speaker Script. Teleprompter, mic/camera recording and take upload are untouched.
+  TALK, SETTINGS, Speaker Script. The script screen, mic/camera recording and take upload are untouched.
 
 ### Added
 

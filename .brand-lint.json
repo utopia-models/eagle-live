@@ -1,5 +1,5 @@
 {
   "allow": ["design/tokens.css", "app/ui/tokens.css"],
-  "familyGoldAllow": ["design/tokens.css", "app/ui/tokens.css", "app/ui/index.html", "mobile/src/theme.json"],
+  "familyGoldAllow": ["design/tokens.css", "app/ui/tokens.css", "app/ui/index.html", "mobile/src/theme.json", ".github/eagle-live-lockup-dark.svg", ".github/eagle-live-lockup-light.svg", "app/ui/practice.html", "server/feed.html"],
   "ignore": ["app/expo-web/**"]
 }
