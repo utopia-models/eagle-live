@@ -6,11 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-<<<<<<< HEAD
 - **Android: opening Prep no longer blanks the app (fleet#19180).** It used a browser-only `online` listener that React Native does not have; added on 12-19.
-=======
 - **On a phone the suggestion card no longer gets cut over the transcript (fleet#19180).** The cards take the height they need (at most 75% of the Calls area) and the transcript starts below them, under a rule. `server/tests/test_call_window_layout.py` renders it in WebKit (skipped where Playwright is missing, CI included).
->>>>>>> origin/main
 
 ### Changed
 - **Android launcher icon and splash use the carved gold feathers (fleet#19180).** The brand's detailed cut, inside the adaptive safe zone; the themed (monochrome) icon stays plain. The new images move the Expo fingerprint, so `runtimeVersion` is `eagle-live-4`: it needs a new APK.
