@@ -1,0 +1,35 @@
+{
+ "live": {
+  "title": "Northwind Sample Co: rollout questions",
+  "transcript": [
+   {"speaker": "ME", "text": "Thanks for making the time today."},
+   {"speaker": "THEM", "text": "Happy to. So how long would a rollout take for a small team?"},
+   {"speaker": "ME", "text": "Around two weeks. How many people would use it?"},
+   {"speaker": "THEM", "text": "Five to start with. What does the first week look like?"}
+  ],
+  "cards": [
+   {"asked": "Rollout time for a small team", "say": "About two weeks end to end.", "next": "How many people would use it?"},
+   {"asked": "What the first week looks like", "say": "Day one setup, then one real call a day with your team.", "next": "Who signs off on the budget?"}
+  ]
+ },
+ "recordings": [
+  {"id": "20260105-100000", "title": "Alex Example: intro call (sample)", "days_ago": 1, "minutes": 22,
+   "summary": "Made-up call. Alex asked about pricing for five seats.",
+   "lines": [{"speaker": "THEM", "text": "What would five seats cost?"}, {"speaker": "ME", "text": "I will send the sample price sheet."}]},
+  {"id": "20260103-150000", "title": "Priya Sample: follow-up (sample)", "days_ago": 3, "minutes": 14,
+   "summary": "Made-up call. Priya wants a trial next week.",
+   "lines": [{"speaker": "THEM", "text": "Can we try it next week?"}, {"speaker": "ME", "text": "Yes, Monday works."}]}
+ ],
+ "calendar": [
+  {"summary": "Northwind Sample Co: rollout questions", "in_minutes": -5, "minutes": 30,
+   "attendees": ["Jordan Placeholder"], "join_url": "https://meet.google.com/aaa-bbbb-ccc"},
+  {"summary": "Alex Example: pricing follow-up (sample)", "in_minutes": 1500, "minutes": 30,
+   "attendees": ["Alex Example"], "join_url": "https://meet.google.com/ddd-eeee-fff"},
+  {"summary": "Priya Sample: trial kickoff (sample)", "in_minutes": 2900, "minutes": 45, "attendees": ["Priya Sample"]}
+ ],
+ "session": {
+  "header": "sample session: made-up data",
+  "events": [{"kind": "send", "text": "Sample: price sheet sent to Alex Example", "hm": "10:40", "day": "Today"}],
+  "errors": {}
+ }
+}
