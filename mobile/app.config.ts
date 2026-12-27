@@ -9,7 +9,8 @@ const INK = theme.background;
 // That server picks a release by runtimeVersion, so ours is namespaced ("eagle-live-N") and can never be served Eagle Eye's bundle (runtime "7").
 // scripts/publish-update.sh exports a release into its releases dir. Bump RUNTIME only with a new APK (a native change).
 const UPDATES = process.env.EAGLE_LIVE_UPDATES_URL || "http://100.127.249.81:8473/manifest";
-const RUNTIME = "eagle-live-3";
+const RUNTIME = "eagle-live-4";
+// 4 (12-27): detailed launcher icon and bronze ivory splash moved the Expo fingerprint; no installed phone has eagle-live-3, fleet#19180
 // 3 (12-26): family look icons and splash, fleet#19106
 // 2 (12-18): native deps moved since the eagle-live-1 APK (fingerprint 996ea504 -> 1be20708); a fresh APK for the 571
 

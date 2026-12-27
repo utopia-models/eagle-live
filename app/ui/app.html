@@ -180,7 +180,9 @@
   #callsdead { flex:0 0 auto; padding:8px 28px; background:var(--destructive); color:#fff; font:800 22px var(--font-sans); letter-spacing:.12em; text-align:center; } #callsdead[hidden] { display:none; }
   @media (max-width:760px) {   /* the phone: the same page, one column */
     #callshd { flex-wrap:wrap; gap:8px; padding:8px 12px; font-size:18px; } #callsbody { flex-direction:column-reverse; }
-    #callstr, #callscards { padding:10px 14px; flex:1 1 50%; border-right:0; } #callstr .ln { font-size:20px; }
+    #callstr, #callscards { padding:10px 14px; border-right:0; } #callstr .ln { font-size:20px; }
+    /* the cards take the height they need and the transcript the rest, under a rule: two fixed halves cut the card mid-line (fleet#19180) */
+    #callscards { flex:0 1 auto; max-height:75%; } #callstr { flex:1 1 0; border-top:1px solid var(--line); }
     #callstitle { flex:1 0 100%; white-space:normal; overflow:visible; overflow-wrap:anywhere; }
     .callspanel { padding:14px; font-size:19px; } #callsdead { padding:6px 12px; font-size:18px; } #winctl { display:none; }
   }
