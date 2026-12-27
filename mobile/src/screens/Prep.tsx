@@ -4,7 +4,7 @@
 // every claim carries a source link or is not shown. Questions list their full answers straight away; tap one to read it large.
 // Eagle's voice is switched only by the tray icon on the laptop: nothing in Prep shows or owns a voice switch.
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { Button } from "../components/ui/button";
 import { Text } from "../components/ui/text";
 import { cn } from "../lib/utils";
@@ -255,8 +255,10 @@ export default function Prep() {
     };
     load();
     const onOnline = () => { clearTimeout(timer); load(); };
-    if (typeof window !== "undefined") window.addEventListener("online", onOnline);
-    return () => { dead = true; clearTimeout(timer); if (typeof window !== "undefined") window.removeEventListener("online", onOnline); };
+    // web only: on Android `window` exists but has no addEventListener, and the throw blanked the whole app (fleet#19180); there the timer retries
+    const web = Platform.OS === "web" && typeof window !== "undefined";
+    if (web) window.addEventListener("online", onOnline);
+    return () => { dead = true; clearTimeout(timer); if (web) window.removeEventListener("online", onOnline); };
   }, []);
   if (sel === BRIEF && brief) return <BriefView brief={brief} back={() => setSel(null)} />;
   return sel && sel !== BRIEF ? <Card venue={sel} back={() => setSel(null)} /> : <Home rows={rows} next={next} err={err} open={setSel} brief={brief} title={st?.title ?? ""} />;
