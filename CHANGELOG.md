@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Android: opening Prep no longer blanks the app (fleet#19180).** It used a browser-only `online` listener that React Native does not have; added on 12-19.
+
 ### Changed
 - **The last of the old look is gone (fleet#19180).** README lockups and desktop icons are the brand's Eagle Live files; the practice page and `/` feed are the family dark (practice no longer follows a light computer); `app/expo-web` rebuilt with the brand favicon.
 
