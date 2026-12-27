@@ -5,7 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **On a phone the suggestion card no longer gets cut over the transcript (fleet#19180).** The cards take the height they need (at most 75% of the Calls area) and the transcript starts below them, under a rule. `server/tests/test_call_window_layout.py` renders it in WebKit (skipped where Playwright is missing, CI included).
+
 ### Changed
+- **Android launcher icon and splash use the carved gold feathers (fleet#19180).** The brand's detailed cut, inside the adaptive safe zone; the themed (monochrome) icon stays plain. The new images move the Expo fingerprint, so `runtimeVersion` is `eagle-live-4`: it needs a new APK.
 - **The last of the old look is gone (fleet#19180).** README lockups and desktop icons are the brand's Eagle Live files; the practice page and `/` feed are the family dark (practice no longer follows a light computer); `app/expo-web` rebuilt with the brand favicon.
 
 ### Added
