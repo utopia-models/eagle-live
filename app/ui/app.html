@@ -180,7 +180,8 @@
   #callsdead { flex:0 0 auto; padding:8px 28px; background:var(--destructive); color:#fff; font:800 22px var(--font-sans); letter-spacing:.12em; text-align:center; } #callsdead[hidden] { display:none; }
   @media (max-width:760px) {   /* the phone: the same page, one column */
     #callshd { flex-wrap:wrap; gap:8px; padding:8px 12px; font-size:18px; } #callsbody { flex-direction:column-reverse; }
-    #callstr, #callscards { padding:10px 14px; flex:1 1 50%; border-right:0; } #callstr .ln { font-size:20px; } #callscards .card.cur div.say { font-size:26px; }
+    #callstr, #callscards { padding:10px 14px; flex:1 1 50%; border-right:0; } #callstr .ln { font-size:20px; }
+    #callstitle { flex:1 0 100%; white-space:normal; overflow:visible; overflow-wrap:anywhere; }
     .callspanel { padding:14px; font-size:19px; } #callsdead { padding:6px 12px; font-size:18px; } #winctl { display:none; }
   }
   #callsmode { padding:3px 12px; font:700 13px var(--font-sans); letter-spacing:.1em; text-transform:uppercase; border-radius:999px; border:2px solid var(--primary); background:transparent; color:var(--primary); cursor:pointer; }
@@ -193,7 +194,9 @@
   .callspanel .fu { display:inline-block; padding:2px 12px; border-radius:999px; border:1px solid var(--primary); font:700 14px var(--font-sans); letter-spacing:.08em; text-transform:uppercase; } .callspanel pre.draft { white-space:pre-wrap; font:500 20px/1.4 var(--font-sans); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; }
   #callscards .card time { right:96px; }
   #callscards .card.cur { border-left-width:8px; border-left-color:var(--hi); padding:16px 20px; } #callscards .card.cur div.say { font-size:36px; }
-  #callscards .card.old { opacity:.45; padding:8px 14px; } #callscards .card.old div.say { font-size:20px; font-weight:500; } #callscards .card.old div { font-size:16px; }
+  @media (max-width:760px) { #callscards .card.cur div.say { font-size:26px; } }   /* after the 36px rule: same specificity, the later one wins */
+  #callscards .card.old { border-left-color:var(--line); padding:8px 14px; } #callscards .card.old div, #callscards .card.old div.say, #callscards .card.old b { color:var(--dim); }   /* recedes by colour, size and edge: opacity fell under AA (fleet#19180) */
+  #callscards .card.old div.say { font-size:20px; font-weight:500; } #callscards .card.old div { font-size:16px; }
   #callscards .card div.src { font-size:15px; color:var(--dim); } #callscards .card.old div.src { display:none; }
   #callscards .card button.used { float:right; margin:0 0 6px 12px; padding:4px 16px; font:700 15px var(--font-sans); background:var(--primary); color:var(--primary-foreground); border:0; border-radius:6px; cursor:pointer; } #callscards .card.old button.used { background:var(--muted); color:var(--fg); }
   #callscards .usedn { color:var(--dim); font:500 14px var(--font-sans); margin:0 0 10px; }
@@ -269,7 +272,7 @@
   <span class="tab calls" id="tab-calls" title="Calls: the live call only, transcript left, cards right; silent text">Calls</span>
   <span class="tab set" id="tab-settings" title="SETTINGS: every setting; arrows change them">SETTINGS</span>
   <span id="tab-qc" hidden></span><span id="tab-approval" hidden></span>   <!-- QC and APPROVAL removed (the user 2026-11-22: "fix or remove"); the gate runs before Eagle Live, not in it -->
-  <span id="tab-rec" hidden></span><span id="tab-ctx" hidden></span>   <!-- the teleprompter is gone: inert stubs so old refs stay null-safe -->
+  <span id="tab-rec" hidden></span><span id="tab-ctx" hidden></span>   <!-- inert stubs so old refs stay null-safe -->
   <!-- the VSLs tab, its Top button and the script queue strip moved to Universe with the prompter (fleet#18802) -->
   <span class="grow" data-tauri-drag-region><span id="rec"></span> <span id="title" data-tauri-drag-region>connecting…</span></span>
   <span id="spd"></span>

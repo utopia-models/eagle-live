@@ -81,7 +81,7 @@ export default function Calendar() {
         <View className={cn("flex-row items-center gap-3 rounded-xl px-3 py-2.5", next.now ? "bg-primary/20" : "bg-card")}>
           <View className="flex-1">
             <Text className="text-[11px] font-bold uppercase tracking-wide text-primary">{next.now ? "Now" : "Next"} · {until(next.start, next.end, tick)}</Text>
-            <Text numberOfLines={1} className="text-[15px] font-semibold">{next.summary}</Text>
+            <Text className="text-[15px] font-semibold">{next.summary}</Text>
             {!!who(next.attendees) && <Text numberOfLines={1} className="text-[12px] text-muted-foreground">{who(next.attendees)}</Text>}
           </View>
           {!!next.join_url && <JoinButton busy={busy === next.id} disabled={!!busy} onPress={() => join(next)} />}
