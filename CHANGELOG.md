@@ -6,6 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Android launcher icon and splash use the carved gold feathers (fleet#19180).** The brand's detailed cut, inside the adaptive safe zone; the themed (monochrome) icon stays plain. No runtime bump.
 - **The last of the old look is gone (fleet#19180).** README lockups and desktop icons are the brand's Eagle Live files; the practice page and `/` feed are the family dark (practice no longer follows a light computer); `app/expo-web` rebuilt with the brand favicon.
 
 ### Added

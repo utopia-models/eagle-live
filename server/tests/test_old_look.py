@@ -45,7 +45,7 @@ CURRENT = {
     "app/expo-web/favicon.ico": "305a46d8341185a65b2114d125cebf59c6108ec5ef5a9c3d75e618d625f43c65",   # favicon.ico
     "mobile/assets/favicon.ico": "305a46d8341185a65b2114d125cebf59c6108ec5ef5a9c3d75e618d625f43c65",   # favicon.ico
     "mobile/assets/icon.png": "ec30430285e82452dfd7dc724c5386add791ff0f85ac66106f54aa43070e7e06",   # icon-1024.png
-    "mobile/assets/icon-foreground.png": "182dbbfb961a79d034b80ff8467c5a05dd75e1cbd4536232cd09f791f8c7ac45",   # adaptive-foreground-1024.png
+    "mobile/assets/icon-foreground.png": "209f605db35b2d4ec185d237f123abfe8d8d7ab4890bb716f9d5695562622572",   # adaptive-foreground-1024.png
     "mobile/assets/icon-mono.png": "97c76c52984e604e1d8c2c380474293762c911efbee79c42a9cecf96dc73be39",   # adaptive-mono-1024.png
 }
 
