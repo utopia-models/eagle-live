@@ -192,6 +192,12 @@ async function subscriptionsRead(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Not for sale (2027-01-02): Utopia sells one thing, its AI Consulting offer. No checkout and no new waitlist rows; the webhook and
+    // the operator reads stay. SELLING_CLOSED is in wrangler.jsonc.
+    if (env.SELLING_CLOSED) {
+      if (url.pathname === '/checkout' || url.pathname === '/checkout/') return Response.redirect('https://services.utopiamodels.ai/', 302);
+      if (url.pathname === '/api/checkout' || (url.pathname === '/api/waitlist' && request.method === 'POST')) return json({ ok: false, error: 'closed' }, 410);
+    }
     if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/count') return waitlist(request, env, url.pathname);
     if (url.pathname === '/api/checkout') return apiCheckout(request, env);
     if (url.pathname === '/api/stripe/webhook') return stripeWebhook(request, env);

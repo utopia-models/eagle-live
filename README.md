@@ -65,8 +65,7 @@ curl -s '127.0.0.1:8786/transcript?format=text'
 cd self-host && ./init.sh && docker compose up -d      # http://127.0.0.1:8786; bring your own STT and model key in .env
 ```
 
-See [self-host/README.md](self-host/README.md). Agent Eagle ships inside Eagle Live (the MCP connector below). Rather not run it?
-[Have us run it: $200/mo](https://utopiamodels.ai/eagle).
+See [self-host/README.md](self-host/README.md). Agent Eagle ships inside Eagle Live (the MCP connector below).
 
 ## Let an agent drive it (MCP)
 
@@ -262,8 +261,7 @@ binaries unless you add your own signing certificate (see [`signing/`](signing/)
 latest [Release](https://github.com/utopia-models/eagle-live/releases), built by [`.github/workflows/release.yml`](.github/workflows/release.yml)
 and checked against `SHA256SUMS.txt`. Releases are Authenticode-signed with the self-signed certificate in [`signing/`](signing/), so SmartScreen may
 warn until you trust it; see there for how to verify. The app updates itself from the signed feed (`latest.json` on the `updater` release).
-**Pricing:** the server and browser view are free (Apache-2.0); the desktop app is **$49 per user per month**.
-**Book a call:** <https://utopiamodels.ai/call?c=eagle-live>.
+The server and browser view are free (Apache-2.0). AI consulting from Utopia Models: <https://services.utopiamodels.ai/>.
 
 To build it yourself:
 

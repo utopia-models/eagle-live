@@ -64,3 +64,13 @@ r = await worker.fetch(await wh({ id: 'evt_1', type: 'x' }, 'wrong'), { SUBS, ST
 assert.deepEqual(recorded, ['customer.subscription.created']);
 assert.equal(typeof Subscriptions, 'function');
 console.log('ok eagle-live backend');
+
+{ // SELLING_CLOSED (2027-01-02): nothing to buy and no new waitlist rows
+  const { default: w } = await import('./worker.js');
+  const { default: assert } = await import('node:assert/strict');
+  const go = (p, method = 'GET') => w.fetch(new Request(`https://eagle-live.utopiamodels.ai${p}`, { method }), { SELLING_CLOSED: '1', STRIPE_SECRET_KEY: 'x', EAGLE_LIVE_PRICE_ID: 'p' });
+  assert.equal((await go('/checkout?seats=2')).headers.get('location'), 'https://services.utopiamodels.ai/');
+  assert.equal((await go('/api/checkout', 'POST')).status, 410);
+  assert.equal((await go('/api/waitlist', 'POST')).status, 410);
+  console.log('ok selling closed');
+}

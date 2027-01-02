@@ -13,7 +13,7 @@
   ],
   // EAGLE_LIVE_PRICE_ID: the Stripe TEST-mode $49/user/month price (product "Eagle Live", prod_VnRMhIGjRPb3KJ; metadata stream=utopia product=eagle-live).
   // Live goes on after the first waitlist row (Tyler 12-11): set STRIPE_SECRET_KEY to the live key, create the live price, put its id here, redeploy.
-  "vars": { "EAGLE_LIVE_PRICE_ID": "price_1UlqUFACYi37BPzC4lXl3IVj" },
+  "vars": { "EAGLE_LIVE_PRICE_ID": "price_1UlqUFACYi37BPzC4lXl3IVj", "SELLING_CLOSED": "1" },
   // WAITLIST: the Waitlist class of the eagleeye-site worker (eagleeye.sh), one table for every product. SUBS: Stripe subscription rows, ours.
   "durable_objects": { "bindings": [{ "name": "WAITLIST", "class_name": "Waitlist", "script_name": "eagleeye-site" }, { "name": "SUBS", "class_name": "Subscriptions" }] },
   "migrations": [{ "tag": "v1-subscriptions", "new_sqlite_classes": ["Subscriptions"] }],
