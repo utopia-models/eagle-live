@@ -59,7 +59,7 @@ print(f"""Eagle Live {ver} for Windows (x64): the signed desktop app. One always
 ## Install
 1. Download `eagle-live.exe` below (needs Windows 10/11 with the WebView2 runtime, which Windows ships).
 2. Run it. Point it at your Eagle Live server in `eagle-live.json` beside the exe (see the README).
-3. Plans and price: https://eagle-live.utopiamodels.ai/#pricing ($49 per user per month; the server stays free to self-host under Apache-2.0).
+3. The server is free to self-host under Apache-2.0.
 
 ## Signature
 Authenticode SHA-256, timestamped. The signing certificate is `signing/eagle-live-codesign.crt` in this repo (self-signed: Windows SmartScreen may warn until it is trusted).

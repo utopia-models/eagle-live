@@ -1,7 +1,7 @@
 # Self-host Eagle Live
 
 Run Eagle Live on your own machine with one command. The code is free (Apache-2.0); you bring your own speech-to-text and
-model keys. Would you rather have us run it, set up and tailored to your calls? See **[utopiamodels.ai/eagle](https://utopiamodels.ai/eagle)**.
+model keys.
 
 ```bash
 git clone https://github.com/utopia-models/eagle-live && cd eagle-live/self-host
